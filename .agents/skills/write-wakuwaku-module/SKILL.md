@@ -90,8 +90,10 @@ src/
   `RkyvMessageSer` / `RkyvMessageDe`, and `impl EventBody`.
 - Document each event's contract in a doc comment: **who publishes, who
   consumes, its topic and type tag.**
-- wakuwaku does not create the stream or main topics; `manage-tool` provisions
-  them (wakuwaku creates only `retry_<topic>`).
+- wakuwaku does not create the stream or main topics (only `retry_<topic>`):
+  list every topic in `events::TOPICS` as
+  `TopicSpec::of::<Key>(partitions)`, and `manage-tool iggy provision`
+  creates it. The partition count is fixed once the topic exists.
 
 ### `hooks`
 
@@ -119,7 +121,9 @@ src/
 
 - A `serde`-(de)serializable struct implementing `Default`, bound to a stable
   string key.
-- Stored as JSON in the database, cached in Redis, seeded by `manage-tool`.
+- Stored as JSON in the database, cached in Redis. List every config type in
+  `config::CONFIGS` as `ConfigEntry::of::<MyConfig>()`; `manage-tool config`
+  seeds, reads and writes it by key.
 
 ## Conventions
 
@@ -145,4 +149,5 @@ src/
    `app_protobuf`).
 4. Implement from the inside out: `entities` → `services` → `rpc`/`hooks`.
 5. Wire the new services/hooks into `bin/app-server`'s workers.
-6. Keep `config` values seedable from `bin/manage-tool`.
+6. Add the module's `config::CONFIGS` and `events::TOPICS` to
+   `bin/manage-tool/src/modules.rs` (one line each).

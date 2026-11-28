@@ -103,3 +103,45 @@ impl<T: ModuleConfig> Execute<PgSource> for UpsertModuleConfig<T> {
         Ok(())
     }
 }
+
+/// Store `T::default()` unless a value of `T` is stored. Outputs whether it
+/// stored one.
+pub struct InsertDefaultModuleConfig<T: ModuleConfig>(PhantomData<fn() -> T>);
+
+impl<T: ModuleConfig> InsertDefaultModuleConfig<T> {
+    pub const fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<T: ModuleConfig> Default for InsertDefaultModuleConfig<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T: ModuleConfig> Query for InsertDefaultModuleConfig<T> {
+    type Effect = Write<ModuleConfigEntity>;
+}
+
+impl<T: ModuleConfig> Execute<PgSource> for InsertDefaultModuleConfig<T> {
+    type Output = bool;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        let key = T::full_config_key();
+        let value = T::default();
+        let inserted = sqlx::query!(
+            r#"
+            INSERT INTO "base"."module_config" ("key", "value") VALUES ($1, $2)
+            ON CONFLICT ("key") DO NOTHING
+            "#,
+            key,
+            Json(&value) as _
+        )
+        .execute(conn)
+        .await?;
+        Ok(inserted.rows_affected() == 1)
+    }
+}

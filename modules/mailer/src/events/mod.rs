@@ -74,8 +74,16 @@
 //! }
 //! ```
 //!
-//! wakuwaku does not create the stream or the main topic: create both (with
-//! their partition count) before publishing or consuming; see `manage-tool`.
+//! wakuwaku does not create the stream or the main topic: list every topic in
+//! [`TOPICS`], and `manage-tool iggy provision` creates it.
 
 pub mod delivery;
 pub mod outbound;
+
+use base::events::TopicSpec;
+
+/// Every topic of this module, provisioned by `manage-tool`.
+pub const TOPICS: &[TopicSpec] = &[
+    TopicSpec::of::<outbound::OutboundKey>(3),
+    TopicSpec::of::<delivery::DeliveryKey>(3),
+];

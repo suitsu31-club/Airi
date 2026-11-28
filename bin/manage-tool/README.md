@@ -3,17 +3,40 @@
 Command-line administration tool for operating the application outside the
 request path.
 
-## Typical commands
+## Commands
 
-- **Migrations** — run and validate the SQL migrations in
-  [`migrations/`](../../migrations).
-- **Configuration** — seed default config values into the database and refresh
-  the Redis cache; validate config JSON.
-- **Iggy topology** — create the app's stream and each module's main topics
-  (named by the partition keys' `SUPER_PARTITION_NAME`) with their partition
-  counts; wakuwaku only creates the `retry_<topic>` topics itself.
-- **Admin accounts** — create, list, and manage administrator accounts.
-- **Maintenance** — one-off data fixes and operational chores.
+Every command is idempotent and exits non-zero on failure. Connection
+settings come from flags or the environment, with the same names as
+`app-server`'s: `DATABASE_URL`, `REDIS_URL`, `IGGY_URL`, `IGGY_STREAM`.
+
+| Command                         | Needs                        | Does                                                                                           |
+|---------------------------------|------------------------------|------------------------------------------------------------------------------------------------|
+| `migrate up`                    | `DATABASE_URL`               | Applies every pending migration in [`migrations/`](../../migrations) (embedded at build time). |
+| `migrate down [--to VERSION]`   | `DATABASE_URL`               | Reverts the latest applied migration, or every one after `VERSION` (`0` reverts all).          |
+| `migrate status`                | `DATABASE_URL`               | Lists each migration as applied or pending; fails on a changed, missing or half-applied one.   |
+| `config seed`                   | `DATABASE_URL`               | Stores the default of every setting that has no stored value.                                  |
+| `config get <key>`              | `DATABASE_URL`               | Prints one setting as JSON (its default while none is stored).                                 |
+| `config set <key> <json>`       | `DATABASE_URL`, `REDIS_URL`  | Replaces one setting after decoding the JSON as its type, and drops its cached copy.           |
+| `iggy provision`                | `IGGY_URL`, `IGGY_STREAM`    | Creates the stream and each module's main topics that are missing.                             |
+
+A fresh deployment runs `migrate up`, `config seed` and `iggy provision`
+before `app-server` starts. Config keys are `@<module>/<name>`, e.g.
+`@mailer/transport`. `config set` takes the whole value; fields with a
+`#[serde(default)]` may be left out.
+
+`iggy provision` creates each topic with the partition count its module
+declares, which bounds how many consumer replicas (`CONSUMER_SHARDS`) work on
+it. An existing topic is never repartitioned, since that would move existing
+keys to other partitions; a count that differs from the declared one is
+reported as a warning. wakuwaku creates the `retry_<topic>` topics itself when
+a consumer starts.
+
+## Adding a module
+
+Each module lists its settings in `config::CONFIGS`
+(`ConfigEntry::of::<MyConfig>()`) and its topics in `events::TOPICS`
+(`TopicSpec::of::<MyKey>(partitions)`). Add one line for each list to
+[`src/modules.rs`](src/modules.rs).
 
 ## Why a separate binary
 
@@ -22,11 +45,3 @@ server image stays focused on serving traffic, while destructive or
 infrequent operations live in a tool run deliberately by an operator (or a
 deployment job). It reuses the same modules and entities, so commands share the
 exact types and queries the server uses.
-
-## Conventions
-
-- Build subcommands with a CLI parser (e.g. `clap`).
-- Read connection settings (`DATABASE_URL`, `REDIS_URL`, `IGGY_URL`) from flags
-  or the environment.
-- Reuse module `entities`/`services` rather than issuing ad-hoc SQL, so the tool
-  and the server never drift apart.
