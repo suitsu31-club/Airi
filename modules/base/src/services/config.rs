@@ -2,14 +2,21 @@
 //!
 //! Reads go through Redis and fall back to PostgreSQL on a miss; an update
 //! writes PostgreSQL and removes the Redis key, so every replica reloads it.
+//!
+//! [`ConfigEntry`] erases the type of a [`ModuleConfig`], so each module can
+//! list its settings in one `config::CONFIGS` slice that `manage-tool` seeds,
+//! reads and writes by key.
 
 use crate::ModuleConfig;
-use crate::entities::db::config::{FindModuleConfig, UpsertModuleConfig};
+use crate::entities::db::config::{
+    FindModuleConfig, InsertDefaultModuleConfig, UpsertModuleConfig,
+};
 use crate::entities::redis::RedisDb;
 use crate::entities::redis::config::{CachedModuleConfig, MODULE_CONFIG_CACHE};
-use kanau::message::SerializeError;
+use kanau::message::{DeserializeError, SerializeError};
 use kanau::processor::Processor;
 use std::marker::PhantomData;
+use std::pin::Pin;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadOnly, ReadWrite};
 
@@ -101,4 +108,72 @@ impl<T: ModuleConfig> Processor<UpdateConfig<T>> for ConfigUpdater {
         self.redis.process(MODULE_CONFIG_CACHE.remove(&key)).await?;
         Ok(())
     }
+}
+
+/// An operation of [`ConfigEntry`] on one `T`.
+type ErasedOp<'a, O> = Pin<Box<dyn Future<Output = crate::Result<O>> + 'a>>;
+
+/// One [`ModuleConfig`] type with the type erased: a module lists its settings
+/// as `pub const CONFIGS: &[ConfigEntry] = &[ConfigEntry::of::<MyConfig>()];`.
+#[derive(Debug, Clone, Copy)]
+pub struct ConfigEntry {
+    full_key: fn() -> String,
+    seed: for<'a> fn(&'a Db<PgSource, ReadWrite>) -> ErasedOp<'a, bool>,
+    get: for<'a> fn(&'a Db<PgSource, ReadOnly>) -> ErasedOp<'a, serde_json::Value>,
+    set: for<'a> fn(&'a ConfigUpdater, &'a str) -> ErasedOp<'a, ()>,
+}
+
+impl ConfigEntry {
+    pub const fn of<T: ModuleConfig>() -> Self {
+        Self {
+            full_key: T::full_config_key,
+            seed: seed_default::<T>,
+            get: get_json::<T>,
+            set: set_json::<T>,
+        }
+    }
+
+    /// [`ModuleConfig::full_config_key`] of the type.
+    pub fn full_key(&self) -> String {
+        (self.full_key)()
+    }
+
+    /// Store the default value unless a value is stored. Outputs whether it
+    /// stored one. The effective value does not change, so the cache stays
+    /// valid.
+    pub async fn seed(&self, pg: &Db<PgSource, ReadWrite>) -> crate::Result<bool> {
+        (self.seed)(pg).await
+    }
+
+    /// The stored value as JSON, or the default while none is stored. Fails
+    /// with [`Error::Database`](crate::Error::Database) when the stored value
+    /// does not decode as the type.
+    pub async fn get(&self, pg: &Db<PgSource, ReadOnly>) -> crate::Result<serde_json::Value> {
+        (self.get)(pg).await
+    }
+
+    /// Decode `json` as the type and store it through `updater`. Fails with
+    /// [`Error::Deserialize`](crate::Error::Deserialize) when `json` is not a
+    /// valid value, without storing anything.
+    pub async fn set(&self, updater: &ConfigUpdater, json: &str) -> crate::Result<()> {
+        (self.set)(updater, json).await
+    }
+}
+
+fn seed_default<T: ModuleConfig>(pg: &Db<PgSource, ReadWrite>) -> ErasedOp<'_, bool> {
+    Box::pin(async move { Ok(pg.process(InsertDefaultModuleConfig::<T>::new()).await?) })
+}
+
+fn get_json<T: ModuleConfig>(pg: &Db<PgSource, ReadOnly>) -> ErasedOp<'_, serde_json::Value> {
+    Box::pin(async move {
+        let value = pg.process(FindModuleConfig::<T>::new()).await?;
+        Ok(serde_json::to_value(value).map_err(SerializeError::from)?)
+    })
+}
+
+fn set_json<'a, T: ModuleConfig>(updater: &'a ConfigUpdater, json: &'a str) -> ErasedOp<'a, ()> {
+    Box::pin(async move {
+        let value: T = serde_json::from_str(json).map_err(DeserializeError::from)?;
+        updater.process(UpdateConfig { value }).await
+    })
 }

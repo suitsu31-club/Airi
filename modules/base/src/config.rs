@@ -10,8 +10,12 @@
 //! Define a `serde`-(de)serializable struct that implements `Default` and bind
 //! it to a stable config key with [`ModuleConfig`]:
 
-use serde::{Deserialize, Serialize};
 use crate::ModuleConfig;
+use crate::services::config::ConfigEntry;
+use serde::{Deserialize, Serialize};
+
+/// Every setting of this module, seeded and edited by `manage-tool`.
+pub const CONFIGS: &[ConfigEntry] = &[ConfigEntry::of::<SiteMetadataConfig>()];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]

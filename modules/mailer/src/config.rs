@@ -2,7 +2,11 @@
 //! [`ConfigLoader`](base::services::config::ConfigLoader).
 
 use base::ModuleConfig;
+use base::services::config::ConfigEntry;
 use serde::{Deserialize, Serialize};
+
+/// Every setting of this module, seeded and edited by `manage-tool`.
+pub const CONFIGS: &[ConfigEntry] = &[ConfigEntry::of::<MailerConfig>()];
 
 /// Where accepted messages go.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize, Serialize, Default)]

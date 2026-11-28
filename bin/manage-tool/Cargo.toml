@@ -8,13 +8,13 @@ license.workspace = true
 [dependencies]
 # Internal
 base = { path = "../../modules/base" }
+mailer = { path = "../../modules/mailer" }
 
 # Runtime
 tokio = { workspace = true }
 
 # Framework
 wakuwaku = { workspace = true }
-kanau = { workspace = true }
 
 # CLI
 clap = { workspace = true }
@@ -24,11 +24,7 @@ sqlx = { workspace = true }
 redis = { workspace = true }
 
 # Configuration
-serde = { workspace = true }
 serde_json = { workspace = true }
 
-# Data types
-uuid = { workspace = true }
-
-# Tracing
-tracing = { workspace = true }
+# Errors
+anyhow = { workspace = true }
