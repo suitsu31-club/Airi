@@ -2397,16 +2397,14 @@ dependencies = [
 name = "manage-tool"
 version = "0.1.0-alpha"
 dependencies = [
+ "anyhow",
  "base",
  "clap",
- "kanau",
+ "mailer",
  "redis",
- "serde",
  "serde_json",
  "sqlx",
  "tokio",
- "tracing",
- "uuid",
  "wakuwaku",
 ]
 
