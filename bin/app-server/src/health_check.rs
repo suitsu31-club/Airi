@@ -16,7 +16,7 @@ use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
-use redis::aio::MultiplexedConnection;
+use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,7 +37,7 @@ pub struct HealthCheck {
     pg: PgPool,
     /// `None` when reads go to the primary.
     pg_read: Option<PgPool>,
-    redis: MultiplexedConnection,
+    redis: ConnectionManager,
     iggy: Arc<IggyClient>,
     ready: Arc<watch::Sender<bool>>,
 }

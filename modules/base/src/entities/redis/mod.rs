@@ -4,7 +4,7 @@
 //! one-time tokens, rate-limit counters, and so on).
 //!
 //! Redis is a data source like PostgreSQL (`wakuwaku::entity::redis`): a
-//! `Db<RedisSource, ReadOnly | ReadWrite>` handle runs typed queries. Prefer
+//! [`RedisDb`]`<ReadOnly | ReadWrite>` handle runs typed queries. Prefer
 //! the ready-made collections — `Cache` / `HashedCache` (values with a TTL),
 //! `Lock` / `RwLock`, `TokenBucket` — declared as `const` values whose methods
 //! build queries. Each collection gets its own namespace, prefixed with the
@@ -50,3 +50,14 @@
 //! failing with `redis::RedisError`.
 
 pub mod config;
+
+use redis::aio::ConnectionManager;
+use wakuwaku::entity::Db;
+use wakuwaku::entity::redis::RedisSource;
+
+/// The Redis handle every module takes, with capability `Cap`.
+///
+/// Its [`ConnectionManager`] reconnects once Redis restarts or drops the
+/// connection; wakuwaku's default `MultiplexedConnection` never does, so a
+/// single Redis restart would break every query until the process restarts.
+pub type RedisDb<Cap> = Db<RedisSource<ConnectionManager>, Cap>;

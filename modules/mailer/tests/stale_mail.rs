@@ -4,6 +4,7 @@
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database) and
 //! Redis (`REDIS_URL`, default `redis://127.0.0.1:6379`).
 
+use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use kanau::processor::Processor;
 use mailer::config::MailerConfig;
@@ -57,10 +58,10 @@ async fn fails_queued_mail_whether_or_not_it_was_attempted(pool: PgPool) {
         std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".into()),
     )
     .unwrap()
-    .get_multiplexed_async_connection()
+    .get_connection_manager()
     .await
     .unwrap();
-    let redis: Db<RedisSource, ReadWrite> = Db::new(RedisSource::new(connection));
+    let redis: RedisDb<ReadWrite> = Db::new(RedisSource::new(connection));
     let db: Db<PgSource, ReadWrite> = Db::new(PgSource::new(pool.clone()));
     let sender = SmtpSenderId::generate();
     db.process(InsertSmtpSender {

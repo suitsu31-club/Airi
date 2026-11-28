@@ -38,7 +38,8 @@ A processor is a struct that owns its dependencies and implements
 `Processor<Input>` once per operation. The same abstraction is used everywhere:
 
 - **Entities** are query values (`wakuwaku::entity::Query` + `Execute`). A
-  capability-typed `Db<PgSource | RedisSource, ReadOnly | ReadWrite>` handle
+  capability-typed `Db<PgSource, ReadOnly | ReadWrite>` or
+  `RedisDb<ReadOnly | ReadWrite>` (`base::entities::redis`) handle
   runs them as a `Processor`, and refuses (at compile time) to run a write
   through a read-only handle.
 - **Services** implement `Processor` on a service struct that owns its `Db`

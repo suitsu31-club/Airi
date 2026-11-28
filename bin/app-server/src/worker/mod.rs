@@ -20,6 +20,7 @@ use crate::dependencies::Dependencies;
 use crate::health_check::HealthCheck;
 use crate::settings::Settings;
 use anyhow::{Context, anyhow};
+use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use clap::ValueEnum;
 use mailer::services::delivery::MailDeliveryService;
@@ -76,7 +77,7 @@ pub type Services = registry![
     ConfigLoader,
     // shared dependencies
     Publisher,
-    Db<RedisSource, ReadWrite>,
+    RedisDb<ReadWrite>,
     Db<PgSource, ReadOnly>,
     Db<PgSource, ReadWrite>,
 ];
@@ -93,7 +94,7 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
     .push(Db::<PgSource, ReadOnly>::new(PgSource::new(
         deps.pg_read.clone(),
     )))
-    .push(Db::<RedisSource, ReadWrite>::new(RedisSource::new(
+    .push(RedisDb::<ReadWrite>::new(RedisSource::new(
         deps.redis.clone(),
     )))
     .push(deps.publisher.clone())
@@ -101,7 +102,7 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
     .compose_subservice(|s| {
         ConfigLoader::new(
             s.provide::<Db<PgSource, ReadOnly>, _>().clone(),
-            s.provide::<Db<RedisSource, ReadWrite>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
         )
     })
     // mailer

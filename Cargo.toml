@@ -57,7 +57,7 @@ sqlx = { version = "0.9", features = [
     "json",
     "ipnetwork",
 ] }
-redis = { version = "1.0", features = ["tokio-comp", "uuid", "json"] }
+redis = { version = "1.0", features = ["tokio-comp", "connection-manager", "uuid", "json"] }
 axum = { version = "0.8", features = ["macros", "form"] }
 tower = "0.5"
 

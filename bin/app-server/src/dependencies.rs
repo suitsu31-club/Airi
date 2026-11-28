@@ -5,7 +5,7 @@
 
 use crate::settings::Settings;
 use anyhow::Context;
-use redis::aio::MultiplexedConnection;
+use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
@@ -22,7 +22,8 @@ pub struct Dependencies {
     pub pg_read: PgPool,
     /// Whether [`pg_read`](Self::pg_read) is a separate replica.
     pub has_read_replica: bool,
-    pub redis: MultiplexedConnection,
+    /// Reconnects by itself after Redis restarts or drops the connection.
+    pub redis: ConnectionManager,
     pub iggy: Arc<IggyClient>,
     /// Publishes to [`Settings::iggy_stream`].
     pub publisher: Publisher,
@@ -46,7 +47,7 @@ impl Dependencies {
 
         let redis = redis::Client::open(settings.redis_url.as_str())
             .context("parsing REDIS_URL")?
-            .get_multiplexed_async_connection()
+            .get_connection_manager()
             .await
             .context("connecting to Redis (REDIS_URL)")?;
 

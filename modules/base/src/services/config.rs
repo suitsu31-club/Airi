@@ -5,11 +5,11 @@
 
 use crate::ModuleConfig;
 use crate::entities::db::config::{FindModuleConfig, UpsertModuleConfig};
+use crate::entities::redis::RedisDb;
 use crate::entities::redis::config::{CachedModuleConfig, MODULE_CONFIG_CACHE};
 use kanau::message::SerializeError;
 use kanau::processor::Processor;
 use std::marker::PhantomData;
-use wakuwaku::entity::redis::RedisSource;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadOnly, ReadWrite};
 
@@ -38,11 +38,11 @@ pub struct UpdateConfig<T: ModuleConfig> {
 #[derive(Clone)]
 pub struct ConfigLoader {
     pg: Db<PgSource, ReadOnly>,
-    redis: Db<RedisSource, ReadWrite>,
+    redis: RedisDb<ReadWrite>,
 }
 
 impl ConfigLoader {
-    pub const fn new(pg: Db<PgSource, ReadOnly>, redis: Db<RedisSource, ReadWrite>) -> Self {
+    pub const fn new(pg: Db<PgSource, ReadOnly>, redis: RedisDb<ReadWrite>) -> Self {
         Self { pg, redis }
     }
 }
@@ -77,11 +77,11 @@ impl<T: ModuleConfig> Processor<LoadConfig<T>> for ConfigLoader {
 #[derive(Clone)]
 pub struct ConfigUpdater {
     pg: Db<PgSource, ReadWrite>,
-    redis: Db<RedisSource, ReadWrite>,
+    redis: RedisDb<ReadWrite>,
 }
 
 impl ConfigUpdater {
-    pub const fn new(pg: Db<PgSource, ReadWrite>, redis: Db<RedisSource, ReadWrite>) -> Self {
+    pub const fn new(pg: Db<PgSource, ReadWrite>, redis: RedisDb<ReadWrite>) -> Self {
         Self { pg, redis }
     }
 }

@@ -26,9 +26,9 @@
 //! use std::num::NonZeroUsize;
 //! use std::time::Duration;
 //!
+//! use base::entities::redis::RedisDb;
 //! use kanau::processor::Processor;
-//! use wakuwaku::entity::redis::RedisSource;
-//! use wakuwaku::entity::{Db, ReadWrite};
+//! use wakuwaku::entity::ReadWrite;
 //! use wakuwaku::iggy::EventHandler;
 //! use wakuwaku::iggy::error::HandleError;
 //! use wakuwaku::{CronJob, CronJobInterval, CronTick, ServiceCreation};
@@ -38,11 +38,11 @@
 //!
 //! /// Drops the cached example whenever it changes.
 //! pub struct ExampleHook {
-//!     redis: Db<RedisSource, ReadWrite>,
+//!     redis: RedisDb<ReadWrite>,
 //! }
 //!
 //! impl ServiceCreation for ExampleHook {
-//!     type Dep = Db<RedisSource, ReadWrite>;
+//!     type Dep = RedisDb<ReadWrite>;
 //!     fn create_service(redis: Self::Dep) -> Self {
 //!         Self { redis }
 //!     }
@@ -65,11 +65,11 @@
 //!
 //! /// A periodic job.
 //! pub struct ExampleCleanup {
-//!     redis: Db<RedisSource, ReadWrite>,
+//!     redis: RedisDb<ReadWrite>,
 //! }
 //!
 //! impl ServiceCreation for ExampleCleanup {
-//!     type Dep = Db<RedisSource, ReadWrite>;
+//!     type Dep = RedisDb<ReadWrite>;
 //!     fn create_service(redis: Self::Dep) -> Self {
 //!         Self { redis }
 //!     }
