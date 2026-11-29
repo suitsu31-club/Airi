@@ -5,6 +5,7 @@ members = [
     "bin/manage-tool",
     "lib/app_protobuf",
     "lib/bridge",
+    "lib/rebac",
     "lib/type_safe_data",
     "modules/auth",
     "modules/base",
@@ -135,6 +136,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 # Algorithm
 itertools = "0.15"
+
+# Text
+unicode-normalization = "0.1"
+unicode-segmentation = "1.13"
 
 [profile.dev.package.sqlx-macros]
 opt-level = 3

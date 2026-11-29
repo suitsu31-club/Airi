@@ -1,0 +1,10 @@
+[package]
+name = "rebac"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wakuwaku = { workspace = true }
+uuid = { workspace = true }

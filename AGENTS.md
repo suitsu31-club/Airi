@@ -44,6 +44,11 @@ typescript/       # Bun workspace: all TypeScript packages
   feature module.
 - Keep the crate-level `clippy::unwrap_used`, `expect_used`, and `panic`
   denies. No panics on the request path.
+- Permission checks (`lib/rebac`): a guarded service operation takes
+  `Proven<Action<O>, Can<P, O, R>>`; the `rpc` handler reads the `Caller`
+  (`base::rpc::caller`), proves the rule, then calls the service. Only the
+  authentication path mints a `Caller`: `clippy.toml` disallows
+  `rebac::Caller::new` elsewhere (tests mark it `#[allow]`).
 - Never hand-edit generated code. After changing `proto/`, register new files
   in `app_protobuf`'s `build.rs` and run `bun run generate:proto`.
 

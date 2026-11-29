@@ -45,5 +45,5 @@ pub mod rpc;
 pub mod services;
 pub mod utils;
 
-pub use error::{Error, Result};
 pub use entities::db::config::ModuleConfig;
+pub use error::{Error, Result};

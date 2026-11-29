@@ -18,7 +18,10 @@
 //! add a variant here only when it is meaningful to every module, otherwise
 //! define the feature module's own `thiserror` enum the same way.
 
+use anyhow::anyhow;
+use wakuwaku::entity::sqlx::transaction::TxError;
 use wakuwaku::iggy::error::HandleError;
+use wakuwaku::proof::ValidateError;
 
 /// Unified error of services and hooks.
 #[derive(Debug, thiserror::Error)]
@@ -107,6 +110,31 @@ impl From<Error> for HandleError {
             | Error::PermissionsDenied
             | Error::InvalidInput
             | Error::NotFound => HandleError::unrecoverable(value),
+        }
+    }
+}
+
+/// A failed permission or rule check: a denial is
+/// [`PermissionsDenied`](Error::PermissionsDenied), and a check that could
+/// not be decided keeps its own error.
+impl<E: Into<Error>> From<ValidateError<E>> for Error {
+    fn from(value: ValidateError<E>) -> Self {
+        match value {
+            ValidateError::Deny(_) => Error::PermissionsDenied,
+            ValidateError::IoError(error) => error.into(),
+        }
+    }
+}
+
+/// A transaction that didn't end as its flow planned. `Aborted` and
+/// `EndMismatch` are flow bugs; the others are database failures.
+impl From<TxError> for Error {
+    fn from(value: TxError) -> Self {
+        match value {
+            TxError::Begin(error)
+            | TxError::CommitRejected(error)
+            | TxError::CommitUnknown(error) => Error::Database(error),
+            TxError::Aborted | TxError::EndMismatch => Error::Io(anyhow!("{value}")),
         }
     }
 }
