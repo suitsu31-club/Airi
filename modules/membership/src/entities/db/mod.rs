@@ -60,9 +60,14 @@
 //! ```
 
 pub mod contact_address;
+pub mod expiry;
 pub mod grant;
 pub mod group;
 pub mod group_membership;
+pub mod lock;
 pub mod member;
 pub mod permission;
 pub mod role;
+pub mod root_holders;
+pub mod service_account;
+pub mod subject;

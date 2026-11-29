@@ -1,10 +1,31 @@
-//! Module configuration.
-//!
-//! Put the strongly typed configuration for this module here. The convention in
-//! this stack is to store configuration as JSON in the database (one row per
-//! key in a shared application-config table) and cache it in Redis so services
-//! can load it cheaply and read-only at runtime. The management CLI seeds the
-//! defaults; a refresh step copies the database value into the Redis cache.
-//!
-//! Define a `serde`-(de)serializable struct that implements `Default` and bind
-//! it to a stable config key:
+//! Module configuration, stored in `base.module_config` and read through
+//! [`ConfigLoader`](base::services::config::ConfigLoader).
+
+use base::ModuleConfig;
+use base::services::config::ConfigEntry;
+use serde::{Deserialize, Serialize};
+
+/// Every setting of this module, seeded and edited by `manage-tool`.
+pub const CONFIGS: &[ConfigEntry] = &[ConfigEntry::of::<MembershipConfig>()];
+
+/// `@membership/lifecycle`.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct MembershipConfig {
+    /// Days a deleted member or service account stays restorable before the
+    /// purge job deletes it for good.
+    pub purge_after_days: u32,
+}
+
+impl Default for MembershipConfig {
+    fn default() -> Self {
+        Self {
+            purge_after_days: 30,
+        }
+    }
+}
+
+impl ModuleConfig for MembershipConfig {
+    const CONFIG_PREFIX: &'static str = "@membership";
+    const CONFIG_KEY: &'static str = "lifecycle";
+}
