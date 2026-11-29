@@ -36,9 +36,12 @@ typescript/       # Bun workspace: all TypeScript packages
 - Inside a module: `rpc → services → entities/events/config`.
 - Across modules, a layer uses only the **same layer** of another module
   (`services` ↔ `services`, `entities/db` ↔ `entities/db`, cross-module
-  foreign keys allowed). `hooks` may consume any module's `events`; events are
-  the only asynchronous channel between modules. `base` is usable from every
-  layer and depends on no feature module.
+  foreign keys allowed). Calls between two modules go one way only: if module
+  A calls a `Processor` of module B, nothing in B calls back into A, including
+  through a trait or generic parameter that `app-server` injects. `hooks` may
+  consume any module's `events`; events are the only asynchronous channel
+  between modules. `base` is usable from every layer and depends on no
+  feature module.
 - Keep the crate-level `clippy::unwrap_used`, `expect_used`, and `panic`
   denies. No panics on the request path.
 - Never hand-edit generated code. After changing `proto/`, register new files
