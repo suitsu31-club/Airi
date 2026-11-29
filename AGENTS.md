@@ -48,8 +48,9 @@ typescript/       # Bun workspace: all TypeScript packages
   in `app_protobuf`'s `build.rs` and run `bun run generate:proto`.
 
 Check the `write-wakuwaku-module` skill when you write or change code in a
-module, and the `write-and-test-sql` skill when you need to do something with
-SQL (queries, migrations, or their tests).
+module, the `write-and-test-sql` skill when you need to do something with
+SQL (queries, migrations, or their tests), and the `add-postgre-entity` skill
+when you add or change a table and its entity.
 
 ## Test guideline
 

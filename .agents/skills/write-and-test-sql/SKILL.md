@@ -40,6 +40,8 @@ Anything else is **non-simple**.
   `0001_<name>.up.sql`, `0002_<name>.up.sql`, …
 - An up migration is lossless: it keeps existing data, unless its purpose is
   dropping old data. A down migration may lose data.
+- A migration that is not on `main` yet may be edited in place; once merged,
+  change the schema with a new pair (see the `add-postgre-entity` skill).
 
 ## Testing SQL
 
