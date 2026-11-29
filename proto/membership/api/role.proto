@@ -1,0 +1,199 @@
+syntax = "proto3";
+
+package app.membership.api;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "membership/api/common.proto";
+
+// Permissions, roles and grants. Reads need `membership.roles.read`; role
+// changes need `membership.roles.write`; grants need `membership.grants.write`
+// (group-scoped grants also accept `membership.group.grants.write` on the
+// group). Only root grants or revokes `root` and `secret`.
+service RoleService {
+  rpc ListPermissions(ListPermissionsRequest) returns (ListPermissionsResponse);
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse);
+  rpc GetRole(RoleIdRequest) returns (Role);
+  rpc CreateRole(CreateRoleRequest) returns (Role);
+  // Replaces name, description and permissions. Built-in roles are fixed.
+  rpc UpdateRole(UpdateRoleRequest) returns (Role);
+  rpc DeleteRole(RoleIdRequest) returns (google.protobuf.Empty);
+  rpc GrantOrganizationRole(OrganizationGrantRequest) returns (OrganizationGrant);
+  rpc SetOrganizationGrantWindow(OrganizationGrantRequest) returns (OrganizationGrant);
+  rpc RevokeOrganizationRole(RevokeOrganizationRoleRequest) returns (google.protobuf.Empty);
+  rpc GrantGroupRole(GroupGrantRequest) returns (GroupGrant);
+  rpc SetGroupGrantWindow(GroupGrantRequest) returns (GroupGrant);
+  rpc RevokeGroupRole(RevokeGroupRoleRequest) returns (google.protobuf.Empty);
+  rpc ListOrganizationGrants(ListOrganizationGrantsRequest) returns (ListOrganizationGrantsResponse);
+  // With `group_id`, also allowed with `membership.group.read` on the group.
+  rpc ListGroupGrants(ListGroupGrantsRequest) returns (ListGroupGrantsResponse);
+  // Needs `membership.roles.read`, or the caller is the subject.
+  rpc GetEffectivePermissions(GetEffectivePermissionsRequest) returns (EffectivePermissions);
+}
+
+enum Scope {
+  SCOPE_UNSPECIFIED = 0;
+  SCOPE_ORGANIZATION = 1;
+  SCOPE_GROUP = 2;
+}
+
+enum Access {
+  ACCESS_UNSPECIFIED = 0;
+  ACCESS_READ = 1;
+  ACCESS_WRITE = 2;
+}
+
+enum RoleKind {
+  ROLE_KIND_UNSPECIFIED = 0;
+  ROLE_KIND_ROOT = 1;
+  ROLE_KIND_SECRET = 2;
+  ROLE_KIND_IDENTITY_ADMIN = 3;
+  ROLE_KIND_GROUP_MAINTAINER = 4;
+  ROLE_KIND_CUSTOM = 5;
+}
+
+message Permission {
+  string name = 1;
+  Scope scope = 2;
+  Access access = 3;
+  string description = 4;
+}
+
+message Role {
+  string id = 1;
+  RoleKind kind = 2;
+  Scope scope = 3;
+  string name = 4;
+  string description = 5;
+  repeated string permissions = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+// An organization-scoped role held by a subject or by a group (reaching the
+// members of that group and of every group under it).
+message OrganizationGrant {
+  string id = 1;
+  string role_id = 2;
+  oneof holder {
+    Subject subject = 3;
+    string group_id = 4;
+  }
+  Window window = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+// A group-scoped role held by a direct member of `group_id`, covering that
+// group and every group under it.
+message GroupGrant {
+  string id = 1;
+  string role_id = 2;
+  string group_id = 3;
+  Subject subject = 4;
+  Window window = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message GroupPermissions {
+  string group_id = 1;
+  repeated string permissions = 2;
+}
+
+message EffectivePermissions {
+  bool active = 1;
+  bool root = 2;
+  bool secret = 3;
+  repeated string organization_permissions = 4;
+  // Group-scoped permissions by the group they are anchored at; each covers
+  // that group and every group under it.
+  repeated GroupPermissions group_permissions = 5;
+}
+
+message ListPermissionsRequest {}
+
+message ListPermissionsResponse {
+  repeated Permission permissions = 1;
+}
+
+message ListRolesRequest {}
+
+message ListRolesResponse {
+  repeated Role roles = 1;
+}
+
+message RoleIdRequest {
+  string role_id = 1;
+}
+
+message CreateRoleRequest {
+  Scope scope = 1;
+  string name = 2;
+  string description = 3;
+  repeated string permissions = 4;
+}
+
+message UpdateRoleRequest {
+  string role_id = 1;
+  string name = 2;
+  string description = 3;
+  repeated string permissions = 4;
+}
+
+message OrganizationGrantRequest {
+  string role_id = 1;
+  oneof holder {
+    Subject subject = 2;
+    string group_id = 3;
+  }
+  Window window = 4;
+}
+
+message RevokeOrganizationRoleRequest {
+  string role_id = 1;
+  oneof holder {
+    Subject subject = 2;
+    string group_id = 3;
+  }
+}
+
+message GroupGrantRequest {
+  string role_id = 1;
+  string group_id = 2;
+  Subject subject = 3;
+  Window window = 4;
+}
+
+message RevokeGroupRoleRequest {
+  string role_id = 1;
+  string group_id = 2;
+  Subject subject = 3;
+}
+
+message ListOrganizationGrantsRequest {
+  optional string role_id = 1;
+  oneof holder {
+    Subject subject = 2;
+    string group_id = 3;
+  }
+  PageRequest page = 4;
+}
+
+message ListOrganizationGrantsResponse {
+  repeated OrganizationGrant grants = 1;
+  string next_page_token = 2;
+}
+
+message ListGroupGrantsRequest {
+  optional string group_id = 1;
+  Subject subject = 2;
+  PageRequest page = 3;
+}
+
+message ListGroupGrantsResponse {
+  repeated GroupGrant grants = 1;
+  string next_page_token = 2;
+}
+
+message GetEffectivePermissionsRequest {
+  Subject subject = 1;
+}

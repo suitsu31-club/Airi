@@ -1,0 +1,114 @@
+syntax = "proto3";
+
+package app.membership.api;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "membership/api/common.proto";
+
+// Nested groups. A group-level call needs the organization permission
+// (`membership.groups.*`) or the group permission (`membership.group.*`) on
+// that group or a group above it.
+service GroupService {
+  // Top level: `membership.groups.write`. Under a parent: write on the parent.
+  rpc CreateGroup(CreateGroupRequest) returns (Group);
+  rpc GetGroup(GroupIdRequest) returns (Group);
+  // Children of `parent_id`, or the top-level groups when unset.
+  rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);
+  rpc UpdateGroup(UpdateGroupRequest) returns (Group);
+  // Needs write on the group and on the new parent (or
+  // `membership.groups.write` to move it to the top level).
+  rpc MoveGroup(MoveGroupRequest) returns (Group);
+  // Fails while the group has child groups.
+  rpc DeleteGroup(GroupIdRequest) returns (google.protobuf.Empty);
+  rpc ListGroupMembers(ListGroupMembersRequest) returns (ListGroupMembersResponse);
+  rpc AddGroupMember(GroupMemberRequest) returns (GroupMembership);
+  rpc SetGroupMembershipWindow(GroupMemberRequest) returns (GroupMembership);
+  rpc RemoveGroupMember(RemoveGroupMemberRequest) returns (google.protobuf.Empty);
+  // Needs `membership.groups.read`, or the caller is the subject.
+  rpc ListSubjectGroups(ListSubjectGroupsRequest) returns (ListSubjectGroupsResponse);
+}
+
+message Group {
+  string id = 1;
+  string slug = 2;
+  string name = 3;
+  string description = 4;
+  optional string parent_id = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message GroupMembership {
+  string group_id = 1;
+  Subject subject = 2;
+  Window window = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message CreateGroupRequest {
+  optional string parent_id = 1;
+  string slug = 2;
+  string name = 3;
+  string description = 4;
+}
+
+message GroupIdRequest {
+  string group_id = 1;
+}
+
+message ListGroupsRequest {
+  optional string parent_id = 1;
+  PageRequest page = 2;
+}
+
+message ListGroupsResponse {
+  repeated Group groups = 1;
+  string next_page_token = 2;
+}
+
+message UpdateGroupRequest {
+  string group_id = 1;
+  optional string slug = 2;
+  optional string name = 3;
+  optional string description = 4;
+}
+
+message MoveGroupRequest {
+  string group_id = 1;
+  // Unset moves the group to the top level.
+  optional string new_parent_id = 2;
+}
+
+message ListGroupMembersRequest {
+  string group_id = 1;
+  PageRequest page = 2;
+}
+
+message ListGroupMembersResponse {
+  repeated GroupMembership memberships = 1;
+  string next_page_token = 2;
+}
+
+message GroupMemberRequest {
+  string group_id = 1;
+  Subject subject = 2;
+  Window window = 3;
+}
+
+message RemoveGroupMemberRequest {
+  string group_id = 1;
+  Subject subject = 2;
+}
+
+message ListSubjectGroupsRequest {
+  Subject subject = 1;
+}
+
+message ListSubjectGroupsResponse {
+  // Direct memberships, with their windows.
+  repeated GroupMembership direct = 1;
+  // Every group the subject counts as a member of now: direct memberships in
+  // their window and every group above them.
+  repeated string effective_group_ids = 2;
+}

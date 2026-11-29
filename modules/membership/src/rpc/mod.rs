@@ -1,51 +1,62 @@
-//! Transport edge: gRPC service implementations.
+//! Transport edge: the gRPC services of `app.membership.api`.
 //!
-//! This is where the protobuf-generated service traits (from the `app_protobuf`
-//! crate) are implemented. An RPC impl is a thin adapter: it decodes the
-//! request, calls into [`services`](crate::services) (or
-//! [`entities`](crate::entities) directly for trivial reads), and encodes the
-//! reply. Keep business logic in services — RPC handlers should only translate
-//! between the wire format and domain types. [`crate::Error`] converts into
-//! `tonic::Status`, so `?` on a service call is enough.
+//! One impl struct per service, each holding its service and the
+//! [`PermissionResolver`] its guards are proven with:
 //!
-//! Declare each service in its own submodule and re-export the concrete type so
-//! the `app-server` binary can mount it with
-//! `ServiceBuilder::grpc_service::<ExampleServer<_>, ExampleServiceImpl, _>(ExampleServer::new)`:
+//! - [`MemberRpc`] — `MemberService`;
+//! - [`ServiceAccountRpc`] — `ServiceAccountService`;
+//! - [`GroupRpc`] — `GroupService`;
+//! - [`RoleRpc`] — `RoleService`.
 //!
-//! ```ignore
-//! mod example_service;
-//! pub use example_service::ExampleServiceImpl;
-//! ```
+//! `app-server` mounts them as
+//! `MemberServiceServer::new(MemberRpc::new(members, resolver))`.
 //!
-//! ```ignore
-//! use kanau::processor::Processor;
-//! use tonic::{Request, Response, Status};
-//! use wakuwaku::ServiceCreation;
+//! Every handler runs the same sequence:
 //!
-//! use crate::services::{DoSomething, ExampleService};
+//! 1. `base::rpc::caller(&request)?` — `UNAUTHENTICATED` without a caller;
+//! 2. decode the request ([`convert`]): a bad UUID, enum or missing field is
+//!    `INVALID_ARGUMENT`;
+//! 3. prove the typed values with their `PureVerifier`s (a denial is
+//!    `INVALID_ARGUMENT`);
+//! 4. prove the guard with `prove(Action::new(caller, object), &resolver,
+//!    CheckOrder::Sequential)` — a denial is `PERMISSION_DENIED`;
+//! 5. call the service and encode its answer.
 //!
-//! pub struct ExampleServiceImpl {
-//!     example: ExampleService,
-//! }
-//!
-//! impl ServiceCreation for ExampleServiceImpl {
-//!     type Dep = ExampleService;
-//!     fn create_service(example: ExampleService) -> Self {
-//!         Self { example }
-//!     }
-//! }
-//!
-//! #[tonic::async_trait]
-//! impl app_protobuf::base::example_server::Example for ExampleServiceImpl {
-//!     #[tracing::instrument(skip_all, err)]
-//!     async fn do_something(
-//!         &self,
-//!         request: Request<app_protobuf::base::DoSomethingRequest>,
-//!     ) -> Result<Response<app_protobuf::base::DoSomethingReply>, Status> {
-//!         let req = request.into_inner();
-//!         let id = req.id.parse().map_err(|_| crate::Error::InvalidInput)?;
-//!         self.example.process(DoSomething { id }).await?;
-//!         Ok(Response::new(app_protobuf::base::DoSomethingReply::default()))
-//!     }
-//! }
-//! ```
+//! Business rules stay in [`services`](crate::services); handlers only
+//! translate between the wire and the domain.
+
+mod convert;
+mod group;
+mod member;
+mod role;
+mod service_account;
+
+pub use group::GroupRpc;
+pub use member::MemberRpc;
+pub use role::RoleRpc;
+pub use service_account::ServiceAccountRpc;
+
+use crate::services::resolver::PermissionResolver;
+use base::Error;
+use rebac::{Action, Caller, Object};
+use wakuwaku::proof::{CheckOrder, Predicate, Proven, prove};
+
+/// Prove `P` for `caller` acting on `object`; a denial is
+/// `PermissionsDenied`.
+async fn guard<O, P>(
+    resolver: &PermissionResolver,
+    caller: Caller,
+    object: O,
+) -> Result<Proven<Action<O>, P>, Error>
+where
+    O: Object,
+    P: Predicate<Action<O>, Ctx = PermissionResolver>,
+{
+    prove::<_, P>(
+        Action::new(caller, object),
+        resolver,
+        CheckOrder::Sequential,
+    )
+    .await
+    .map_err(Error::from)
+}

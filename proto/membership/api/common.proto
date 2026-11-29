@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package app.membership.api;
+
+import "google/protobuf/timestamp.proto";
+
+// Something that can join a group or hold a grant. IDs are UUID strings.
+message Subject {
+  oneof kind {
+    string member_id = 1;
+    string service_account_id = 2;
+  }
+}
+
+// A validity window. An unset side is open.
+message Window {
+  google.protobuf.Timestamp valid_from = 1;
+  google.protobuf.Timestamp valid_until = 2;
+}
+
+// Keyset pagination. `page_size` 0 means 50; at most 200. `page_token` is the
+// `next_page_token` of the previous page; empty for the first page.
+message PageRequest {
+  uint32 page_size = 1;
+  string page_token = 2;
+}
