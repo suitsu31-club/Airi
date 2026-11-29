@@ -59,3 +59,10 @@
 //! }
 //! ```
 
+pub mod contact_address;
+pub mod grant;
+pub mod group;
+pub mod group_membership;
+pub mod member;
+pub mod permission;
+pub mod role;

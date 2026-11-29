@@ -2458,6 +2458,7 @@ dependencies = [
  "tonic",
  "tonic-prost",
  "tracing",
+ "type_safe_data",
  "uuid",
  "wakuwaku",
 ]
