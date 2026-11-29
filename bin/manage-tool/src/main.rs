@@ -6,7 +6,8 @@
 //!
 //! - `migrate up | down | status`: the SQL migrations in `migrations/`,
 //! - `config seed | get | set`: module configuration in `base.module_config`,
-//! - `iggy provision`: the Iggy stream and every module's topics.
+//! - `iggy provision`: the Iggy stream and every module's topics,
+//! - `permissions sync`: the permission names modules declare in code.
 //!
 //! Every command is idempotent and exits non-zero on failure. The modules it
 //! manages are listed in [`modules`].
@@ -22,6 +23,7 @@ mod config;
 mod iggy;
 mod migrate;
 mod modules;
+mod permissions;
 mod settings;
 
 use clap::{Parser, Subcommand};
@@ -42,6 +44,8 @@ enum Command {
     Config(config::Args),
     /// Create the Iggy stream and topics.
     Iggy(iggy::Args),
+    /// Mirror the permissions modules declare in the database.
+    Permissions(permissions::Args),
 }
 
 #[tokio::main]
@@ -50,6 +54,7 @@ async fn main() -> ExitCode {
         Command::Migrate(args) => migrate::run(args).await,
         Command::Config(args) => config::run(args).await,
         Command::Iggy(args) => iggy::run(args).await,
+        Command::Permissions(args) => permissions::run(args).await,
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

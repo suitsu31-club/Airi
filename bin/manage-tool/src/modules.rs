@@ -1,13 +1,25 @@
 //! The modules this tool manages. Each module lists its own settings
-//! (`config::CONFIGS`) and topics (`events::TOPICS`); adding a module is one
-//! line in each list below.
+//! (`config::CONFIGS`), topics (`events::TOPICS`) and permissions
+//! (`permissions::PERMISSIONS`); adding a module is one line in each list
+//! below.
 
 use base::events::TopicSpec;
 use base::services::config::ConfigEntry;
+use rebac::PermissionSpec;
 
-const CONFIGS: &[&[ConfigEntry]] = &[base::config::CONFIGS, mailer::config::CONFIGS];
+const CONFIGS: &[&[ConfigEntry]] = &[
+    base::config::CONFIGS,
+    mailer::config::CONFIGS,
+    membership::config::CONFIGS,
+];
 
-const TOPICS: &[&[TopicSpec]] = &[base::events::TOPICS, mailer::events::TOPICS];
+const TOPICS: &[&[TopicSpec]] = &[
+    base::events::TOPICS,
+    mailer::events::TOPICS,
+    membership::events::TOPICS,
+];
+
+const PERMISSIONS: &[&[PermissionSpec]] = &[membership::permissions::PERMISSIONS];
 
 /// Every setting of every module.
 pub fn configs() -> impl Iterator<Item = &'static ConfigEntry> {
@@ -17,6 +29,11 @@ pub fn configs() -> impl Iterator<Item = &'static ConfigEntry> {
 /// Every topic of every module.
 pub fn topics() -> impl Iterator<Item = &'static TopicSpec> {
     TOPICS.iter().copied().flatten()
+}
+
+/// Every permission every module checks.
+pub fn permissions() -> impl Iterator<Item = &'static PermissionSpec> {
+    PERMISSIONS.iter().copied().flatten()
 }
 
 #[cfg(test)]
@@ -40,7 +57,25 @@ mod tests {
     fn topic_names_are_unique() {
         let mut seen = HashSet::new();
         for topic in topics() {
-            assert!(seen.insert(topic.name), "topic {} is listed twice", topic.name);
+            assert!(
+                seen.insert(topic.name),
+                "topic {} is listed twice",
+                topic.name
+            );
+        }
+    }
+
+    /// A permission listed twice would be synced with whichever scope and
+    /// default roles come last.
+    #[test]
+    fn permission_names_are_unique() {
+        let mut seen = HashSet::new();
+        for permission in permissions() {
+            assert!(
+                seen.insert(permission.name),
+                "permission {} is listed twice",
+                permission.name
+            );
         }
     }
 }

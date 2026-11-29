@@ -25,6 +25,12 @@ use base::services::config::ConfigLoader;
 use clap::ValueEnum;
 use mailer::services::delivery::MailDeliveryService;
 use mailer::utils::secret_key::secret_key_from_env;
+use membership::services::authz_cache::{MembershipDb, membership_db};
+use membership::services::group::GroupService;
+use membership::services::member::MemberService;
+use membership::services::resolver::PermissionResolver;
+use membership::services::role::RoleService;
+use membership::services::service_account::ServiceAccountService;
 use std::sync::Arc;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -71,6 +77,13 @@ macro_rules! registry {
 /// What [`services`] registers, most recent first. Keep it in step with the
 /// chain there; the compiler rejects any difference.
 pub type Services = registry![
+    // membership
+    RoleService,
+    GroupService,
+    ServiceAccountService,
+    MemberService,
+    PermissionResolver,
+    MembershipDb,
     // mailer
     MailDeliveryService,
     // base
@@ -113,6 +126,51 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<ConfigLoader, _>().clone(),
             mailer_secret_key,
         )
+    })
+    // membership: writes run through the cache-invalidating handle; the
+    // resolver reads the primary, so a reload right after an invalidation
+    // never caches a replica's stale grants.
+    .compose_subservice(|s| {
+        membership_db(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        PermissionResolver::new(
+            Db::<PgSource, ReadOnly>::new(PgSource::new(deps.pg.clone())),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        MemberService::new(
+            s.provide::<MembershipDb, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+            s.provide::<PermissionResolver, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        ServiceAccountService::new(
+            s.provide::<MembershipDb, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+            s.provide::<PermissionResolver, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        GroupService::new(
+            s.provide::<MembershipDb, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+            s.provide::<PermissionResolver, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        RoleService::new(
+            s.provide::<MembershipDb, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+            s.provide::<PermissionResolver, _>().clone(),
+        )
     });
     Ok(services)
 }
@@ -135,7 +193,12 @@ pub async fn run(
         Vec::new()
     };
     let mut grpc = if mode.runs_grpc() {
-        Some(grpc::spawn(&services, settings.grpc_listen, health, shutdown.clone())?)
+        Some(grpc::spawn(
+            &services,
+            settings.grpc_listen,
+            health,
+            shutdown.clone(),
+        )?)
     } else {
         None
     };

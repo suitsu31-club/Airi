@@ -4,12 +4,17 @@
 //! take a Redis lock themselves.
 
 use super::Services;
+use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use mailer::hooks::mail_retention::DeleteOldMailContent;
 use mailer::hooks::stale_mail::FailStaleMail;
-use wakuwaku::services::cron_job::CronRuntime;
+use membership::hooks::expiry::ExpireWindows;
+use membership::hooks::purge::PurgeDeletedSubjects;
+use membership::services::authz_cache::MembershipDb;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadWrite};
+use wakuwaku::iggy::Publisher;
+use wakuwaku::services::cron_job::CronRuntime;
 
 /// Start every job. Must be called within the Tokio runtime.
 pub fn start(services: &Services) -> CronRuntime {
@@ -26,6 +31,21 @@ pub fn start(services: &Services) -> CronRuntime {
             FailStaleMail::new(
                 s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
                 s.provide::<ConfigLoader, _>().clone(),
+            )
+        })
+        // membership
+        .compose_cron_job(|s| {
+            ExpireWindows::new(
+                s.provide::<MembershipDb, _>().clone(),
+                s.provide::<RedisDb<ReadWrite>, _>().clone(),
+                s.provide::<Publisher, _>().clone(),
+            )
+        })
+        .compose_cron_job(|s| {
+            PurgeDeletedSubjects::new(
+                s.provide::<MembershipDb, _>().clone(),
+                s.provide::<ConfigLoader, _>().clone(),
+                s.provide::<Publisher, _>().clone(),
             )
         })
         .start();
