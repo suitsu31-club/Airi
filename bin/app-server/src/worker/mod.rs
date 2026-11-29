@@ -146,7 +146,6 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         MemberService::new(
             s.provide::<MembershipDb, _>().clone(),
             s.provide::<Publisher, _>().clone(),
-            s.provide::<PermissionResolver, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
         )
     })
@@ -154,7 +153,6 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         ServiceAccountService::new(
             s.provide::<MembershipDb, _>().clone(),
             s.provide::<Publisher, _>().clone(),
-            s.provide::<PermissionResolver, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
         )
     })

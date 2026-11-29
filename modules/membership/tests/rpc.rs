@@ -53,7 +53,7 @@ async fn rpc(pool: &PgPool) -> MemberRpc {
     let config = ConfigLoader::new(Db::new(PgSource::new(pool.clone())), redis.clone());
     let db = membership_db(Db::new(PgSource::new(pool.clone())), redis);
     seed_permissions(pool).await;
-    let members = MemberService::new(db, publisher, resolver.clone(), config);
+    let members = MemberService::new(db, publisher, config);
     MemberRpc::new(members, resolver)
 }
 

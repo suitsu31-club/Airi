@@ -71,13 +71,8 @@ async fn env(pool: PgPool) -> Env {
     let db = membership_db(Db::new(PgSource::new(pool.clone())), redis);
     seed_permissions(&pool).await;
     Env {
-        members: MemberService::new(
-            db.clone(),
-            publisher.clone(),
-            resolver.clone(),
-            config.clone(),
-        ),
-        accounts: ServiceAccountService::new(db, publisher, resolver.clone(), config),
+        members: MemberService::new(db.clone(), publisher.clone(), config.clone()),
+        accounts: ServiceAccountService::new(db, publisher, config),
         resolver,
         pool,
     }

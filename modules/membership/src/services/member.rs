@@ -33,7 +33,6 @@ use crate::permissions::{ChangeUsername, ReadMembers, WriteMembers};
 use crate::services::access::{Allowed, Guard, MemberObject, SelfOr, via_permission};
 use crate::services::authz_cache::{AuthzReport, MembershipDb, committed};
 use crate::services::page::{Page, PageRequest};
-use crate::services::resolver::PermissionResolver;
 use crate::utils::text::{ValidDisplayName, ValidLocale, ValidUsername};
 use crate::utils::time::{unix_ms, utc};
 use anyhow::anyhow;
@@ -94,29 +93,17 @@ pub(crate) use {bail, try_run};
 pub struct MemberService {
     db: MembershipDb,
     publisher: Publisher,
-    resolver: PermissionResolver,
     config: ConfigLoader,
 }
 
 impl MemberService {
     /// `config` gives the purge delay announced by [`MemberDeleted`].
-    pub const fn new(
-        db: MembershipDb,
-        publisher: Publisher,
-        resolver: PermissionResolver,
-        config: ConfigLoader,
-    ) -> Self {
+    pub const fn new(db: MembershipDb, publisher: Publisher, config: ConfigLoader) -> Self {
         Self {
             db,
             publisher,
-            resolver,
             config,
         }
-    }
-
-    /// The resolver the guards of this service are proven with.
-    pub const fn resolver(&self) -> &PermissionResolver {
-        &self.resolver
     }
 }
 

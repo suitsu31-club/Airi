@@ -23,7 +23,6 @@ use crate::services::access::{Allowed, Guard, ServiceAccountObject};
 use crate::services::authz_cache::{AuthzReport, MembershipDb, committed};
 use crate::services::member::{bail, conflict_is_invalid, now_utc, purge_after_unix_ms, try_run};
 use crate::services::page::{Page, PageRequest};
-use crate::services::resolver::PermissionResolver;
 use crate::utils::text::{ValidDisplayName, ValidUsername};
 use base::Error;
 use base::services::config::{ConfigLoader, LoadConfig};
@@ -44,29 +43,17 @@ pub use crate::entities::db::service_account::{ServiceAccountId, ServiceAccountS
 pub struct ServiceAccountService {
     db: MembershipDb,
     publisher: Publisher,
-    resolver: PermissionResolver,
     config: ConfigLoader,
 }
 
 impl ServiceAccountService {
     /// `config` gives the purge delay announced by [`ServiceAccountDeleted`].
-    pub const fn new(
-        db: MembershipDb,
-        publisher: Publisher,
-        resolver: PermissionResolver,
-        config: ConfigLoader,
-    ) -> Self {
+    pub const fn new(db: MembershipDb, publisher: Publisher, config: ConfigLoader) -> Self {
         Self {
             db,
             publisher,
-            resolver,
             config,
         }
-    }
-
-    /// The resolver the guards of this service are proven with.
-    pub const fn resolver(&self) -> &PermissionResolver {
-        &self.resolver
     }
 }
 
