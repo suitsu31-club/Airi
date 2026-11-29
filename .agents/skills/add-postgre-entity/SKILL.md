@@ -66,11 +66,13 @@ Copy `migrations/0003_create_send_box.up.sql`:
   (`... WHERE "verified"`).
 - Put an index on every foreign-key column that a parent delete or a lookup
   scans. Cron scans get a partial index.
-- Choose `ON DELETE` on purpose: `RESTRICT` for rows that must not
-  disappear under a reference (tombstoned members), `CASCADE` for rows that
-  only exist through their parent (a group's memberships).
+- Choose `ON DELETE` on purpose: `CASCADE` for rows that only exist through
+  their parent (a group's memberships). References to `membership.member` /
+  `membership.subject` from other modules use `SET NULL` for artifacts the
+  member produced and `CASCADE` for the member's personal data, because
+  members are purged.
 - A foreign key may pin a second column through a composite unique target,
-  e.g. `FOREIGN KEY ("member_id", "member_kind") REFERENCES "membership"."member" ("id", "kind")`
+  e.g. `FOREIGN KEY ("subject_id", "subject_kind") REFERENCES "membership"."subject" ("id", "kind")`
   backed by `UNIQUE ("id", "kind")`. This lets a CHECK on the referencing
   table restrict by the parent's kind.
 - Put a `--` comment above every table and every non-obvious column, saying
