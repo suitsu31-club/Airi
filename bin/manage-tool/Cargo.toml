@@ -9,12 +9,15 @@ license.workspace = true
 # Internal
 base = { path = "../../modules/base" }
 mailer = { path = "../../modules/mailer" }
+membership = { path = "../../modules/membership" }
+rebac = { path = "../../lib/rebac" }
 
 # Runtime
 tokio = { workspace = true }
 
 # Framework
 wakuwaku = { workspace = true }
+kanau = { workspace = true }
 
 # CLI
 clap = { workspace = true }

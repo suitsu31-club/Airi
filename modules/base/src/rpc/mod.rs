@@ -49,3 +49,13 @@
 //!     }
 //! }
 //! ```
+
+/// The authenticated caller of `request`, put in its extensions by the
+/// authentication path (#30). `UNAUTHENTICATED` while there is none.
+pub fn caller<T>(request: &tonic::Request<T>) -> Result<rebac::Caller, tonic::Status> {
+    request
+        .extensions()
+        .get::<rebac::Caller>()
+        .cloned()
+        .ok_or_else(|| tonic::Status::unauthenticated("no authenticated caller"))
+}

@@ -1,3 +1,7 @@
 allow-unwrap-in-tests = true
 allow-panic-in-tests = true
 allow-expect-in-tests = true
+disallowed-methods = [
+    # `allow-invalid`: the path only resolves in crates that depend on `rebac`.
+    { path = "rebac::Caller::new", reason = "only the authentication path mints a Caller (#4); mark a legitimate call site with #[allow(clippy::disallowed_methods)]", allow-invalid = true },
+]

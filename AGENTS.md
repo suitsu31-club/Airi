@@ -36,17 +36,26 @@ typescript/       # Bun workspace: all TypeScript packages
 - Inside a module: `rpc → services → entities/events/config`.
 - Across modules, a layer uses only the **same layer** of another module
   (`services` ↔ `services`, `entities/db` ↔ `entities/db`, cross-module
-  foreign keys allowed). `hooks` may consume any module's `events`; events are
-  the only asynchronous channel between modules. `base` is usable from every
-  layer and depends on no feature module.
+  foreign keys allowed). Calls between two modules go one way only: if module
+  A calls a `Processor` of module B, nothing in B calls back into A, including
+  through a trait or generic parameter that `app-server` injects. `hooks` may
+  consume any module's `events`; events are the only asynchronous channel
+  between modules. `base` is usable from every layer and depends on no
+  feature module.
 - Keep the crate-level `clippy::unwrap_used`, `expect_used`, and `panic`
   denies. No panics on the request path.
+- Permission checks (`lib/rebac`): a guarded service operation takes
+  `Proven<Action<O>, Can<P, O, R>>`; the `rpc` handler reads the `Caller`
+  (`base::rpc::caller`), proves the rule, then calls the service. Only the
+  authentication path mints a `Caller`: `clippy.toml` disallows
+  `rebac::Caller::new` elsewhere (tests mark it `#[allow]`).
 - Never hand-edit generated code. After changing `proto/`, register new files
   in `app_protobuf`'s `build.rs` and run `bun run generate:proto`.
 
 Check the `write-wakuwaku-module` skill when you write or change code in a
-module, and the `write-and-test-sql` skill when you need to do something with
-SQL (queries, migrations, or their tests).
+module, the `write-and-test-sql` skill when you need to do something with
+SQL (queries, migrations, or their tests), and the `add-postgre-entity` skill
+when you add or change a table and its entity.
 
 ## Test guideline
 

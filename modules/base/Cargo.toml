@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 # Internal
 app_protobuf = { path = "../../lib/app_protobuf" }
+rebac = { path = "../../lib/rebac" }
 
 # Framework
 wakuwaku = { workspace = true }

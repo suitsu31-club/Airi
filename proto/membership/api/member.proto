@@ -1,0 +1,122 @@
+syntax = "proto3";
+
+package app.membership.api;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "membership/api/common.proto";
+
+// The member directory. Every call needs an authenticated caller and the
+// permission the call names; a member may read and edit their own profile.
+service MemberService {
+  // Create an active member. Needs `membership.members.write`.
+  rpc CreateMember(CreateMemberRequest) returns (Member);
+  // Needs `membership.members.read`, or the caller is the member.
+  rpc GetMember(GetMemberRequest) returns (Member);
+  // The calling member.
+  rpc GetSelf(GetSelfRequest) returns (Member);
+  // Needs `membership.members.read`.
+  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
+  // Needs `membership.members.write`, or the caller is the member.
+  rpc UpdateMemberProfile(UpdateMemberProfileRequest) returns (Member);
+  // Needs `membership.members.change_username`, or the caller is the member.
+  rpc ChangeMemberUsername(ChangeMemberUsernameRequest) returns (Member);
+  // The lifecycle calls need `membership.members.write`.
+  rpc SuspendMember(MemberIdRequest) returns (Member);
+  rpc ReinstateMember(MemberIdRequest) returns (Member);
+  // Tombstone the member; it is purged after `@membership/lifecycle`'s
+  // `purge_after_days` unless restored first.
+  rpc DeleteMember(MemberIdRequest) returns (Member);
+  rpc RestoreMember(MemberIdRequest) returns (Member);
+  // Delete an `invited` member at once.
+  rpc RevokeInvitation(MemberIdRequest) returns (google.protobuf.Empty);
+  // Needs `membership.members.write`, or the caller is the member. Only the
+  // former may add an address as verified.
+  rpc AddContactAddress(AddContactAddressRequest) returns (Member);
+  rpc RemoveContactAddress(ContactAddressRequest) returns (Member);
+  rpc SetPrimaryContactAddress(ContactAddressRequest) returns (Member);
+}
+
+enum MemberState {
+  MEMBER_STATE_UNSPECIFIED = 0;
+  MEMBER_STATE_INVITED = 1;
+  MEMBER_STATE_ACTIVE = 2;
+  MEMBER_STATE_SUSPENDED = 3;
+  MEMBER_STATE_DELETED = 4;
+}
+
+message ContactAddress {
+  string id = 1;
+  string address = 2;
+  bool verified = 3;
+  bool is_primary = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message Member {
+  string id = 1;
+  MemberState state = 2;
+  optional string username = 3;
+  optional string display_name = 4;
+  // BCP 47; unset uses the site default.
+  optional string locale = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+  // Set while the member is deleted.
+  google.protobuf.Timestamp deleted_at = 8;
+  repeated ContactAddress contact_addresses = 9;
+}
+
+message CreateMemberRequest {
+  string username = 1;
+  string display_name = 2;
+  optional string locale = 3;
+  // Becomes the primary contact address.
+  optional string email = 4;
+  bool email_verified = 5;
+}
+
+message GetMemberRequest {
+  string member_id = 1;
+}
+
+message GetSelfRequest {}
+
+message ListMembersRequest {
+  PageRequest page = 1;
+  optional MemberState state = 2;
+  // Matches a username prefix or part of a display name; empty matches all.
+  string query = 3;
+}
+
+message ListMembersResponse {
+  repeated Member members = 1;
+  string next_page_token = 2;
+}
+
+message UpdateMemberProfileRequest {
+  string member_id = 1;
+  optional string display_name = 2;
+  // An empty string clears it back to the site default.
+  optional string locale = 3;
+}
+
+message ChangeMemberUsernameRequest {
+  string member_id = 1;
+  string username = 2;
+}
+
+message MemberIdRequest {
+  string member_id = 1;
+}
+
+message AddContactAddressRequest {
+  string member_id = 1;
+  string address = 2;
+  bool verified = 3;
+}
+
+message ContactAddressRequest {
+  string member_id = 1;
+  string contact_address_id = 2;
+}

@@ -1,0 +1,18 @@
+//! Compiles the workspace `proto/` tree into Rust with `tonic-prost-build`.
+//! Every `.proto` file is listed here; `src/lib.rs` re-exports each package.
+
+const PROTOS: &[&str] = &[
+    "../../proto/membership/api/common.proto",
+    "../../proto/membership/api/member.proto",
+    "../../proto/membership/api/service_account.proto",
+    "../../proto/membership/api/group.proto",
+    "../../proto/membership/api/role.proto",
+];
+
+fn main() -> std::io::Result<()> {
+    println!("cargo:rerun-if-changed=../../proto");
+    tonic_prost_build::configure()
+        .build_server(true)
+        .build_client(true)
+        .compile_protos(PROTOS, &["../../proto"])
+}

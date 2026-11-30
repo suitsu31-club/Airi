@@ -139,6 +139,7 @@ dependencies = [
  "clap",
  "kanau",
  "mailer",
+ "membership",
  "opentelemetry 0.33.0",
  "opentelemetry-appender-tracing",
  "opentelemetry-otlp",
@@ -434,6 +435,7 @@ dependencies = [
  "kanau",
  "prost",
  "prost-types",
+ "rebac",
  "redis",
  "rkyv 0.8.18",
  "rust_decimal",
@@ -2400,7 +2402,10 @@ dependencies = [
  "anyhow",
  "base",
  "clap",
+ "kanau",
  "mailer",
+ "membership",
+ "rebac",
  "redis",
  "serde_json",
  "sqlx",
@@ -2439,12 +2444,14 @@ version = "0.1.0-alpha"
 dependencies = [
  "anyhow",
  "app_protobuf",
+ "base",
  "bytes",
  "compact_str",
  "itertools 0.15.0",
  "kanau",
  "prost",
  "prost-types",
+ "rebac",
  "redis",
  "rkyv 0.8.18",
  "rust_decimal",
@@ -2458,6 +2465,9 @@ dependencies = [
  "tonic",
  "tonic-prost",
  "tracing",
+ "type_safe_data",
+ "unicode-normalization",
+ "unicode-segmentation",
  "uuid",
  "wakuwaku",
 ]
@@ -3222,6 +3232,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "caa0f4137e1c0a72f4c651489402276c8e8e1cf081f3b0ba156d2cbeef09e86a"
 dependencies = [
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "rebac"
+version = "0.1.0-alpha"
+dependencies = [
+ "uuid",
+ "wakuwaku",
 ]
 
 [[package]]

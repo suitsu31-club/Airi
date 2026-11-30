@@ -18,9 +18,11 @@ settings come from flags or the environment, with the same names as
 | `config get <key>`              | `DATABASE_URL`               | Prints one setting as JSON (its default while none is stored).                                 |
 | `config set <key> <json>`       | `DATABASE_URL`, `REDIS_URL`  | Replaces one setting after decoding the JSON as its type, and drops its cached copy.           |
 | `iggy provision`                | `IGGY_URL`, `IGGY_STREAM`    | Creates the stream and each module's main topics that are missing.                             |
+| `permissions sync`              | `DATABASE_URL`, `REDIS_URL`  | Stores every declared permission, deletes undeclared ones, resets the built-in roles' defaults. |
 
-A fresh deployment runs `migrate up`, `config seed` and `iggy provision`
-before `app-server` starts. Config keys are `@<module>/<name>`, e.g.
+A fresh deployment runs `migrate up`, `config seed`, `iggy provision` and
+`permissions sync` before `app-server` starts. Config keys are
+`@<module>/<name>`, e.g.
 `@mailer/transport`. `config set` takes the whole value; fields with a
 `#[serde(default)]` may be left out.
 
@@ -34,9 +36,10 @@ a consumer starts.
 ## Adding a module
 
 Each module lists its settings in `config::CONFIGS`
-(`ConfigEntry::of::<MyConfig>()`) and its topics in `events::TOPICS`
-(`TopicSpec::of::<MyKey>(partitions)`). Add one line for each list to
-[`src/modules.rs`](src/modules.rs).
+(`ConfigEntry::of::<MyConfig>()`), its topics in `events::TOPICS`
+(`TopicSpec::of::<MyKey>(partitions)`) and the permissions it checks in
+`permissions::PERMISSIONS` (`PermissionSpec::of::<MyPermission>()`). Add one
+line for each list to [`src/modules.rs`](src/modules.rs).
 
 ## Why a separate binary
 

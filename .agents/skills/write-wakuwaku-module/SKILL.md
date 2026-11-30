@@ -18,6 +18,7 @@ src/
 ├── lib.rs        # declares the modules below; sets crate-wide lints
 ├── error.rs      # (base) the shared `Error` services and hooks return
 ├── config.rs     # typed configuration (stored in DB, cached in Redis)
+├── permissions.rs # `rebac::Permission` types the module checks + `PERMISSIONS`
 ├── utils/        # small, dependency-light helpers
 ├── entities/
 │   ├── db/       # PostgreSQL entities + compile-time-checked queries
@@ -114,6 +115,11 @@ src/
 - Implement the protobuf service trait from `app_protobuf`.
 - Handlers are thin adapters: decode request → call a service → encode reply.
   If a handler grows rules, move them into a service.
+- A guarded operation: `let caller = base::rpc::caller(&request)?;`, decode,
+  then `prove::<_, Can<P, O, R>>(Action::new(caller, object), &resolver,
+  CheckOrder::Sequential).await.map_err(Error::from)?` and pass the
+  `Proven` to the service. A missing caller is `UNAUTHENTICATED`, a denial
+  `PERMISSION_DENIED`.
 - Re-export each concrete service type from `rpc/mod.rs` so `app-server` can
   mount it.
 
