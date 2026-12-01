@@ -25,7 +25,10 @@ pub async fn start(
     let mut runtimes = Vec::new();
 
     // mailer
-    if let Some(config) = topics.config::<mailer::events::outbound::EmailQueued>().await? {
+    if let Some(config) = topics
+        .config::<mailer::events::outbound::EmailQueued>()
+        .await?
+    {
         let (_, runtime) = services
             .clone()
             .iggy_consumer::<DeliverQueuedMail, _, _>()
@@ -82,7 +85,10 @@ impl<'a> Topics<'a> {
             .filter(|id| id.checked_rem(self.shards) == Some(self.shard))
             .collect();
         if partitions.is_empty() {
-            tracing::warn!(topic, "no partition of this topic falls to this consumer shard");
+            tracing::warn!(
+                topic,
+                "no partition of this topic falls to this consumer shard"
+            );
             return Ok(None);
         }
         tracing::info!(topic, ?partitions, "consuming");
