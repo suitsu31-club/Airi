@@ -12,8 +12,9 @@
 
 use crate::config::MembershipConfig;
 use crate::entities::db::contact_address::{
-    ClearPrimaryContactAddress, ContactAddressEntity, DeleteContactAddress, InsertContactAddress,
-    ListContactAddresses, MarkPrimaryContactAddress, SetContactAddressVerified,
+    ClearNotificationContactAddress, ClearPrimaryContactAddress, ContactAddressEntity,
+    DeleteContactAddress, InsertContactAddress, ListContactAddresses,
+    MarkNotificationContactAddress, MarkPrimaryContactAddress, SetContactAddressVerified,
 };
 use crate::entities::db::grant::OrganizationRoleGrantEntity;
 use crate::entities::db::lock::{AdvisoryXactLock, ROOT_HOLDERS_LOCK};
@@ -116,6 +117,9 @@ pub struct ContactAddressView {
     pub is_primary: bool,
     /// UTC.
     pub created_at: PrimitiveDateTime,
+    /// Notices go to this address only; at most one per member, and only a
+    /// verified one.
+    pub is_notification: bool,
 }
 
 impl From<ContactAddressEntity> for ContactAddressView {
@@ -126,6 +130,7 @@ impl From<ContactAddressEntity> for ContactAddressView {
             verified: row.verified,
             is_primary: row.is_primary,
             created_at: row.created_at,
+            is_notification: row.is_notification,
         }
     }
 }
@@ -1060,6 +1065,92 @@ impl Processor<SetPrimaryContactAddress> for MemberService {
         committed(
             self.db
                 .process(Transaction(SetPrimaryFlow::Start(id, input.address)))
+                .await,
+        )?;
+        self.updated(id).await
+    }
+}
+
+/// Choose the address a member receives notices on, or clear the choice
+/// with `None` so notices go to every verified address. `NotFound` if the
+/// member has no such address, `InvalidInput` if it isn't verified.
+#[derive(Debug)]
+pub struct SetNotificationContactAddress {
+    pub guard: Guard<MemberObject, SelfOr<WriteMembers, MemberObject>>,
+    pub address: Option<ContactAddressId>,
+}
+
+enum SetNotificationFlow {
+    Start(MemberId, Option<ContactAddressId>),
+    End(TxEnd<SetNotificationFlow>),
+}
+
+tx_effect! {
+    enum SetNotificationEffect { write ContactAddressEntity }
+}
+
+impl From<TxEnd<SetNotificationFlow>> for SetNotificationFlow {
+    fn from(end: TxEnd<SetNotificationFlow>) -> Self {
+        Self::End(end)
+    }
+}
+
+/// Marking an unverified address breaks `contact_address_notification_verified`:
+/// the caller's mistake.
+fn unverified_is_invalid(error: sqlx::Error) -> Error {
+    match &error {
+        sqlx::Error::Database(db) if db.is_check_violation() => Error::InvalidInput,
+        _ => Error::Database(error),
+    }
+}
+
+impl TxFlow for SetNotificationFlow {
+    type Capability = SetNotificationEffect;
+    type Database = Postgres;
+    type Commit = ();
+    type Abort = Error;
+    type Report = AuthzReport;
+
+    async fn step(mut tx: Tx<'_, Self>, state: Self) -> TxState<'_, Self> {
+        let (member, address) = match state {
+            Self::Start(member, address) => (member, address),
+            end @ Self::End(_) => return tx.end(end).await,
+        };
+        try_run!(tx, ClearNotificationContactAddress { member });
+        if let Some(id) = address
+            && try_run!(
+                tx,
+                MarkNotificationContactAddress { member, id },
+                unverified_is_invalid
+            ) == 0
+        {
+            bail!(tx, Error::NotFound);
+        }
+        tx.end(Self::End(TxEnd::Commit {
+            output: (),
+            report: AuthzReport::default(),
+        }))
+        .await
+    }
+
+    fn finished(self) -> Either<Self, TxEnd<Self>> {
+        match self {
+            Self::End(end) => Either::Right(end),
+            state => Either::Left(state),
+        }
+    }
+}
+
+impl Processor<SetNotificationContactAddress> for MemberService {
+    type Output = MemberView;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: SetNotificationContactAddress) -> Result<MemberView, Error> {
+        let id = target(&input.guard);
+        committed(
+            self.db
+                .process(Transaction(SetNotificationFlow::Start(id, input.address)))
                 .await,
         )?;
         self.updated(id).await

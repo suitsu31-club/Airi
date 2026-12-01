@@ -6,8 +6,8 @@ use crate::services::access::{Allowed, MemberObject, SelfOr};
 use crate::services::member::{
     AddContactAddress, ChangeMemberUsername, ContactAddressId, CreateMember, DeleteMember,
     GetMember, ListMembers, MemberDraft, MemberId, MemberService, ReinstateMember,
-    RemoveContactAddress, RestoreMember, RevokeInvitation, SetPrimaryContactAddress, SuspendMember,
-    UpdateMemberProfile,
+    RemoveContactAddress, RestoreMember, RevokeInvitation, SetNotificationContactAddress,
+    SetPrimaryContactAddress, SuspendMember, UpdateMemberProfile,
 };
 use crate::services::resolver::PermissionResolver;
 use crate::utils::text::{VALID_DISPLAY_NAME, VALID_LOCALE, VALID_USERNAME};
@@ -298,6 +298,24 @@ impl MemberApi for MemberRpc {
         let member = self
             .members
             .process(SetPrimaryContactAddress { guard, address })
+            .await?;
+        Ok(Response::new(convert::member(member)))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn set_notification_contact_address(
+        &self,
+        request: Request<pb::SetNotificationContactAddressRequest>,
+    ) -> Result<Response<pb::Member>, Status> {
+        let caller = base::rpc::caller(&request)?;
+        let req = request.get_ref();
+        let id = member_id(&req.member_id)?;
+        let address =
+            convert::optional_uuid(req.contact_address_id.as_deref())?.map(ContactAddressId);
+        let guard = guard::<_, SelfWriteGuard>(&self.resolver, caller, MemberObject(id)).await?;
+        let member = self
+            .members
+            .process(SetNotificationContactAddress { guard, address })
             .await?;
         Ok(Response::new(convert::member(member)))
     }

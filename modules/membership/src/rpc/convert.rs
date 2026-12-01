@@ -205,6 +205,7 @@ fn contact_address(address: ContactAddressView) -> pb::ContactAddress {
         verified: address.verified,
         is_primary: address.is_primary,
         created_at: Some(timestamp(address.created_at)),
+        is_notification: address.is_notification,
     }
 }
 

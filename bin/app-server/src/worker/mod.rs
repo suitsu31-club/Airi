@@ -28,6 +28,7 @@ use mailer::utils::secret_key::secret_key_from_env;
 use membership::services::authz_cache::{MembershipDb, membership_db};
 use membership::services::group::GroupService;
 use membership::services::member::MemberService;
+use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
 use membership::services::role::RoleService;
 use membership::services::service_account::ServiceAccountService;
@@ -78,6 +79,7 @@ macro_rules! registry {
 /// chain there; the compiler rejects any difference.
 pub type Services = registry![
     // membership
+    MembershipQueryService,
     RoleService,
     GroupService,
     ServiceAccountService,
@@ -169,6 +171,13 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<Publisher, _>().clone(),
             s.provide::<PermissionResolver, _>().clone(),
         )
+    })
+    // Reads the primary: hooks look recipients up right after the write
+    // that published their event, which a replica may not have yet.
+    .compose_subservice(|_| {
+        MembershipQueryService::new(Db::<PgSource, ReadOnly>::new(PgSource::new(
+            deps.pg.clone(),
+        )))
     });
     Ok(services)
 }
