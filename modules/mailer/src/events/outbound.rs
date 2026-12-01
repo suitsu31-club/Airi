@@ -20,8 +20,7 @@ impl PartitionKey for OutboundKey {
 /// **Internal event**: a message was stored and should be handed to the
 /// transport.
 ///
-/// Published by: `mailer` (`SendEmail`, and the operator's "send now" of a
-/// held message)
+/// Published by: `mailer` (`SendEmail`)
 /// Consumed by: `mailer` transport hooks (the SMTP relay handler)
 /// Route: topic `mailer_outbound`, type tag `1`, keyed by [`OutboundKey`]
 ///

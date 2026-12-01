@@ -134,8 +134,6 @@ impl<'r> Decode<'r, Postgres> for EmailFormat {
 pub enum MailStatus {
     /// Waiting for the transport.
     Queued,
-    /// Kept for an operator to review; [`QueueHeldMail`] sends it.
-    Held,
     /// The relay accepted it, or it was marked sent without delivery: it
     /// had no sender, or the transport was in mocked mode.
     Sent,
@@ -149,7 +147,6 @@ impl MailStatus {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Queued => "queued",
-            Self::Held => "held",
             Self::Sent => "sent",
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
@@ -177,7 +174,6 @@ impl<'r> Decode<'r, Postgres> for MailStatus {
     fn decode(value: PgValueRef<'r>) -> Result<Self, BoxDynError> {
         match <&str as Decode<Postgres>>::decode(value)? {
             "queued" => Ok(Self::Queued),
-            "held" => Ok(Self::Held),
             "sent" => Ok(Self::Sent),
             "failed" => Ok(Self::Failed),
             "cancelled" => Ok(Self::Cancelled),
@@ -201,9 +197,6 @@ pub struct InsertMail {
     pub title: String,
     pub message_content: MailContent,
     pub format: EmailFormat,
-    /// `Queued` or `Held`. Ignored without a sender: the message is stored
-    /// as `Sent`.
-    pub status: MailStatus,
     pub send_before_or_cancel: Option<PrimitiveDateTime>,
 }
 
@@ -272,7 +265,7 @@ impl Execute<PgSource> for InsertMail {
     async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
         let idempotency_key = self.idempotency_key();
         let status = if self.send_as.is_some() {
-            self.status
+            MailStatus::Queued
         } else {
             MailStatus::Sent
         };
@@ -490,8 +483,7 @@ impl Execute<PgSource> for MarkMailFailed {
     }
 }
 
-/// `queued` or `held` → `cancelled`. Outputs whether the message was still
-/// unsent.
+/// `queued` → `cancelled`. Outputs whether the message was still unsent.
 #[derive(Debug, Clone, Copy)]
 pub struct CancelMail {
     pub mail_id: MailId,
@@ -511,38 +503,7 @@ impl Execute<PgSource> for CancelMail {
             r#"
             UPDATE "mailer"."send_box"
             SET "status" = 'cancelled'
-            WHERE "mail_id" = $1 AND "status" IN ('queued', 'held')
-            "#,
-            self.mail_id as MailId,
-        )
-        .execute(conn)
-        .await?;
-        Ok(result.rows_affected() > 0)
-    }
-}
-
-/// `held` → `queued`: an operator sends a held message. Outputs whether the
-/// message was held.
-#[derive(Debug, Clone, Copy)]
-pub struct QueueHeldMail {
-    pub mail_id: MailId,
-}
-
-impl Query for QueueHeldMail {
-    type Effect = Write<SendBoxEntity>;
-}
-
-impl Execute<PgSource> for QueueHeldMail {
-    type Output = bool;
-    type Error = sqlx::Error;
-
-    #[tracing::instrument(skip_all, err)]
-    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
-        let result = sqlx::query!(
-            r#"
-            UPDATE "mailer"."send_box"
-            SET "status" = 'queued', "queued_at" = now() AT TIME ZONE 'UTC'
-            WHERE "mail_id" = $1 AND "status" = 'held'
+            WHERE "mail_id" = $1 AND "status" = 'queued'
             "#,
             self.mail_id as MailId,
         )
@@ -670,7 +631,6 @@ mod tests {
             title: title.to_owned(),
             message_content: MailContent(content.to_owned()),
             format: EmailFormat::Plain,
-            status: MailStatus::Queued,
             send_before_or_cancel: None,
         }
     }

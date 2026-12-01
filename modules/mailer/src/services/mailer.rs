@@ -141,7 +141,6 @@ impl Processor<SendEmail> for MailerService {
                 title: input.title,
                 message_content: input.content,
                 format: input.format,
-                status: MailStatus::Queued,
                 send_before_or_cancel: input.send_before_or_cancel,
             })
             .await?;

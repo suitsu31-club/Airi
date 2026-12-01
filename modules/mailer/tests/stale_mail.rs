@@ -33,7 +33,6 @@ async fn insert(db: &Db<PgSource, ReadWrite>, sender: SmtpSenderId, title: &str)
             title: title.to_owned(),
             message_content: MailContent("body".to_owned()),
             format: EmailFormat::Plain,
-            status: MailStatus::Queued,
             send_before_or_cancel: None,
         })
         .await

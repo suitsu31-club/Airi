@@ -83,7 +83,7 @@ pub enum Delivery {
     Failed,
     /// Its `send_before_or_cancel` passed.
     Cancelled,
-    /// It is not waiting for delivery: held, failed, cancelled, unknown, or
+    /// It is not waiting for delivery: failed, cancelled, unknown, or
     /// changed by a concurrent run.
     Skipped,
 }
@@ -114,7 +114,7 @@ impl Processor<DeliverMail> for MailDeliveryService {
                 }
                 return Ok(Delivery::Sent);
             }
-            MailStatus::Held | MailStatus::Failed | MailStatus::Cancelled => {
+            MailStatus::Failed | MailStatus::Cancelled => {
                 return Ok(Delivery::Skipped);
             }
         }

@@ -8,8 +8,7 @@ use base::services::config::ConfigLoader;
 use kanau::processor::Processor;
 use mailer::config::MailerConfig;
 use mailer::entities::db::send_box::{
-    EmailFormat, FindMailById, InsertMail, InsertMailOutcome, MailContent, MailId, MailStatus,
-    MarkMailSent,
+    EmailFormat, FindMailById, InsertMail, InsertMailOutcome, MailContent, MailId, MarkMailSent,
 };
 use mailer::entities::db::sender::{InsertSmtpSender, SmtpSenderId, SmtpTlsMode};
 use mailer::hooks::mail_retention::DeleteOldMailContent;
@@ -32,7 +31,6 @@ async fn insert(db: &Db<PgSource, ReadWrite>, sender: SmtpSenderId, title: &str)
             title: title.to_owned(),
             message_content: MailContent("body".to_owned()),
             format: EmailFormat::Plain,
-            status: MailStatus::Queued,
             send_before_or_cancel: None,
         })
         .await

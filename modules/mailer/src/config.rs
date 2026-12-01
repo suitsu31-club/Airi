@@ -30,7 +30,7 @@ pub struct MailerConfig {
     /// consumer gave up retrying it.
     pub stale_after_secs: u32,
     /// Seconds. The retention job deletes the body of a message created this
-    /// long ago, unless it is still queued or held.
+    /// long ago, unless it is still queued.
     pub delete_mail_older_than: u32,
 }
 
