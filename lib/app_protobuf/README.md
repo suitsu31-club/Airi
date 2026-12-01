@@ -16,15 +16,19 @@ under [`modules/`](../../modules) depend on this crate.
 
 ## Adding a service
 
-1. Write your `.proto` under `proto/` — group by module, e.g.
-   `proto/base/base.proto`, with a package name like `app.base`.
+1. Write your `.proto` under `proto/<module>/<class>/`, e.g.
+   `proto/base/api/example.proto`, with a package name like `app.base.api`.
+   The class is `api` (any authenticated caller) or `edge` (the web server
+   only).
 2. Register it in `build.rs` and compile with `tonic-prost-build`
    (`build_server(true)` / `build_client(true)`).
 3. Re-export the generated package in `src/lib.rs`:
 
    ```rust,ignore
    pub mod base {
-       tonic::include_proto!("app.base");
+       pub mod api {
+           tonic::include_proto!("app.base.api");
+       }
    }
    ```
 

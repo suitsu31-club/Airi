@@ -26,7 +26,7 @@ src/
 ├── services/     # business logic (stateful Processors)
 ├── events/       # Apache Iggy events: partition keys + event types
 ├── hooks/        # background reactors (Iggy event handlers, cron, loggers)
-└── rpc/          # gRPC service implementations (transport edge)
+└── rpc/          # gRPC service implementations: api/ and edge/
 ```
 
 | You are writing…                                   | Put it in…       |
@@ -120,8 +120,15 @@ src/
   CheckOrder::Sequential).await.map_err(Error::from)?` and pass the
   `Proven` to the service. A missing caller is `UNAUTHENTICATED`, a denial
   `PERMISSION_DENIED`.
-- Re-export each concrete service type from `rpc/mod.rs` so `app-server` can
-  mount it.
+- Two classes, one submodule each, mirroring `proto/<module>/api/` and
+  `proto/<module>/edge/`. `rpc::api` services are callable by any
+  authenticated caller and guard every operation as above. `rpc::edge`
+  services are callable only by the web server, which states facts no other
+  client may state; they read the end user's IP address and user agent with
+  `base::rpc::edge::client(&request)?`, never from the metadata.
+- Re-export each concrete service type from its class module
+  (`rpc/api/mod.rs`, `rpc/edge/mod.rs`) so `app-server` can mount it on that
+  class's listener. Never mount an `edge` service on the api listener.
 
 ### `config`
 

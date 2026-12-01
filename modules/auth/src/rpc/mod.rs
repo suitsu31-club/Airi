@@ -8,11 +8,25 @@
 //! between the wire format and domain types. [`crate::Error`] converts into
 //! `tonic::Status`, so `?` on a service call is enough.
 //!
-//! Declare each service in its own submodule and re-export the concrete type so
-//! the `app-server` binary can mount it with
+//! A service belongs to one of two classes. Its proto package, its module
+//! here and the listener `app-server` mounts it on all carry the class:
+//!
+//! | Class  | Proto                  | Module      | Callable by                                    |
+//! |--------|------------------------|-------------|------------------------------------------------|
+//! | `api`  | `proto/<module>/api/`  | `rpc::api`  | any authenticated caller (`base::rpc::caller`) |
+//! | `edge` | `proto/<module>/edge/` | `rpc::edge` | the web server only (`base::rpc::edge`)        |
+//!
+//! An `api` handler proves the caller's permission before it calls a
+//! service. An `edge` handler states facts no other client may state, so an
+//! `edge` service is never mounted on the api listener.
+//!
+//! Declare each service in its own submodule of its class and re-export the
+//! concrete type from the class module, so the `app-server` binary can mount
+//! it with
 //! `ServiceBuilder::grpc_service::<ExampleServer<_>, ExampleServiceImpl, _>(ExampleServer::new)`:
 //!
 //! ```ignore
+//! // rpc/api/mod.rs
 //! mod example_service;
 //! pub use example_service::ExampleServiceImpl;
 //! ```
@@ -36,16 +50,16 @@
 //! }
 //!
 //! #[tonic::async_trait]
-//! impl app_protobuf::base::example_server::Example for ExampleServiceImpl {
+//! impl app_protobuf::base::api::example_server::Example for ExampleServiceImpl {
 //!     #[tracing::instrument(skip_all, err)]
 //!     async fn do_something(
 //!         &self,
-//!         request: Request<app_protobuf::base::DoSomethingRequest>,
-//!     ) -> Result<Response<app_protobuf::base::DoSomethingReply>, Status> {
+//!         request: Request<app_protobuf::base::api::DoSomethingRequest>,
+//!     ) -> Result<Response<app_protobuf::base::api::DoSomethingReply>, Status> {
 //!         let req = request.into_inner();
 //!         let id = req.id.parse().map_err(|_| crate::Error::InvalidInput)?;
 //!         self.example.process(DoSomething { id }).await?;
-//!         Ok(Response::new(app_protobuf::base::DoSomethingReply::default()))
+//!         Ok(Response::new(app_protobuf::base::api::DoSomethingReply::default()))
 //!     }
 //! }
 //! ```

@@ -11,7 +11,7 @@ use app_protobuf::membership::api::member_service_server::MemberService as _;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use membership::permissions::PERMISSIONS;
-use membership::rpc::MemberRpc;
+use membership::rpc::api::MemberRpc;
 use membership::services::authz_cache::membership_db;
 use membership::services::member::MemberService;
 use membership::services::resolver::PermissionResolver;

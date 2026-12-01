@@ -49,6 +49,11 @@ typescript/       # Bun workspace: all TypeScript packages
   (`base::rpc::caller`), proves the rule, then calls the service. Only the
   authentication path mints a `Caller`: `clippy.toml` disallows
   `rebac::Caller::new` elsewhere (tests mark it `#[allow]`).
+- gRPC services have two classes, each on its own listener: `api`
+  (`proto/<module>/api/`, `rpc::api`) for any authenticated caller, guarded
+  by the permission proof, and `edge` (`proto/<module>/edge/`, `rpc::edge`)
+  for the web server only, which presents `EDGE_SECRET`
+  (`base::rpc::edge`). Never mount an `edge` service on the api listener.
 - Never hand-edit generated code. After changing `proto/`, register new files
   in `app_protobuf`'s `build.rs` and run `bun run generate:proto`.
 

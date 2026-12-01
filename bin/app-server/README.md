@@ -11,7 +11,7 @@ independently.
 
 | `APP_MODE`      | Responsibility                                              |
 | --------------- | ----------------------------------------------------------- |
-| `grpc`          | Serve each module's `rpc` services and `grpc.health.v1.Health` over HTTP/2. |
+| `grpc`          | Serve each module's `rpc` services over HTTP/2 on two listeners, `api` and `edge` (see [gRPC listeners](#grpc-listeners)). |
 | `consumer`      | Drive each module's event `hooks` from Apache Iggy (one consumer per topic, explicit partition list). |
 | `cron`          | Run each module's `CronJob`s in-process.                    |
 | `all` (default) | All of the above in one process, for small deployments.    |
@@ -32,7 +32,9 @@ Every setting is a flag or an environment variable (`app-server --help`).
 | `IGGY_URL` | required | Iggy connection string with credentials, e.g. `iggy://iggy:iggy@127.0.0.1:8090`. |
 | `IGGY_STREAM` | `airi` | Iggy stream holding every topic. |
 | `CONSUMER_SHARD`, `CONSUMER_SHARDS` | `0`, `1` | Consumer replica `i` of `n` consumes the partitions whose ID modulo `n` is `i`. |
-| `GRPC_LISTEN` | `0.0.0.0:50051` | gRPC listener. |
+| `GRPC_API_LISTEN` | `0.0.0.0:50051` | `api` gRPC listener. |
+| `GRPC_EDGE_LISTEN` | `127.0.0.1:50052` | `edge` gRPC listener. Loopback unless the web server runs elsewhere. |
+| `EDGE_SECRET` | required in `grpc` and `all` | Secret the web server presents on the `edge` listener: at least 32 printable ASCII characters, e.g. `openssl rand -base64 32`. |
 | `HEALTH_LISTEN` | `0.0.0.0:8080` | HTTP probes, served in every mode. |
 | `SHUTDOWN_TIMEOUT_SECS` | `30` | Time the workers get to drain after SIGTERM. |
 | `LOG_FORMAT` | `text` | `text` or `json`; the filter is `RUST_LOG` (default `info`). |
@@ -43,6 +45,32 @@ topics. `manage-tool` will provision them (#6); until then, apply
 `migrations/*.up.sql` and create the topics with the `iggy` CLI. A consumer
 whose topic is missing stops the startup.
 
+## gRPC listeners
+
+Every gRPC service has a class, visible in its proto package
+(`proto/<module>/<class>/`) and its Rust module (`<module>::rpc::<class>`).
+Each class has its own listener, so a deployment exposes one without the
+other.
+
+| Class | Listener | Callable by | Authentication |
+| --- | --- | --- | --- |
+| `api` | `GRPC_API_LISTEN` | Any authenticated caller: a member's session or a service account. | The caller's credential (#30); every operation is guarded by the permission proof. |
+| `edge` | `GRPC_EDGE_LISTEN` | The web server only. | `EDGE_SECRET` in the `x-edge-secret` metadata of every call; anything else is `UNAUTHENTICATED`. |
+
+`edge` services state facts no other client may state, such as "this browser
+holds this session". Keep the edge listener off the public network: it binds
+to loopback by default, and the secret is required even there. When the web
+server runs on another host (a serverless platform, for example), put a
+TLS-terminating reverse proxy in front of the edge listener; client
+certificates, if wanted, are that proxy's job.
+
+The `api` listener is meant for the private network too. It is safe to
+publish through a reverse proxy when scripts outside it need the API.
+
+On the edge listener the web server forwards the end user in metadata:
+`x-client-ip` and `x-client-user-agent`. Handlers read them with
+`base::rpc::edge::client`; no other listener reads them.
+
 ## Health
 
 - `GET /livez` on `HEALTH_LISTEN`: 200 while the process answers.
@@ -50,7 +78,8 @@ whose topic is missing stops the startup.
   PostgreSQL (primary and replica), Redis and Iggy answered their last probe
   (every 5 s); 503 otherwise, and from the moment shutdown starts.
 - In `grpc` and `all` modes, the overall (`""`) status of
-  `grpc.health.v1.Health` on `GRPC_LISTEN` follows `/readyz`.
+  `grpc.health.v1.Health` on both gRPC listeners follows `/readyz`. On the
+  edge listener it needs the secret, like every call there.
 
 ## Responsibilities
 
@@ -74,7 +103,8 @@ whose topic is missing stops the startup.
 1. Register its services in `worker::services` and mirror them in the
    `Services` type, both in `src/worker/mod.rs`.
 2. Add one registration call per component to the worker that runs it:
-   `.grpc_service::<XxxServer<_>, Impl, _>(XxxServer::new)` in `grpc.rs`,
+   `.grpc_service::<XxxServer<_>, Impl, _>(XxxServer::new)` in `grpc.rs`, in
+   `api_router` or `edge_router` by the service's class,
    an `iggy_consumer` chain per topic in `consumer.rs`, `.cron_job` /
    `.compose_cron_job` in `cron.rs`.
 

@@ -483,6 +483,7 @@ version = "0.1.0-alpha"
 dependencies = [
  "anyhow",
  "app_protobuf",
+ "blake3",
  "bytes",
  "compact_str",
  "itertools 0.15.0",
@@ -503,6 +504,7 @@ dependencies = [
  "tonic",
  "tonic-prost",
  "tracing",
+ "url",
  "uuid",
  "wakuwaku",
 ]
@@ -4961,6 +4963,7 @@ dependencies = [
  "idna",
  "percent-encoding",
  "serde",
+ "serde_derive",
 ]
 
 [[package]]

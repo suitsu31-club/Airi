@@ -5,7 +5,7 @@
 //!
 //! | Worker       | Registers                                  | File          |
 //! |--------------|--------------------------------------------|---------------|
-//! | [`grpc`]     | each module's `rpc` servers                | `grpc.rs`     |
+//! | [`grpc`]     | each module's `rpc` servers, per class     | `grpc.rs`     |
 //! | [`consumer`] | each module's Iggy event hooks, per topic  | `consumer.rs` |
 //! | [`cron`]     | each module's `CronJob`s                   | `cron.rs`     |
 //!
@@ -47,7 +47,7 @@ use wakuwaku::iggy::Publisher;
 /// The workers a process runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Mode {
-    /// Serve the gRPC API.
+    /// Serve the gRPC listeners, `api` and `edge`.
     Grpc,
     /// Consume Iggy events.
     Consumer,
@@ -232,12 +232,7 @@ pub async fn run(
         Vec::new()
     };
     let mut grpc = if mode.runs_grpc() {
-        Some(grpc::spawn(
-            &services,
-            settings.grpc_listen,
-            health,
-            shutdown.clone(),
-        )?)
+        Some(grpc::spawn(&services, settings, health, shutdown.clone())?)
     } else {
         None
     };

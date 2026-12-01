@@ -11,15 +11,19 @@
 //!
 //! ## Adding a service
 //!
-//! 1. Put your `.proto` files under `proto/` (for example
-//!    `proto/base/base.proto`) with a package name such as `app.base`.
+//! 1. Put your `.proto` files under `proto/<module>/<class>/` (for example
+//!    `proto/base/api/example.proto`) with a package name such as
+//!    `app.base.api`. The class is `api` or `edge`; `base::rpc` describes
+//!    them.
 //! 2. List them in `build.rs` and compile them with `tonic-prost-build`,
 //!    building both the server and client.
 //! 3. Re-export the generated package here:
 //!
 //! ```ignore
 //! pub mod base {
-//!     tonic::include_proto!("app.base");
+//!     pub mod api {
+//!         tonic::include_proto!("app.base.api");
+//!     }
 //! }
 //! ```
 //!

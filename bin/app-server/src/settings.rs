@@ -52,9 +52,22 @@ pub struct Settings {
     #[arg(long, env = "CONSUMER_SHARDS", default_value_t = 1)]
     pub consumer_shards: u32,
 
-    /// Address of the gRPC listener (modes `grpc` and `all`).
-    #[arg(long, env = "GRPC_LISTEN", default_value = "0.0.0.0:50051")]
-    pub grpc_listen: SocketAddr,
+    /// Address of the `api` gRPC listener (modes `grpc` and `all`): the
+    /// services any authenticated caller may use.
+    #[arg(long, env = "GRPC_API_LISTEN", default_value = "0.0.0.0:50051")]
+    pub grpc_api_listen: SocketAddr,
+
+    /// Address of the `edge` gRPC listener (modes `grpc` and `all`): the
+    /// services only the web server may call. Loopback unless the web
+    /// server runs elsewhere.
+    #[arg(long, env = "GRPC_EDGE_LISTEN", default_value = "127.0.0.1:50052")]
+    pub grpc_edge_listen: SocketAddr,
+
+    /// Secret the web server presents on the `edge` listener: at least 32
+    /// printable ASCII characters, without spaces. Required in modes `grpc`
+    /// and `all`.
+    #[arg(long, env = "EDGE_SECRET", hide_env_values = true)]
+    pub edge_secret: Option<String>,
 
     /// Address of the HTTP liveness and readiness probes (every mode).
     #[arg(long, env = "HEALTH_LISTEN", default_value = "0.0.0.0:8080")]

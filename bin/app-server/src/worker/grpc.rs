@@ -1,14 +1,25 @@
-//! The gRPC worker: serves each module's `rpc` servers and
-//! `grpc.health.v1.Health` on one listener.
+//! The gRPC worker: serves each module's `rpc` servers on two listeners, one
+//! per class of service.
+//!
+//! | Listener | Setting            | Serves                                  | Callable by                             |
+//! |----------|--------------------|-----------------------------------------|-----------------------------------------|
+//! | `api`    | `GRPC_API_LISTEN`  | `<module>::rpc::api` ([`api_router`])   | any authenticated caller                |
+//! | `edge`   | `GRPC_EDGE_LISTEN` | `<module>::rpc::edge` ([`edge_router`]) | the web server, proven by `EDGE_SECRET` |
+//!
+//! Both serve `grpc.health.v1.Health`. On the edge listener it needs the
+//! secret like every other call, so the web server can check its own
+//! configuration with it.
 
 use super::Services;
 use crate::health_check::HealthCheck;
+use crate::settings::Settings;
 use anyhow::Context;
 use app_protobuf::membership::api::group_service_server::GroupServiceServer;
 use app_protobuf::membership::api::member_service_server::MemberServiceServer;
 use app_protobuf::membership::api::role_service_server::RoleServiceServer;
 use app_protobuf::membership::api::service_account_service_server::ServiceAccountServiceServer;
-use membership::rpc::{GroupRpc, MemberRpc, RoleRpc, ServiceAccountRpc};
+use base::rpc::edge::EdgeAuth;
+use membership::rpc::api::{GroupRpc, MemberRpc, RoleRpc, ServiceAccountRpc};
 use membership::services::group::GroupService;
 use membership::services::member::MemberService;
 use membership::services::resolver::PermissionResolver;
@@ -17,21 +28,55 @@ use membership::services::service_account::ServiceAccountService;
 use std::net::SocketAddr;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
-use tonic::service::Routes;
+use tonic::service::{InterceptorLayer, Routes};
 use tonic::transport::Server;
-use tonic::transport::server::TcpIncoming;
+use tonic::transport::server::{Router, TcpIncoming};
+use tower::layer::util::{Identity, Stack};
 
-/// Bind `listen` and serve on it until `shutdown` is cancelled; then the
-/// server stops accepting and finishes the requests in flight.
+/// The layers of the edge listener: [`EdgeAuth`] in front of every call.
+type EdgeLayers = Stack<InterceptorLayer<EdgeAuth>, Identity>;
+
+/// Bind both listeners and serve on them until `shutdown` is cancelled; then
+/// the servers stop accepting and finish the requests in flight. The task
+/// ends early only when a server fails.
 pub fn spawn(
     services: &Services,
-    listen: SocketAddr,
+    settings: &Settings,
     health: &HealthCheck,
     shutdown: CancellationToken,
 ) -> anyhow::Result<JoinHandle<Result<(), tonic::transport::Error>>> {
-    let incoming = TcpIncoming::bind(listen)
-        .with_context(|| format!("binding the gRPC listener to {listen} (GRPC_LISTEN)"))?;
+    let edge_secret = settings.edge_secret.as_deref().context(
+        "EDGE_SECRET is not set: the edge listener needs the secret the web server presents",
+    )?;
+    let edge_auth = EdgeAuth::new(edge_secret).context("reading EDGE_SECRET")?;
+    let api_incoming = bind(settings.grpc_api_listen, "GRPC_API_LISTEN")?;
+    let edge_incoming = bind(settings.grpc_edge_listen, "GRPC_EDGE_LISTEN")?;
+    let api = api_router(services, health);
+    let edge = edge_router(services, health, edge_auth);
 
+    tracing::info!(
+        api = %settings.grpc_api_listen,
+        edge = %settings.grpc_edge_listen,
+        "gRPC worker listening"
+    );
+    let edge_shutdown = shutdown.clone();
+    Ok(tokio::spawn(async move {
+        tokio::try_join!(
+            api.serve_with_incoming_shutdown(api_incoming, shutdown.cancelled_owned()),
+            edge.serve_with_incoming_shutdown(edge_incoming, edge_shutdown.cancelled_owned()),
+        )
+        .map(|((), ())| ())
+    }))
+}
+
+fn bind(listen: SocketAddr, setting: &str) -> anyhow::Result<TcpIncoming> {
+    TcpIncoming::bind(listen)
+        .with_context(|| format!("binding the gRPC listener to {listen} ({setting})"))
+}
+
+/// The `api` services: callable by any authenticated caller, each call
+/// guarded by the permission proof.
+fn api_router(services: &Services, health: &HealthCheck) -> Router {
     let (_, register) = services
         .clone()
         .compose_grpc_service(|_| health.grpc_service())
@@ -62,11 +107,20 @@ pub fn spawn(
             ))
         })
         .into_router_fn();
-    let router = register(Server::builder().add_routes(Routes::default()));
+    register(Server::builder().add_routes(Routes::default()))
+}
 
-    tracing::info!(%listen, "gRPC worker listening");
-    Ok(tokio::spawn(router.serve_with_incoming_shutdown(
-        incoming,
-        shutdown.cancelled_owned(),
-    )))
+/// The `edge` services: callable only by the web server. `auth` wraps the
+/// whole router, so a call without the secret is `UNAUTHENTICATED` whatever
+/// it asks for. Never register an `edge` service in [`api_router`].
+fn edge_router(services: &Services, health: &HealthCheck, auth: EdgeAuth) -> Router<EdgeLayers> {
+    let (_, register) = services
+        .clone()
+        .compose_grpc_service(|_| health.grpc_service())
+        .into_router_fn();
+    register(
+        Server::builder()
+            .layer(InterceptorLayer::new(auth))
+            .add_routes(Routes::default()),
+    )
 }
