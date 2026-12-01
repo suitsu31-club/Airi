@@ -9,4 +9,5 @@ RETURNING
     "address" AS "address: EmailAddress",
     "verified",
     "is_primary",
-    "created_at"
+    "created_at",
+    "is_notification"

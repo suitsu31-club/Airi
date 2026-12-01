@@ -1,0 +1,224 @@
+//! `Deliver` sends each kind occurrence to each recipient on each channel
+//! once, records a recipient without an address as skipped, and skips a
+//! subject that doesn't exist.
+//!
+//! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database) and
+//! Redis (`REDIS_URL`, default `redis://127.0.0.1:6379`). No sender is
+//! configured, so `mailer` stores every message as sent and never publishes:
+//! Iggy is not needed.
+
+use askama::Template;
+use base::entities::redis::RedisDb;
+use base::services::config::ConfigLoader;
+use kanau::processor::Processor;
+use mailer::services::mailer::MailerService;
+use membership::services::query::MembershipQueryService;
+use notification::services::channel::ChannelKey;
+use notification::services::deliver::{Deliver, NotificationService};
+use notification::services::email::{
+    EMAIL, EmailChannel, EmailKind, EmailTemplates, RenderedEmail,
+};
+use notification::services::kind::{Category, Identity, NotificationKind, RenderContext};
+use rebac::Subject;
+use sqlx::PgPool;
+use std::sync::Arc;
+use uuid::Uuid;
+use wakuwaku::deps::iggy::prelude::IggyClient;
+use wakuwaku::entity::redis::RedisSource;
+use wakuwaku::entity::sqlx::backend::PgSource;
+use wakuwaku::entity::{Db, ReadWrite};
+use wakuwaku::iggy::Publisher;
+
+/// One occurrence per `id`.
+struct Ping {
+    id: Uuid,
+}
+
+impl NotificationKind for Ping {
+    const KEY: &'static str = "test.deliver";
+    const CATEGORY: Category = Category::Membership;
+    const MANDATORY: bool = false;
+    const DEFAULT_CHANNELS: &'static [ChannelKey] = &[EMAIL];
+
+    fn identity(&self, identity: &mut Identity) {
+        identity.push_uuid(self.id);
+    }
+}
+
+#[derive(Template)]
+#[template(source = "Notice {{ id }}", ext = "txt")]
+struct PingSubject {
+    id: Uuid,
+}
+
+#[derive(Template)]
+#[template(source = "<p>Notice {{ id }}</p>", ext = "html")]
+struct PingHtml {
+    id: Uuid,
+}
+
+impl EmailTemplates for Ping {
+    fn render_email(&self, _: &RenderContext) -> askama::Result<RenderedEmail> {
+        Ok(RenderedEmail {
+            subject: PingSubject { id: self.id }.render()?,
+            html: PingHtml { id: self.id }.render()?,
+        })
+    }
+}
+
+impl EmailKind for Ping {}
+
+async fn redis() -> RedisDb<ReadWrite> {
+    let connection = redis::Client::open(
+        std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".into()),
+    )
+    .unwrap()
+    .get_connection_manager()
+    .await
+    .unwrap();
+    Db::new(RedisSource::new(connection))
+}
+
+/// Never connected: nothing publishes without a sender.
+fn publisher() -> Publisher {
+    let client = IggyClient::from_connection_string("iggy://iggy:iggy@127.0.0.1:8090").unwrap();
+    Publisher::new(Arc::new(client), "airi").unwrap()
+}
+
+async fn service(pool: &PgPool) -> NotificationService<(EmailChannel,)> {
+    let db: Db<PgSource, ReadWrite> = Db::new(PgSource::new(pool.clone()));
+    let loader = ConfigLoader::new(Db::new(PgSource::new(pool.clone())), redis().await);
+    let email = EmailChannel::new(MailerService::new(db.clone(), publisher()), loader.clone());
+    NotificationService::new(
+        db,
+        MembershipQueryService::new(Db::new(PgSource::new(pool.clone()))),
+        loader,
+        (email,),
+    )
+}
+
+/// An active member with one contact address.
+async fn member(pool: &PgPool, username: &str, verified: bool) -> Subject {
+    let id = Uuid::now_v7();
+    sqlx::query(r#"INSERT INTO "membership"."subject" ("id", "kind") VALUES ($1, 'member')"#)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        r#"INSERT INTO "membership"."member" ("id", "state", "username", "display_name")
+           VALUES ($1, 'active', $2, $2)"#,
+    )
+    .bind(id)
+    .bind(username)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"INSERT INTO "membership"."contact_address" ("id", "member_id", "address", "verified")
+           VALUES ($1, $2, $3, $4)"#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(id)
+    .bind(format!("{username}@example.com"))
+    .bind(verified)
+    .execute(pool)
+    .await
+    .unwrap();
+    Subject::Member(id)
+}
+
+/// `(status, finished, has message)` of each delivery to `subject`.
+async fn deliveries(pool: &PgPool, subject: Subject) -> Vec<(String, bool, bool)> {
+    sqlx::query_as(
+        r#"SELECT "status", "finished_at" IS NOT NULL, "message" IS NOT NULL
+           FROM "notification"."delivery" WHERE "subject_id" = $1 ORDER BY "created_at""#,
+    )
+    .bind(subject.id())
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// `(title, format)` of each message stored for `address`.
+async fn mail(pool: &PgPool, address: &str) -> Vec<(String, String)> {
+    sqlx::query_as(
+        r#"SELECT "title", "format" FROM "mailer"."send_box"
+           WHERE "send_to_address" = $1 ORDER BY "mail_id""#,
+    )
+    .bind(address)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_occurrence_reaches_a_recipient_once(pool: PgPool) {
+    let service = service(&pool).await;
+    let ann = member(&pool, "ann", true).await;
+    let id = Uuid::now_v7();
+
+    for _ in 0..2 {
+        service
+            .process(Deliver {
+                kind: Ping { id },
+                recipients: vec![ann, ann],
+            })
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        deliveries(&pool, ann).await,
+        [("done".to_owned(), true, true)]
+    );
+    assert_eq!(
+        mail(&pool, "ann@example.com").await,
+        [(format!("Notice {id}"), "html".to_owned())]
+    );
+
+    // Another occurrence is another notice.
+    let next = Uuid::now_v7();
+    service
+        .process(Deliver {
+            kind: Ping { id: next },
+            recipients: vec![ann],
+        })
+        .await
+        .unwrap();
+    assert_eq!(deliveries(&pool, ann).await.len(), 2);
+    assert_eq!(mail(&pool, "ann@example.com").await.len(), 2);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_recipient_without_an_address_is_skipped(pool: PgPool) {
+    let service = service(&pool).await;
+    let bob = member(&pool, "bob", false).await;
+
+    service
+        .process(Deliver {
+            kind: Ping { id: Uuid::now_v7() },
+            recipients: vec![bob],
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        deliveries(&pool, bob).await,
+        [("skipped".to_owned(), true, true)]
+    );
+    assert!(mail(&pool, "bob@example.com").await.is_empty());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_subject_that_does_not_exist_is_skipped(pool: PgPool) {
+    let service = service(&pool).await;
+    let ghost = Subject::Member(Uuid::now_v7());
+
+    service
+        .process(Deliver {
+            kind: Ping { id: Uuid::now_v7() },
+            recipients: vec![ghost],
+        })
+        .await
+        .unwrap();
+    assert!(deliveries(&pool, ghost).await.is_empty());
+}

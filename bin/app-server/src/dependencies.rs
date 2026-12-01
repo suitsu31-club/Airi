@@ -54,7 +54,9 @@ impl Dependencies {
         let iggy = Arc::new(
             IggyClient::from_connection_string(&settings.iggy_url).context("parsing IGGY_URL")?,
         );
-        iggy.connect().await.context("connecting to Iggy (IGGY_URL)")?;
+        iggy.connect()
+            .await
+            .context("connecting to Iggy (IGGY_URL)")?;
         let publisher =
             Publisher::new(iggy.clone(), &settings.iggy_stream).context("parsing IGGY_STREAM")?;
 

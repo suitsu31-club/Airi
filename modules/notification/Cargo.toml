@@ -8,6 +8,11 @@ license.workspace = true
 [dependencies]
 # Internal
 app_protobuf = { path = "../../lib/app_protobuf" }
+base = { path = "../base" }
+mailer = { path = "../mailer" }
+membership = { path = "../membership" }
+rebac = { path = "../../lib/rebac" }
+type_safe_data = { path = "../../lib/type_safe_data" }
 
 # Framework
 wakuwaku = { workspace = true }
@@ -46,3 +51,7 @@ tracing = { workspace = true }
 
 # Algorithm
 itertools = { workspace = true }
+blake3 = { workspace = true }
+
+# Templates
+askama = { workspace = true }

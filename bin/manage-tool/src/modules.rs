@@ -11,12 +11,14 @@ const CONFIGS: &[&[ConfigEntry]] = &[
     base::config::CONFIGS,
     mailer::config::CONFIGS,
     membership::config::CONFIGS,
+    notification::config::CONFIGS,
 ];
 
 const TOPICS: &[&[TopicSpec]] = &[
     base::events::TOPICS,
     mailer::events::TOPICS,
     membership::events::TOPICS,
+    notification::events::TOPICS,
 ];
 
 const PERMISSIONS: &[&[PermissionSpec]] = &[membership::permissions::PERMISSIONS];

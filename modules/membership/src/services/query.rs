@@ -1,0 +1,170 @@
+//! `MembershipQueryService`: unguarded reads for other modules.
+//!
+//! **Internal only.** It takes no permission proof and is never exposed
+//! over RPC: other modules' services and hooks call it when no caller
+//! exists, e.g. `notification` looking up a notice's recipient. Anything a
+//! caller asks for goes through the guarded services instead.
+
+use crate::entities::db::contact_address::{ContactAddressEntity, ListContactAddresses};
+use crate::entities::db::member::{FindMember, MemberId, MemberState};
+use crate::entities::db::service_account::{
+    FindServiceAccount, ServiceAccountId, ServiceAccountState,
+};
+use base::Error;
+use kanau::processor::Processor;
+use rebac::Subject;
+use type_safe_data::mail::EmailAddress;
+use wakuwaku::entity::sqlx::backend::PgSource;
+use wakuwaku::entity::{Db, ReadOnly};
+
+/// Unguarded reads of the directory for other modules' services and hooks.
+/// Not exposed over RPC and takes no permission proof: never call it on a
+/// caller's behalf.
+#[derive(Clone)]
+pub struct MembershipQueryService {
+    db: Db<PgSource, ReadOnly>,
+}
+
+impl MembershipQueryService {
+    /// Reads `db`. Give it the primary when the caller reacts to an event
+    /// that a write just published: a replica may not have the row yet.
+    pub const fn new(db: Db<PgSource, ReadOnly>) -> Self {
+        Self { db }
+    }
+}
+
+/// Where a recipient is in its lifecycle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecipientState {
+    Member(MemberState),
+    ServiceAccount(ServiceAccountState),
+}
+
+/// A subject, as a notice addresses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recipient {
+    pub state: RecipientState,
+    /// `None` only for an invited member that hasn't picked one yet.
+    pub display_name: Option<String>,
+    /// BCP 47; `None` uses the site default. Always `None` for a service
+    /// account.
+    pub locale: Option<String>,
+    /// Where to send notices, oldest first: the member's notification
+    /// address if it chose one, otherwise every verified address. Empty for
+    /// a service account or a member without a verified address.
+    pub addresses: Vec<EmailAddress>,
+}
+
+/// The addresses to notify among a member's, oldest first: its
+/// notification address if it chose one, otherwise every verified one.
+fn notification_addresses(mut addresses: Vec<ContactAddressEntity>) -> Vec<EmailAddress> {
+    if let Some(chosen) = addresses.iter().position(|row| row.is_notification) {
+        return vec![addresses.swap_remove(chosen).address];
+    }
+    addresses
+        .into_iter()
+        .filter(|row| row.verified)
+        .map(|row| row.address)
+        .collect()
+}
+
+/// The recipient `subject` names, in any state; `None` if it doesn't exist
+/// (e.g. it was purged).
+#[derive(Debug, Clone, Copy)]
+pub struct FindRecipient {
+    pub subject: Subject,
+}
+
+impl Processor<FindRecipient> for MembershipQueryService {
+    type Output = Option<Recipient>;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: FindRecipient) -> Result<Option<Recipient>, Error> {
+        match input.subject {
+            Subject::Member(id) => {
+                let id = MemberId(id);
+                let Some(member) = self.db.process(FindMember { id }).await? else {
+                    return Ok(None);
+                };
+                let addresses = self
+                    .db
+                    .process(ListContactAddresses { members: vec![id] })
+                    .await?;
+                Ok(Some(Recipient {
+                    state: RecipientState::Member(member.state),
+                    display_name: member.display_name,
+                    locale: member.locale,
+                    addresses: notification_addresses(addresses),
+                }))
+            }
+            Subject::ServiceAccount(id) => {
+                let account = self
+                    .db
+                    .process(FindServiceAccount {
+                        id: ServiceAccountId(id),
+                    })
+                    .await?;
+                Ok(account.map(|account| Recipient {
+                    state: RecipientState::ServiceAccount(account.state),
+                    display_name: Some(account.display_name),
+                    locale: None,
+                    addresses: Vec::new(),
+                }))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entities::db::contact_address::ContactAddressId;
+    use time::PrimitiveDateTime;
+    use uuid::Uuid;
+
+    fn row(address: &str, verified: bool, is_notification: bool) -> ContactAddressEntity {
+        let epoch = time::OffsetDateTime::UNIX_EPOCH;
+        ContactAddressEntity {
+            id: ContactAddressId(Uuid::nil()),
+            member_id: MemberId(Uuid::nil()),
+            address: EmailAddress::new(address).unwrap(),
+            verified,
+            is_primary: false,
+            created_at: PrimitiveDateTime::new(epoch.date(), epoch.time()),
+            is_notification,
+        }
+    }
+
+    fn addresses(rows: Vec<ContactAddressEntity>) -> Vec<String> {
+        notification_addresses(rows)
+            .iter()
+            .map(|address| address.as_str().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn the_chosen_address_alone_is_notified() {
+        let rows = vec![
+            row("a@example.com", true, false),
+            row("b@example.com", true, true),
+            row("c@example.com", true, false),
+        ];
+        assert_eq!(addresses(rows), ["b@example.com"]);
+    }
+
+    #[test]
+    fn without_a_choice_every_verified_address_is_notified() {
+        let rows = vec![
+            row("a@example.com", true, false),
+            row("b@example.com", false, false),
+            row("c@example.com", true, false),
+        ];
+        assert_eq!(addresses(rows), ["a@example.com", "c@example.com"]);
+    }
+
+    #[test]
+    fn unverified_addresses_are_never_notified() {
+        assert!(addresses(vec![row("a@example.com", false, false)]).is_empty());
+    }
+}

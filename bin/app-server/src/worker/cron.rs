@@ -11,6 +11,7 @@ use mailer::hooks::stale_mail::FailStaleMail;
 use membership::hooks::expiry::ExpireWindows;
 use membership::hooks::purge::PurgeDeletedSubjects;
 use membership::services::authz_cache::MembershipDb;
+use notification::hooks::retention::DeleteOldDeliveryMessages;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadWrite};
 use wakuwaku::iggy::Publisher;
@@ -46,6 +47,13 @@ pub fn start(services: &Services) -> CronRuntime {
                 s.provide::<MembershipDb, _>().clone(),
                 s.provide::<ConfigLoader, _>().clone(),
                 s.provide::<Publisher, _>().clone(),
+            )
+        })
+        // notification
+        .compose_cron_job(|s| {
+            DeleteOldDeliveryMessages::new(
+                s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+                s.provide::<ConfigLoader, _>().clone(),
             )
         })
         .start();

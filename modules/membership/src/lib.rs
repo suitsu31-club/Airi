@@ -19,7 +19,9 @@
 //!
 //! - [`entities`] — the `membership` tables and their queries
 //!   ([`entities::db`]), and the permission caches ([`entities::redis`]).
-//! - [`services`] — the operations, guarded by `rebac` proofs.
+//! - [`services`] — the operations, guarded by `rebac` proofs, and the
+//!   unguarded [`MembershipQueryService`](services::query::MembershipQueryService)
+//!   other modules' services and hooks read the directory through.
 //! - [`rpc`] — the gRPC services.
 //! - [`events`] — what changed, for other modules.
 //! - [`hooks`] — the expiry and purge jobs.

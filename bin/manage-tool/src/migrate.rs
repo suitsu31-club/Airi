@@ -58,7 +58,10 @@ pub async fn run(args: Args) -> anyhow::Result<()> {
             let after = applied(&pool).await?.versions();
             report(
                 "reverted",
-                before.iter().rev().filter(|version| !after.contains(version)),
+                before
+                    .iter()
+                    .rev()
+                    .filter(|version| !after.contains(version)),
             );
         }
         Action::Status => status(&pool).await?,
@@ -134,14 +137,20 @@ async fn status(pool: &PgPool) -> anyhow::Result<()> {
             }
             Some(_) => "applied",
         };
-        println!("{:04} {:<32} {state}", migration.version, migration.description);
+        println!(
+            "{:04} {:<32} {state}",
+            migration.version, migration.description
+        );
     }
     for recorded in migrations
         .iter()
         .filter(|m| !MIGRATOR.version_exists(m.version))
     {
         healthy = false;
-        println!("{:04} {:<32} applied, but MISSING from migrations/", recorded.version, "?");
+        println!(
+            "{:04} {:<32} applied, but MISSING from migrations/",
+            recorded.version, "?"
+        );
     }
     if let Some(version) = dirty {
         healthy = false;

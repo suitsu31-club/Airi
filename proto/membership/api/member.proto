@@ -35,6 +35,9 @@ service MemberService {
   rpc AddContactAddress(AddContactAddressRequest) returns (Member);
   rpc RemoveContactAddress(ContactAddressRequest) returns (Member);
   rpc SetPrimaryContactAddress(ContactAddressRequest) returns (Member);
+  // Choose the verified address the member receives notices on; without
+  // one, notices go to every verified address.
+  rpc SetNotificationContactAddress(SetNotificationContactAddressRequest) returns (Member);
 }
 
 enum MemberState {
@@ -51,6 +54,9 @@ message ContactAddress {
   bool verified = 3;
   bool is_primary = 4;
   google.protobuf.Timestamp created_at = 5;
+  // Notices go to this address only. At most one per member, always
+  // verified; removing the address clears it.
+  bool is_notification = 6;
 }
 
 message Member {
@@ -119,4 +125,10 @@ message AddContactAddressRequest {
 message ContactAddressRequest {
   string member_id = 1;
   string contact_address_id = 2;
+}
+
+message SetNotificationContactAddressRequest {
+  string member_id = 1;
+  // A verified address of the member; unset or empty clears the choice.
+  optional string contact_address_id = 2;
 }

@@ -141,5 +141,8 @@ itertools = "0.15"
 unicode-normalization = "0.1"
 unicode-segmentation = "1.13"
 
+# Templates
+askama = "0.16"
+
 [profile.dev.package.sqlx-macros]
 opt-level = 3

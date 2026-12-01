@@ -10,6 +10,7 @@ license.workspace = true
 base = { path = "../../modules/base" }
 mailer = { path = "../../modules/mailer", features = ["delivery"] }
 membership = { path = "../../modules/membership" }
+notification = { path = "../../modules/notification" }
 app_protobuf = { path = "../../lib/app_protobuf" }
 
 # Runtime

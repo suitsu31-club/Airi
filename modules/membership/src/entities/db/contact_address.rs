@@ -25,7 +25,7 @@ impl ContactAddressId {
 ///
 /// Addresses compare without case: a member has each address once, a
 /// verified address belongs to one member only, and a member has at most one
-/// primary address.
+/// primary address and at most one notification address, which is verified.
 #[derive(Debug, Clone)]
 pub struct ContactAddressEntity {
     pub id: ContactAddressId,
@@ -35,6 +35,8 @@ pub struct ContactAddressEntity {
     pub is_primary: bool,
     /// UTC.
     pub created_at: PrimitiveDateTime,
+    /// The member receives notices on this address only.
+    pub is_notification: bool,
 }
 
 impl Entity for ContactAddressEntity {}
@@ -61,7 +63,8 @@ impl Execute<PgSource> for ListContactAddresses {
             r#"
             SELECT
                 "id" AS "id: ContactAddressId", "member_id" AS "member_id: MemberId",
-                "address" AS "address: EmailAddress", "verified", "is_primary", "created_at"
+                "address" AS "address: EmailAddress", "verified", "is_primary", "created_at",
+                "is_notification"
             FROM "membership"."contact_address"
             WHERE "member_id" = ANY($1)
             ORDER BY "member_id", "created_at", "id"
@@ -225,6 +228,69 @@ impl Execute<PgSource> for SetContactAddressVerified {
         let done = sqlx::query!(
             r#"
             UPDATE "membership"."contact_address" SET "verified" = true
+            WHERE "id" = $1 AND "member_id" = $2
+            "#,
+            self.id as ContactAddressId,
+            self.member as MemberId,
+        )
+        .execute(conn)
+        .await?;
+        Ok(done.rows_affected())
+    }
+}
+
+/// Make no address of `member` its notification address.
+#[derive(Debug, Clone, Copy)]
+pub struct ClearNotificationContactAddress {
+    pub member: MemberId,
+}
+
+impl Query for ClearNotificationContactAddress {
+    type Effect = Write<ContactAddressEntity>;
+}
+
+impl Execute<PgSource> for ClearNotificationContactAddress {
+    type Output = u64;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        let done = sqlx::query!(
+            r#"
+            UPDATE "membership"."contact_address" SET "is_notification" = false
+            WHERE "member_id" = $1 AND "is_notification"
+            "#,
+            self.member as MemberId,
+        )
+        .execute(conn)
+        .await?;
+        Ok(done.rows_affected())
+    }
+}
+
+/// Make an address of `member` its notification address. Run it after
+/// [`ClearNotificationContactAddress`] in the same transaction. Rows
+/// updated: `0` if the member has no such address; a check violation if
+/// the address isn't verified.
+#[derive(Debug, Clone, Copy)]
+pub struct MarkNotificationContactAddress {
+    pub member: MemberId,
+    pub id: ContactAddressId,
+}
+
+impl Query for MarkNotificationContactAddress {
+    type Effect = Write<ContactAddressEntity>;
+}
+
+impl Execute<PgSource> for MarkNotificationContactAddress {
+    type Output = u64;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        let done = sqlx::query!(
+            r#"
+            UPDATE "membership"."contact_address" SET "is_notification" = true
             WHERE "id" = $1 AND "member_id" = $2
             "#,
             self.id as ContactAddressId,

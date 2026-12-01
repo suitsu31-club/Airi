@@ -27,10 +27,13 @@ pub enum RegisterMode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SiteMetadataConfig {
     pub site_name: String,
     pub site_description: String,
     pub site_register_mode: RegisterMode,
+    /// BCP 47 tag of the site's default locale; recipients without one get it.
+    pub default_locale: String,
 }
 
 impl Default for SiteMetadataConfig {
@@ -41,6 +44,7 @@ impl Default for SiteMetadataConfig {
                 "Open-source IdP for clubs and small business. This is the default description. Change the description to start yours."
                     .to_owned(),
             site_register_mode: RegisterMode::default(),
+            default_locale: "en".to_owned(),
         }
     }
 }

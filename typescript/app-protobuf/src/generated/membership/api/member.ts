@@ -69,7 +69,14 @@ export interface ContactAddress {
   address: string;
   verified: boolean;
   isPrimary: boolean;
-  createdAt: Date | undefined;
+  createdAt:
+    | Date
+    | undefined;
+  /**
+   * Notices go to this address only. At most one per member, always
+   * verified; removing the address clears it.
+   */
+  isNotification: boolean;
 }
 
 export interface Member {
@@ -151,8 +158,14 @@ export interface ContactAddressRequest {
   contactAddressId: string;
 }
 
+export interface SetNotificationContactAddressRequest {
+  memberId: string;
+  /** A verified address of the member; unset or empty clears the choice. */
+  contactAddressId?: string | undefined;
+}
+
 function createBaseContactAddress(): ContactAddress {
-  return { id: "", address: "", verified: false, isPrimary: false, createdAt: undefined };
+  return { id: "", address: "", verified: false, isPrimary: false, createdAt: undefined, isNotification: false };
 }
 
 export const ContactAddress: MessageFns<ContactAddress> = {
@@ -171,6 +184,9 @@ export const ContactAddress: MessageFns<ContactAddress> = {
     }
     if (message.createdAt !== undefined) {
       Timestamp.encode(toTimestamp(message.createdAt), writer.uint32(42).fork()).join();
+    }
+    if (message.isNotification !== false) {
+      writer.uint32(48).bool(message.isNotification);
     }
     return writer;
   },
@@ -222,6 +238,14 @@ export const ContactAddress: MessageFns<ContactAddress> = {
           message.createdAt = fromTimestamp(Timestamp.decode(reader, reader.uint32()));
           continue;
         }
+        case 6: {
+          if (tag !== 48) {
+            break;
+          }
+
+          message.isNotification = reader.bool();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -246,6 +270,11 @@ export const ContactAddress: MessageFns<ContactAddress> = {
         : isSet(object.created_at)
         ? fromJsonTimestamp(object.created_at)
         : undefined,
+      isNotification: isSet(object.isNotification)
+        ? globalThis.Boolean(object.isNotification)
+        : isSet(object.is_notification)
+        ? globalThis.Boolean(object.is_notification)
+        : false,
     };
   },
 
@@ -266,6 +295,9 @@ export const ContactAddress: MessageFns<ContactAddress> = {
     if (message.createdAt !== undefined) {
       obj.createdAt = message.createdAt.toISOString();
     }
+    if (message.isNotification !== false) {
+      obj.isNotification = message.isNotification;
+    }
     return obj;
   },
 
@@ -279,6 +311,7 @@ export const ContactAddress: MessageFns<ContactAddress> = {
     message.verified = object.verified ?? false;
     message.isPrimary = object.isPrimary ?? false;
     message.createdAt = object.createdAt ?? undefined;
+    message.isNotification = object.isNotification ?? false;
     return message;
   },
 };
@@ -1338,6 +1371,90 @@ export const ContactAddressRequest: MessageFns<ContactAddressRequest> = {
   },
 };
 
+function createBaseSetNotificationContactAddressRequest(): SetNotificationContactAddressRequest {
+  return { memberId: "", contactAddressId: undefined };
+}
+
+export const SetNotificationContactAddressRequest: MessageFns<SetNotificationContactAddressRequest> = {
+  encode(message: SetNotificationContactAddressRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.memberId !== "") {
+      writer.uint32(10).string(message.memberId);
+    }
+    if (message.contactAddressId !== undefined) {
+      writer.uint32(18).string(message.contactAddressId);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): SetNotificationContactAddressRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetNotificationContactAddressRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.memberId = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.contactAddressId = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetNotificationContactAddressRequest {
+    return {
+      memberId: isSet(object.memberId)
+        ? globalThis.String(object.memberId)
+        : isSet(object.member_id)
+        ? globalThis.String(object.member_id)
+        : "",
+      contactAddressId: isSet(object.contactAddressId)
+        ? globalThis.String(object.contactAddressId)
+        : isSet(object.contact_address_id)
+        ? globalThis.String(object.contact_address_id)
+        : undefined,
+    };
+  },
+
+  toJSON(message: SetNotificationContactAddressRequest): unknown {
+    const obj: any = {};
+    if (message.memberId !== "") {
+      obj.memberId = message.memberId;
+    }
+    if (message.contactAddressId !== undefined) {
+      obj.contactAddressId = message.contactAddressId;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<SetNotificationContactAddressRequest>): SetNotificationContactAddressRequest {
+    return SetNotificationContactAddressRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<SetNotificationContactAddressRequest>): SetNotificationContactAddressRequest {
+    const message = createBaseSetNotificationContactAddressRequest();
+    message.memberId = object.memberId ?? "";
+    message.contactAddressId = object.contactAddressId ?? undefined;
+    return message;
+  },
+};
+
 /**
  * The member directory. Every call needs an authenticated caller and the
  * permission the call names; a member may read and edit their own profile.
@@ -1475,6 +1592,18 @@ export const MemberServiceDefinition = {
       responseStream: false,
       options: {},
     },
+    /**
+     * Choose the verified address the member receives notices on; without
+     * one, notices go to every verified address.
+     */
+    setNotificationContactAddress: {
+      name: "SetNotificationContactAddress",
+      requestType: SetNotificationContactAddressRequest as typeof SetNotificationContactAddressRequest,
+      requestStream: false,
+      responseType: Member as typeof Member,
+      responseStream: false,
+      options: {},
+    },
   },
 } as const;
 
@@ -1527,6 +1656,14 @@ export interface MemberServiceImplementation<CallContextExt = {}> {
     request: ContactAddressRequest,
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<Member>>;
+  /**
+   * Choose the verified address the member receives notices on; without
+   * one, notices go to every verified address.
+   */
+  setNotificationContactAddress(
+    request: SetNotificationContactAddressRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<Member>>;
 }
 
 export interface MemberServiceClient<CallOptionsExt = {}> {
@@ -1576,6 +1713,14 @@ export interface MemberServiceClient<CallOptionsExt = {}> {
   ): Promise<Member>;
   setPrimaryContactAddress(
     request: DeepPartial<ContactAddressRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<Member>;
+  /**
+   * Choose the verified address the member receives notices on; without
+   * one, notices go to every verified address.
+   */
+  setNotificationContactAddress(
+    request: DeepPartial<SetNotificationContactAddressRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<Member>;
 }
