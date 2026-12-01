@@ -24,6 +24,7 @@ use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use clap::ValueEnum;
 use mailer::services::delivery::MailDeliveryService;
+use mailer::services::mailer::MailerService;
 use mailer::utils::secret_key::secret_key_from_env;
 use membership::services::authz_cache::{MembershipDb, membership_db};
 use membership::services::group::GroupService;
@@ -32,6 +33,8 @@ use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
 use membership::services::role::RoleService;
 use membership::services::service_account::ServiceAccountService;
+use notification::services::deliver::NotificationService;
+use notification::services::email::EmailChannel;
 use std::sync::Arc;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -75,9 +78,16 @@ macro_rules! registry {
     ($last:ty, $($earlier:ty),+ $(,)?) => { ServiceBuilder<$last, registry!($($earlier),+)> };
 }
 
+/// The channels notices go out on. Add a channel here; every kind then needs
+/// `Render` for it.
+pub type Channels = (EmailChannel,);
+
 /// What [`services`] registers, most recent first. Keep it in step with the
 /// chain there; the compiler rejects any difference.
 pub type Services = registry![
+    // notification
+    NotificationService<Channels>,
+    EmailChannel,
     // membership
     MembershipQueryService,
     RoleService,
@@ -87,6 +97,7 @@ pub type Services = registry![
     PermissionResolver,
     MembershipDb,
     // mailer
+    MailerService,
     MailDeliveryService,
     // base
     ConfigLoader,
@@ -127,6 +138,12 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<Publisher, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
             mailer_secret_key,
+        )
+    })
+    .compose_subservice(|s| {
+        MailerService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
         )
     })
     // membership: writes run through the cache-invalidating handle; the
@@ -178,6 +195,21 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         MembershipQueryService::new(Db::<PgSource, ReadOnly>::new(PgSource::new(
             deps.pg.clone(),
         )))
+    })
+    // notification
+    .compose_subservice(|s| {
+        EmailChannel::new(
+            s.provide::<MailerService, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        NotificationService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<MembershipQueryService, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            (s.provide::<EmailChannel, _>().clone(),),
+        )
     });
     Ok(services)
 }
