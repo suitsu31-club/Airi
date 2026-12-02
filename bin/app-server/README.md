@@ -54,7 +54,7 @@ other.
 
 | Class | Listener | Callable by | Authentication |
 | --- | --- | --- | --- |
-| `api` | `GRPC_API_LISTEN` | Any authenticated caller: a member's session or a service account. | The caller's credential (#30); every operation is guarded by the permission proof. |
+| `api` | `GRPC_API_LISTEN` | Any authenticated caller: a member's session or a service account. | `authorization: Bearer <credential>`, a session token or a service-account secret; anything else is `UNAUTHENTICATED`. Every operation is guarded by the permission proof. |
 | `edge` | `GRPC_EDGE_LISTEN` | The web server only. | `EDGE_SECRET` in the `x-edge-secret` metadata of every call; anything else is `UNAUTHENTICATED`. |
 
 `edge` services state facts no other client may state, such as "this browser
@@ -69,7 +69,9 @@ publish through a reverse proxy when scripts outside it need the API.
 
 On the edge listener the web server forwards the end user in metadata:
 `x-client-ip` and `x-client-user-agent`. Handlers read them with
-`base::rpc::edge::client`; no other listener reads them.
+`base::rpc::edge::client`; no other listener reads them. The web server also
+forwards the end user's session token, when there is one, as
+`authorization: Bearer <token>`; a call without one has no caller.
 
 ## Health
 

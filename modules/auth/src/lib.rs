@@ -4,19 +4,23 @@
 //!   its hash, ends the session when it runs out or its member is
 //!   suspended or deleted, and announces every session that ended;
 //! - **service-account secrets**: a service account holds named secrets,
-//!   each with an optional expiry, rotated with an overlap.
+//!   each with an optional expiry, rotated with an overlap;
+//! - **the Caller layer**: [`AuthLayer`](rpc::interceptor::AuthLayer)
+//!   authenticates every gRPC call with either credential and mints the
+//!   `rebac::Caller` handlers read.
 //!
 //! ## Module layout
 //!
 //! - [`entities`] — the `auth` tables ([`entities::db`]) and the credential
 //!   caches ([`entities::redis`]).
-//! - [`services`] — the operations.
-//! - [`rpc`] — the gRPC services.
+//! - [`services`] — the operations, and the
+//!   [`Authenticator`](services::authenticate::Authenticator).
+//! - [`rpc`] — the gRPC services and the Caller layer.
 //! - [`events`] — sessions that ended, for other modules.
 //! - [`hooks`] — the reaction to the member lifecycle, and the cleanup job.
-//! - [`config`] — session lifetimes.
+//! - [`config`] — session lifetimes and the sign-in policy.
 //! - [`permissions`] — the permissions this module checks.
-//! - [`utils`] — tokens, method names and time conversion.
+//! - [`utils`] — tokens, method and secret names, and time conversion.
 //!
 //! See `AGENTS.md` at the workspace root for the full authoring guide.
 

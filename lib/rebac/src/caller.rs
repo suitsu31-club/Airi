@@ -37,11 +37,12 @@ pub enum AuthMethod {
 
 /// The authenticated subject behind a request.
 ///
-/// Only the authentication path (#30) mints one, and puts it in the request
-/// extensions; handlers read it and prove checks with it. The fields are
-/// private so a `Caller` can't be assembled or changed elsewhere, and the
-/// workspace `clippy.toml` disallows [`Caller::new`] outside call sites
-/// marked `#[allow(clippy::disallowed_methods)]`.
+/// Only the authentication path (`auth`'s `Authenticator`) mints one, and
+/// puts it in the request extensions; handlers read it and prove checks
+/// with it. The fields are private so a `Caller` can't be assembled or
+/// changed elsewhere, and the workspace `clippy.toml` disallows
+/// [`Caller::new`] outside call sites marked
+/// `#[allow(clippy::disallowed_methods)]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller {
     subject: Subject,
@@ -54,8 +55,9 @@ impl Caller {
     /// A caller authenticated as `subject` with the credential (session or
     /// service secret) `credential`, at `authenticated_at`, by `methods`.
     ///
-    /// Only the authentication path (#30) and tests mint a `Caller`; every
-    /// other call site is rejected by `clippy::disallowed_methods`.
+    /// Only the authentication path (`auth`'s `Authenticator`) and tests
+    /// mint a `Caller`; every other call site is rejected by
+    /// `clippy::disallowed_methods`.
     pub fn new(
         subject: Subject,
         credential: Uuid,

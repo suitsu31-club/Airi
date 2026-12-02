@@ -6,7 +6,10 @@ use base::services::config::ConfigEntry;
 use serde::{Deserialize, Serialize};
 
 /// Every setting of this module, seeded and edited by `manage-tool`.
-pub const CONFIGS: &[ConfigEntry] = &[ConfigEntry::of::<SessionConfig>()];
+pub const CONFIGS: &[ConfigEntry] = &[
+    ConfigEntry::of::<SessionConfig>(),
+    ConfigEntry::of::<PolicyConfig>(),
+];
 
 /// `@auth/session`: how long a session lives.
 ///
@@ -36,4 +39,28 @@ impl Default for SessionConfig {
 impl ModuleConfig for SessionConfig {
     const CONFIG_PREFIX: &'static str = "@auth";
     const CONFIG_KEY: &'static str = "session";
+}
+
+/// `@auth/policy`: who may sign in, and how. The login flow (#24) adds the
+/// enabled methods and the second-factor rules.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct PolicyConfig {
+    /// Whether a holder of the root role may authenticate. Checked on every
+    /// request of a root holder, so turning it off ends their live sessions
+    /// too.
+    pub permit_root_sign_in: bool,
+}
+
+impl Default for PolicyConfig {
+    fn default() -> Self {
+        Self {
+            permit_root_sign_in: true,
+        }
+    }
+}
+
+impl ModuleConfig for PolicyConfig {
+    const CONFIG_PREFIX: &'static str = "@auth";
+    const CONFIG_KEY: &'static str = "policy";
 }

@@ -4,8 +4,8 @@
 //! service as a proof:
 //!
 //! - a [`Caller`] is the authenticated subject behind a request. Only the
-//!   authentication path mints one (#30); handlers read it from the request
-//!   extensions;
+//!   authentication path (`auth`'s `Authenticator`) mints one; handlers
+//!   read it from the request extensions;
 //! - a [`Permission`] is a unit type naming one kind of check, with its
 //!   [`Scope`] and [`Access`];
 //! - an [`Object`] is what the check is about, seen by the resolver as a
