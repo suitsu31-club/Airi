@@ -34,6 +34,15 @@
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]
 
+/// The `auth` module: `proto/auth/`.
+pub mod auth {
+    /// The `api` services: callable by any authenticated caller, each call
+    /// guarded by the permission proof.
+    pub mod api {
+        tonic::include_proto!("app.auth.api");
+    }
+}
+
 /// The `membership` module: `proto/membership/`.
 pub mod membership {
     /// The `api` services: callable by any authenticated caller, each call

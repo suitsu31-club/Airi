@@ -6,18 +6,32 @@
 //! | `api`    | `GRPC_API_LISTEN`  | `<module>::rpc::api` ([`api_router`])   | any authenticated caller                |
 //! | `edge`   | `GRPC_EDGE_LISTEN` | `<module>::rpc::edge` ([`edge_router`]) | the web server, proven by `EDGE_SECRET` |
 //!
-//! Both serve `grpc.health.v1.Health`. On the edge listener it needs the
-//! secret like every other call, so the web server can check its own
-//! configuration with it.
+//! `auth`'s [`AuthLayer`] authenticates every call on both: it turns
+//! `authorization: Bearer <credential>` (a session token or a
+//! service-account secret) into the `Caller` handlers read. On the api
+//! listener a call needs one; on the edge listener it is the end user the
+//! web server forwards, and optional.
+//!
+//! Both serve `grpc.health.v1.Health`, behind the same checks as every
+//! other call: on the api listener it needs a credential, on the edge
+//! listener the secret, so the web server can check its own configuration
+//! with it.
 
 use super::Services;
 use crate::health_check::HealthCheck;
 use crate::settings::Settings;
 use anyhow::Context;
+use app_protobuf::auth::api::service_account_secret_service_server::ServiceAccountSecretServiceServer;
+use app_protobuf::auth::api::session_service_server::SessionServiceServer;
 use app_protobuf::membership::api::group_service_server::GroupServiceServer;
 use app_protobuf::membership::api::member_service_server::MemberServiceServer;
 use app_protobuf::membership::api::role_service_server::RoleServiceServer;
 use app_protobuf::membership::api::service_account_service_server::ServiceAccountServiceServer;
+use auth::rpc::api::{ServiceAccountSecretRpc, SessionRpc};
+use auth::rpc::interceptor::AuthLayer;
+use auth::services::authenticate::Authenticator;
+use auth::services::secret::ServiceAccountSecretService;
+use auth::services::session::SessionService;
 use base::rpc::edge::EdgeAuth;
 use membership::rpc::api::{GroupRpc, MemberRpc, RoleRpc, ServiceAccountRpc};
 use membership::services::group::GroupService;
@@ -33,8 +47,13 @@ use tonic::transport::Server;
 use tonic::transport::server::{Router, TcpIncoming};
 use tower::layer::util::{Identity, Stack};
 
-/// The layers of the edge listener: [`EdgeAuth`] in front of every call.
-type EdgeLayers = Stack<InterceptorLayer<EdgeAuth>, Identity>;
+/// The layers of the api listener: [`AuthLayer`], a credential required.
+type ApiLayers = Stack<AuthLayer, Identity>;
+/// The layers of the edge listener: [`EdgeAuth`] in front of every call,
+/// then [`AuthLayer`] with an optional credential. The layer added first is
+/// the outermost, so the secret is checked before any credential is looked
+/// up.
+type EdgeLayers = Stack<AuthLayer, Stack<InterceptorLayer<EdgeAuth>, Identity>>;
 
 /// Bind both listeners and serve on them until `shutdown` is cancelled; then
 /// the servers stop accepting and finish the requests in flight. The task
@@ -76,12 +95,12 @@ fn bind(listen: SocketAddr, setting: &str) -> anyhow::Result<TcpIncoming> {
 
 /// The `api` services: callable by any authenticated caller, each call
 /// guarded by the permission proof.
-fn api_router(services: &Services, health: &HealthCheck) -> Router {
+fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
+    let authenticator = services.provide::<Authenticator, _>().clone();
     let (_, register) = services
         .clone()
         .compose_grpc_service(|_| health.grpc_service())
-        // membership: every call needs the `Caller` the auth interceptor
-        // (#30) puts in the request; until then they answer UNAUTHENTICATED.
+        // membership
         .compose_grpc_service(|s| {
             MemberServiceServer::new(MemberRpc::new(
                 s.provide::<MemberService, _>().clone(),
@@ -106,14 +125,32 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router {
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })
+        // auth
+        .compose_grpc_service(|s| {
+            SessionServiceServer::new(SessionRpc::new(
+                s.provide::<SessionService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            ServiceAccountSecretServiceServer::new(ServiceAccountSecretRpc::new(
+                s.provide::<ServiceAccountSecretService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
         .into_router_fn();
-    register(Server::builder().add_routes(Routes::default()))
+    register(
+        Server::builder()
+            .layer(AuthLayer::required(authenticator))
+            .add_routes(Routes::default()),
+    )
 }
 
 /// The `edge` services: callable only by the web server. `auth` wraps the
 /// whole router, so a call without the secret is `UNAUTHENTICATED` whatever
 /// it asks for. Never register an `edge` service in [`api_router`].
 fn edge_router(services: &Services, health: &HealthCheck, auth: EdgeAuth) -> Router<EdgeLayers> {
+    let authenticator = services.provide::<Authenticator, _>().clone();
     let (_, register) = services
         .clone()
         .compose_grpc_service(|_| health.grpc_service())
@@ -121,6 +158,7 @@ fn edge_router(services: &Services, health: &HealthCheck, auth: EdgeAuth) -> Rou
     register(
         Server::builder()
             .layer(InterceptorLayer::new(auth))
+            .layer(AuthLayer::optional(authenticator))
             .add_routes(Routes::default()),
     )
 }

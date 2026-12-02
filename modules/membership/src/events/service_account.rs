@@ -82,7 +82,7 @@ event!(
 /// **Public event**: a service account was suspended; every check is denied.
 ///
 /// Published by: `membership` (`SuspendServiceAccount`)
-/// Consumed by: none yet (its secrets should stop working, #30)
+/// Consumed by: none (`auth` rejects its secrets while it is not active)
 /// Route: topic `membership_service_account`, type tag `3`, keyed by
 /// [`ServiceAccountKey`]
 #[derive(

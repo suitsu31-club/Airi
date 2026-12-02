@@ -8,6 +8,7 @@ use base::services::config::ConfigEntry;
 use rebac::PermissionSpec;
 
 const CONFIGS: &[&[ConfigEntry]] = &[
+    auth::config::CONFIGS,
     base::config::CONFIGS,
     mailer::config::CONFIGS,
     membership::config::CONFIGS,
@@ -15,13 +16,17 @@ const CONFIGS: &[&[ConfigEntry]] = &[
 ];
 
 const TOPICS: &[&[TopicSpec]] = &[
+    auth::events::TOPICS,
     base::events::TOPICS,
     mailer::events::TOPICS,
     membership::events::TOPICS,
     notification::events::TOPICS,
 ];
 
-const PERMISSIONS: &[&[PermissionSpec]] = &[membership::permissions::PERMISSIONS];
+const PERMISSIONS: &[&[PermissionSpec]] = &[
+    auth::permissions::PERMISSIONS,
+    membership::permissions::PERMISSIONS,
+];
 
 /// Every setting of every module.
 pub fn configs() -> impl Iterator<Item = &'static ConfigEntry> {

@@ -18,8 +18,8 @@
 //!    `INVALID_ARGUMENT`;
 //! 3. prove the typed values with their `PureVerifier`s (a denial is
 //!    `INVALID_ARGUMENT`);
-//! 4. prove the guard with `prove(Action::new(caller, object), &resolver,
-//!    CheckOrder::Sequential)` — a denial is `PERMISSION_DENIED`;
+//! 4. prove the guard with [`base::rpc::guard`] — a denial is
+//!    `PERMISSION_DENIED`;
 //! 5. call the service and encode its answer.
 //!
 //! Business rules stay in [`services`](crate::services); handlers only
@@ -35,28 +35,3 @@ pub use group::GroupRpc;
 pub use member::MemberRpc;
 pub use role::RoleRpc;
 pub use service_account::ServiceAccountRpc;
-
-use crate::services::resolver::PermissionResolver;
-use base::Error;
-use rebac::{Action, Caller, Object};
-use wakuwaku::proof::{CheckOrder, Predicate, Proven, prove};
-
-/// Prove `P` for `caller` acting on `object`; a denial is
-/// `PermissionsDenied`.
-async fn guard<O, P>(
-    resolver: &PermissionResolver,
-    caller: Caller,
-    object: O,
-) -> Result<Proven<Action<O>, P>, Error>
-where
-    O: Object,
-    P: Predicate<Action<O>, Ctx = PermissionResolver>,
-{
-    prove::<_, P>(
-        Action::new(caller, object),
-        resolver,
-        CheckOrder::Sequential,
-    )
-    .await
-    .map_err(Error::from)
-}

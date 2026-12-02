@@ -89,3 +89,23 @@
 //!     const INTERVAL: CronJobInterval = CronJobInterval::AtLeast(Duration::from_secs(60));
 //! }
 //! ```
+
+use std::num::NonZeroUsize;
+use wakuwaku::iggy::error::HandleError;
+use wakuwaku::iggy::{Event, EventHandler};
+
+/// The handler for events nobody reacts to.
+///
+/// A consumer must register a handler for every type tag of its topic:
+/// wakuwaku logs an error for each record whose tag has none. Register
+/// `Ignore` for the tags a consumer does not care about.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Ignore;
+
+impl<E: Event> EventHandler<E> for Ignore {
+    const MAX_BATCH: NonZeroUsize = NonZeroUsize::MAX;
+
+    fn handle(&self, _: &[E::Target]) -> impl Future<Output = Result<(), HandleError>> + Send {
+        std::future::ready(Ok(()))
+    }
+}

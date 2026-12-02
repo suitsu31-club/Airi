@@ -1,6 +1,8 @@
-//! Small, self-contained helpers shared across this module.
-//!
-//! Keep this for pure, dependency-light utilities: formatting, encoding,
-//! validation helpers, ID generation, and the like. Anything that owns runtime
-//! dependencies (database, Redis, message queue) belongs in
-//! [`services`](crate::services) instead.
+//! Small, dependency-light helpers: bearer tokens and their hashes
+//! ([`token`]), the stored names of authentication methods ([`method`]),
+//! the secret name rule ([`name`]), and time conversion ([`time`]).
+
+pub mod method;
+pub mod name;
+pub mod time;
+pub mod token;

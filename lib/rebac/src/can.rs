@@ -63,9 +63,10 @@ pub static NOT_SELF: DeniedReason = DeniedReason("the target is not the caller")
 
 /// The object is the caller itself. Denied with [`NOT_SELF`].
 ///
-/// It reads nothing: it trusts the authentication path (#30) to mint a
-/// [`Caller`] only for an active subject. `R` only fixes the context, so
-/// `IsSelf` combines with [`Can`]s of the same resolver.
+/// It reads nothing: it trusts the authentication path (`auth`'s
+/// `Authenticator`) to mint a [`Caller`] only for an active subject. `R`
+/// only fixes the context, so `IsSelf` combines with [`Can`]s of the same
+/// resolver.
 pub struct IsSelf<R>(PhantomData<fn() -> R>);
 
 impl<R> std::fmt::Debug for IsSelf<R> {

@@ -11,7 +11,14 @@ use super::Services;
 use crate::dependencies::Dependencies;
 use crate::settings::Settings;
 use anyhow::{Context, bail};
+use auth::hooks::member_lifecycle::MemberLifecycleHook;
+use base::hooks::Ignore;
 use mailer::hooks::delivery::DeliverQueuedMail;
+use membership::events::member::{
+    MemberActivated, MemberCreated, MemberDeleted, MemberPurged, MemberReinstated, MemberRestored,
+    MemberSuspended, MemberUpdated,
+};
+use std::sync::Arc;
 use wakuwaku::deps::iggy::prelude::{Identifier, IggyClient, TopicClient};
 use wakuwaku::iggy::{ConsumerConfig, ConsumerRuntime, Event, PartitionKey};
 
@@ -32,6 +39,25 @@ pub async fn start(
         let (_, runtime) = services
             .clone()
             .iggy_consumer::<DeliverQueuedMail, _, _>()
+            .start(deps.iggy.clone(), config)
+            .await?;
+        runtimes.push(runtime);
+    }
+
+    // membership_member: `auth` ends a member's sessions when it is suspended
+    // or deleted. Every type tag of a topic needs a handler, so the events
+    // nobody reacts to are ignored explicitly.
+    if let Some(config) = topics.config::<MemberSuspended>().await? {
+        let (_, runtime) = services
+            .clone()
+            .iggy_consumer::<MemberLifecycleHook, MemberSuspended, _>()
+            .iggy_consumer::<MemberLifecycleHook, MemberDeleted, _>()
+            .compose_iggy_consumer::<_, MemberCreated>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, MemberActivated>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, MemberUpdated>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, MemberReinstated>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, MemberRestored>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, MemberPurged>(|_| Arc::new(Ignore))
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);

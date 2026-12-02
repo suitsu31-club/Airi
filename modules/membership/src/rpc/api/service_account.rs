@@ -1,6 +1,6 @@
 //! `app.membership.api.ServiceAccountService`.
 
-use super::{convert, guard};
+use super::convert;
 use crate::permissions::{ReadServiceAccounts, WriteServiceAccounts};
 use crate::services::access::{Allowed, ServiceAccountObject};
 use crate::services::resolver::PermissionResolver;
@@ -13,6 +13,7 @@ use crate::utils::text::{VALID_DISPLAY_NAME, VALID_USERNAME};
 use app_protobuf::membership::api as pb;
 use app_protobuf::membership::api::service_account_service_server::ServiceAccountService as ServiceAccountApi;
 use base::Error;
+use base::rpc::guard;
 use kanau::processor::Processor;
 use rebac::Organization;
 use tonic::{Request, Response, Status};
@@ -31,7 +32,7 @@ impl ServiceAccountRpc {
 }
 
 fn account_id(text: &str) -> Result<ServiceAccountId, Error> {
-    convert::uuid(text).map(ServiceAccountId)
+    base::rpc::convert::uuid(text).map(ServiceAccountId)
 }
 
 type ReadGuard = Allowed<ReadServiceAccounts, ServiceAccountObject>;

@@ -1,7 +1,7 @@
 //! Topic `membership_member`: a member's lifecycle.
 //!
 //! Every event is **public**, published by `membership` (`MemberService`,
-//! and the purge job for [`MemberPurged`]), and has no consumer yet.
+//! and the purge job for [`MemberPurged`]). `auth` consumes the topic.
 
 use super::event;
 use kanau::{RkyvMessageDe, RkyvMessageSer};
@@ -93,7 +93,7 @@ event!(MemberUpdated, 3, MemberKey, member_id);
 /// **Public event**: a member was suspended; every check is denied.
 ///
 /// Published by: `membership` (`SuspendMember`)
-/// Consumed by: none yet (sessions should end, #30)
+/// Consumed by: `auth` (ends the member's sessions)
 /// Route: topic `membership_member`, type tag `4`, keyed by [`MemberKey`]
 #[derive(
     Debug,
@@ -138,7 +138,7 @@ event!(MemberReinstated, 5, MemberKey, member_id);
 /// `purge_after_unix_ms`, then [`MemberPurged`] follows.
 ///
 /// Published by: `membership` (`DeleteMember`)
-/// Consumed by: none yet
+/// Consumed by: `auth` (ends the member's sessions)
 /// Route: topic `membership_member`, type tag `6`, keyed by [`MemberKey`]
 #[derive(
     Debug,

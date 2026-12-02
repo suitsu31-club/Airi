@@ -138,8 +138,7 @@ fn caller(member: Uuid) -> Caller {
     )
 }
 
-/// `message` sent by the member, as the authentication path (#30) would
-/// put it.
+/// `message` sent by the member, as `auth`'s `AuthLayer` would put it.
 fn request<T>(member: Uuid, message: T) -> Request<T> {
     let mut request = Request::new(message);
     request.extensions_mut().insert(caller(member));
