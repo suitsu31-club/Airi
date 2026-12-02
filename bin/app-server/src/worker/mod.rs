@@ -20,6 +20,7 @@ use crate::dependencies::Dependencies;
 use crate::health_check::HealthCheck;
 use crate::settings::Settings;
 use anyhow::{Context, anyhow};
+use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
@@ -90,6 +91,7 @@ pub type Services = registry![
     NotificationService<Channels>,
     EmailChannel,
     // auth
+    ServiceAccountSecretService,
     SessionService,
     // membership
     MembershipQueryService,
@@ -206,6 +208,12 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<RedisDb<ReadWrite>, _>().clone(),
             s.provide::<Publisher, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        ServiceAccountSecretService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
         )
     })
     // notification

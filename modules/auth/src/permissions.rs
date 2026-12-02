@@ -8,6 +8,8 @@ use rebac::{Access, BuiltinRole, Permission, PermissionSpec, Scope};
 pub const PERMISSIONS: &[PermissionSpec] = &[
     PermissionSpec::of::<ReadSessions>(),
     PermissionSpec::of::<WriteSessions>(),
+    PermissionSpec::of::<ReadServiceAccountSecrets>(),
+    PermissionSpec::of::<WriteServiceAccountSecrets>(),
 ];
 
 /// A unit type implementing [`Permission`], documented with its description.
@@ -42,4 +44,20 @@ permission!(
     Write,
     IdentityAdmin,
     "End every session of any member."
+);
+permission!(
+    ReadServiceAccountSecrets,
+    "auth.service_account_secrets.read",
+    Organization,
+    Read,
+    IdentityAdmin,
+    "List a service account's secrets."
+);
+permission!(
+    WriteServiceAccountSecrets,
+    "auth.service_account_secrets.write",
+    Organization,
+    Write,
+    IdentityAdmin,
+    "Issue, rotate and revoke a service account's secrets."
 );

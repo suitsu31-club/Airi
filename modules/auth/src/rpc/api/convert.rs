@@ -1,10 +1,24 @@
-//! Conversions from the domain types of the services to the wire types of
-//! `app.auth.api`.
+//! Conversions between the wire types of `app.auth.api` and the domain
+//! types of the services. Every malformed value is [`Error::InvalidInput`].
 
+use crate::services::secret::SecretView;
 use crate::services::session::SessionView;
 use app_protobuf::auth::api as pb;
+use base::Error;
 use base::rpc::convert::timestamp;
 use rebac::AuthMethod;
+use wakuwaku::proof::{Proven, PureVerifier, ValidateError};
+
+/// `value` proven by `verifier`; a denial is `InvalidInput`.
+pub(crate) fn verified<P>(
+    verifier: &PureVerifier<String, P, str>,
+    value: String,
+) -> Result<Proven<String, P>, Error> {
+    verifier.prove(value).map_err(|error| match error {
+        ValidateError::Deny(_) => Error::InvalidInput,
+        ValidateError::IoError(never) => match never {},
+    })
+}
 
 /// The wire form of an authentication method.
 pub(crate) const fn auth_method_proto(method: AuthMethod) -> pb::AuthMethod {
@@ -37,6 +51,18 @@ pub(crate) fn session(session: SessionView, current: bool) -> pb::Session {
         ip: session.ip.map(|ip| ip.to_string()),
         user_agent: session.user_agent,
         current,
+    }
+}
+
+/// The wire form of a service-account secret, without its value.
+pub(crate) fn secret(secret: SecretView) -> pb::ServiceAccountSecret {
+    pb::ServiceAccountSecret {
+        id: secret.id.to_string(),
+        service_account_id: secret.service_account.0.to_string(),
+        name: secret.name,
+        created_at: Some(timestamp(secret.created_at)),
+        expires_at: secret.expires_at.map(timestamp),
+        last_used_at: secret.last_used_at.map(timestamp),
     }
 }
 

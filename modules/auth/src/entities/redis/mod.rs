@@ -2,6 +2,7 @@
 //! by [`TokenHash`]. Each entry lives 60 s, so a request reads PostgreSQL
 //! at most once a minute per credential.
 
+pub mod secret;
 pub mod session;
 
 use crate::utils::token::TokenHash;

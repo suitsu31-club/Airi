@@ -2,7 +2,9 @@
 //!
 //! - **sessions**: a signed-in browser holds a session token; `auth` stores
 //!   its hash, ends the session when it runs out or its member is
-//!   suspended or deleted, and announces every session that ended.
+//!   suspended or deleted, and announces every session that ended;
+//! - **service-account secrets**: a service account holds named secrets,
+//!   each with an optional expiry, rotated with an overlap.
 //!
 //! ## Module layout
 //!
