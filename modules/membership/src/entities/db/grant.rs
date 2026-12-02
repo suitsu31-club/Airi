@@ -629,3 +629,41 @@ impl Execute<PgSource> for ListGroupGrants {
         .await
     }
 }
+
+/// Whether `subject` holds any of `roles` at `now`: an organization role
+/// granted to it or to a group it counts as a member of, or a group role in
+/// a group it is a direct member of, with every window open at `now`.
+#[derive(Debug)]
+pub struct SubjectHoldsAnyRole {
+    pub subject: SubjectId,
+    pub roles: Vec<RoleId>,
+    /// UTC.
+    pub now: PrimitiveDateTime,
+}
+
+impl Query for SubjectHoldsAnyRole {
+    type Effect = (
+        Read<OrganizationRoleGrantEntity>,
+        Read<GroupRoleGrantEntity>,
+        Read<GroupMembershipEntity>,
+        Read<GroupEntity>,
+    );
+}
+
+impl Execute<PgSource> for SubjectHoldsAnyRole {
+    type Output = bool;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        let roles: Vec<Uuid> = self.roles.into_iter().map(|role| role.0).collect();
+        sqlx::query_file_scalar!(
+            "sql/subject_holds_any_role.sql",
+            self.subject as SubjectId,
+            self.now,
+            &roles[..],
+        )
+        .fetch_one(conn)
+        .await
+    }
+}

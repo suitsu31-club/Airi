@@ -7,10 +7,11 @@
 //! (`CONSUMER_SHARD` of `CONSUMER_SHARDS`), so each partition is consumed by
 //! exactly one replica and its offsets are stored under one consumer name.
 
-use super::Services;
+use super::{Channels, Services};
 use crate::dependencies::Dependencies;
 use crate::settings::Settings;
 use anyhow::{Context, bail};
+use auth::events::sign_in::IdentifierLocked;
 use auth::hooks::member_lifecycle::MemberLifecycleHook;
 use base::hooks::Ignore;
 use mailer::hooks::delivery::DeliverQueuedMail;
@@ -18,6 +19,7 @@ use membership::events::member::{
     MemberActivated, MemberCreated, MemberDeleted, MemberPurged, MemberReinstated, MemberRestored,
     MemberSuspended, MemberUpdated,
 };
+use notification::hooks::sign_in_locked::NotifySignInLocked;
 use std::sync::Arc;
 use wakuwaku::deps::iggy::prelude::{Identifier, IggyClient, TopicClient};
 use wakuwaku::iggy::{ConsumerConfig, ConsumerRuntime, Event, PartitionKey};
@@ -58,6 +60,17 @@ pub async fn start(
             .compose_iggy_consumer::<_, MemberReinstated>(|_| Arc::new(Ignore))
             .compose_iggy_consumer::<_, MemberRestored>(|_| Arc::new(Ignore))
             .compose_iggy_consumer::<_, MemberPurged>(|_| Arc::new(Ignore))
+            .start(deps.iggy.clone(), config)
+            .await?;
+        runtimes.push(runtime);
+    }
+
+    // auth_sign_in: `notification` tells a member whose identifier was
+    // locked.
+    if let Some(config) = topics.config::<IdentifierLocked>().await? {
+        let (_, runtime) = services
+            .clone()
+            .iggy_consumer::<NotifySignInLocked<Channels>, IdentifierLocked, _>()
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);

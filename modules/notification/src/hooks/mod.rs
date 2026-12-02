@@ -92,3 +92,4 @@
 //! ```
 
 pub mod retention;
+pub mod sign_in_locked;

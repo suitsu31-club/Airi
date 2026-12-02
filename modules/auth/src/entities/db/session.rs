@@ -195,6 +195,44 @@ impl Execute<PgSource> for TouchSession {
     }
 }
 
+/// Record that the member of session `id` proved who they are again at
+/// `at`, with `auth_methods`. The session's token hash, or `None` if the
+/// member has no such session.
+#[derive(Debug)]
+pub struct Reauthenticate {
+    pub id: Uuid,
+    pub member_id: MemberId,
+    pub at: PrimitiveDateTime,
+    pub auth_methods: AuthMethods,
+}
+
+impl Query for Reauthenticate {
+    type Effect = Write<SessionEntity>;
+}
+
+impl Execute<PgSource> for Reauthenticate {
+    type Output = Option<TokenHash>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        let row = sqlx::query!(
+            r#"
+            UPDATE "auth"."session" SET "authenticated_at" = $3, "auth_methods" = $4
+            WHERE "id" = $1 AND "member_id" = $2
+            RETURNING "token_hash" AS "token_hash: TokenHash"
+            "#,
+            self.id,
+            self.member_id as MemberId,
+            self.at,
+            self.auth_methods as AuthMethods,
+        )
+        .fetch_optional(conn)
+        .await?;
+        Ok(row.map(|row| row.token_hash))
+    }
+}
+
 /// The sessions of a member, newest first, ended ones included.
 #[derive(Debug, Clone, Copy)]
 pub struct ListSessionsOfMember {

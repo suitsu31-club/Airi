@@ -1,9 +1,11 @@
-//! Redis entities: the caches of credentials checked on every request, keyed
-//! by [`TokenHash`]. Each entry lives 60 s, so a request reads PostgreSQL
-//! at most once a minute per credential.
+//! Redis entities: the caches of credentials checked on every request
+//! ([`session`], [`secret`]), keyed by [`TokenHash`] and living 60 s each,
+//! so a request reads PostgreSQL at most once a minute per credential; and
+//! the state of the sign-in flow ([`sign_in`]).
 
 pub mod secret;
 pub mod session;
+pub mod sign_in;
 
 use crate::utils::token::TokenHash;
 use std::io::Write;

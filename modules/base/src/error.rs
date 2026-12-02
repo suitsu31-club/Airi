@@ -58,6 +58,11 @@ pub enum Error {
     #[error("Permission is not enough")]
     PermissionsDenied,
 
+    /// The operation needs a more recent authentication than the caller's
+    /// (`rebac::AuthenticatedWithin`). Stepping up, then retrying, fixes it.
+    #[error("The caller must authenticate again")]
+    StepUpRequired,
+
     /// The input payload or arguments are invalid.
     #[error("Invalid input")]
     InvalidInput,
@@ -70,6 +75,11 @@ pub enum Error {
 /// Result alias for [`Error`].
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
+/// The message of the `FAILED_PRECONDITION` status a
+/// [`StepUpRequired`](Error::StepUpRequired) becomes. The web server
+/// recognizes it and sends the browser through a step-up.
+pub const STEP_UP_REQUIRED: &str = "step-up required";
+
 impl From<&Error> for tonic::Status {
     fn from(value: &Error) -> Self {
         match value {
@@ -81,6 +91,7 @@ impl From<&Error> for tonic::Status {
                 tonic::Status::internal("Internal server error")
             }
             Error::PermissionsDenied => tonic::Status::permission_denied("Permission denied"),
+            Error::StepUpRequired => tonic::Status::failed_precondition(STEP_UP_REQUIRED),
             Error::InvalidInput => tonic::Status::invalid_argument("Invalid input"),
             Error::NotFound => tonic::Status::not_found("Not found"),
         }
@@ -108,6 +119,7 @@ impl From<Error> for HandleError {
             | Error::Deserialize(_)
             | Error::BusinessPanic(_)
             | Error::PermissionsDenied
+            | Error::StepUpRequired
             | Error::InvalidInput
             | Error::NotFound => HandleError::unrecoverable(value),
         }
@@ -115,11 +127,16 @@ impl From<Error> for HandleError {
 }
 
 /// A failed permission or rule check: a denial is
-/// [`PermissionsDenied`](Error::PermissionsDenied), and a check that could
-/// not be decided keeps its own error.
+/// [`PermissionsDenied`](Error::PermissionsDenied), or
+/// [`StepUpRequired`](Error::StepUpRequired) when only the age of the
+/// caller's authentication was in the way, and a check that could not be
+/// decided keeps its own error.
 impl<E: Into<Error>> From<ValidateError<E>> for Error {
     fn from(value: ValidateError<E>) -> Self {
         match value {
+            ValidateError::Deny(reason) if reason == rebac::STALE_AUTHENTICATION => {
+                Error::StepUpRequired
+            }
             ValidateError::Deny(_) => Error::PermissionsDenied,
             ValidateError::IoError(error) => error.into(),
         }

@@ -23,6 +23,14 @@ pub fn unix_ms(at: PrimitiveDateTime) -> i64 {
         .saturating_add(i64::from(at.millisecond()))
 }
 
+/// Unix milliseconds of `at`; `0` before the epoch.
+pub fn instant_unix_ms(at: SystemTime) -> i64 {
+    at.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+        })
+}
+
 /// The instant `ms` Unix milliseconds name; `None` if negative.
 pub fn from_unix_ms(ms: i64) -> Option<SystemTime> {
     let ms = u64::try_from(ms).ok()?;

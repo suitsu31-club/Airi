@@ -11,7 +11,9 @@
 //! - an [`Object`] is what the check is about, seen by the resolver as a
 //!   [`Target`];
 //! - [`Can<P, O, R>`](Can) holds when the [`Resolver`] `R` allows the
-//!   caller `P` on the object; [`IsSelf`] holds when the object is the caller.
+//!   caller `P` on the object; [`IsSelf`] holds when the object is the
+//!   caller; [`AuthenticatedWithin`] holds when the caller authenticated
+//!   recently enough (step-up).
 //!
 //! A guarded service operation takes
 //! `Proven<Action<O>, Can<P, O, R>>`, so it can't be called without the
@@ -84,7 +86,7 @@ pub mod resolver;
 pub mod target;
 
 pub use caller::{AuthMethod, Caller, Subject};
-pub use can::{Action, Can, IsSelf, NOT_SELF};
+pub use can::{Action, AuthenticatedWithin, Can, IsSelf, NOT_SELF, STALE_AUTHENTICATION};
 pub use permission::{Access, BuiltinRole, Permission, PermissionSpec, Scope};
 pub use resolver::Resolver;
 pub use target::{Object, Organization, Target};
