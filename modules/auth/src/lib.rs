@@ -3,6 +3,10 @@
 //! - **sessions**: a signed-in browser holds a session token; `auth` stores
 //!   its hash, ends the session when it runs out or its member is
 //!   suspended or deleted, and announces every session that ended;
+//! - **the sign-in flow**: a visitor becomes a session only through
+//!   [`SignInService`](services::sign_in::SignInService), which holds the
+//!   policy (enabled methods, second factor), limits and locks failed
+//!   attempts, and re-authenticates a session for a step-up;
 //! - **service-account secrets**: a service account holds named secrets,
 //!   each with an optional expiry, rotated with an overlap;
 //! - **the Caller layer**: [`AuthLayer`](rpc::interceptor::AuthLayer)
@@ -11,16 +15,19 @@
 //!
 //! ## Module layout
 //!
-//! - [`entities`] — the `auth` tables ([`entities::db`]) and the credential
-//!   caches ([`entities::redis`]).
+//! - [`entities`] — the `auth` tables ([`entities::db`]), the credential
+//!   caches and the sign-in flow's state ([`entities::redis`]).
 //! - [`services`] — the operations, and the
 //!   [`Authenticator`](services::authenticate::Authenticator).
-//! - [`rpc`] — the gRPC services and the Caller layer.
-//! - [`events`] — sessions that ended, for other modules.
+//! - [`rpc`] — the gRPC services of both classes and the Caller layer.
+//! - [`events`] — sessions that ended and identifiers that were locked,
+//!   for other modules.
 //! - [`hooks`] — the reaction to the member lifecycle, and the cleanup job.
-//! - [`config`] — session lifetimes and the sign-in policy.
+//! - [`config`] — session lifetimes, the sign-in policy, and the limits on
+//!   failed attempts.
 //! - [`permissions`] — the permissions this module checks.
-//! - [`utils`] — tokens, method and secret names, and time conversion.
+//! - [`utils`] — tokens, methods and their factors, secret names, return
+//!   targets, and time conversion.
 //!
 //! See `AGENTS.md` at the workspace root for the full authoring guide.
 

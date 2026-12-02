@@ -23,6 +23,7 @@ use anyhow::{Context, anyhow};
 use auth::services::authenticate::Authenticator;
 use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
+use auth::services::sign_in::SignInService;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use clap::ValueEnum;
@@ -92,6 +93,7 @@ pub type Services = registry![
     NotificationService<Channels>,
     EmailChannel,
     // auth
+    SignInService,
     Authenticator,
     ServiceAccountSecretService,
     SessionService,
@@ -224,6 +226,16 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<ServiceAccountSecretService, _>().clone(),
             s.provide::<PermissionResolver, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        SignInService::new(
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<SessionService, _>().clone(),
+            s.provide::<MembershipQueryService, _>().clone(),
+            s.provide::<PermissionResolver, _>().clone(),
         )
     })
     // notification

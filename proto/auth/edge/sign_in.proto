@@ -1,0 +1,91 @@
+syntax = "proto3";
+
+package app.auth.edge;
+
+import "auth/api/session.proto";
+import "google/protobuf/timestamp.proto";
+
+// The sign-in flow, for the web server only. The flow and its rules live in
+// app-server: the pages render the step they are given, each method's own
+// RPC checks its credential against the flow, and only CompleteSignIn
+// creates the session.
+//
+// Statuses, besides those of the request itself:
+//
+// NOT_FOUND: no flow has the ID; it ran out or was completed. Begin again.
+//
+// RESOURCE_EXHAUSTED: too many attempts from the client address, or too many
+// failures on the identifier. `retry-after` (metadata) is the whole seconds
+// to wait, when waiting helps.
+//
+// FAILED_PRECONDITION: the flow is not at the step the call needs.
+//
+// No status or response depends on whether an identifier names a member.
+service SignInService {
+  // Begin signing a visitor in. Needs `x-client-ip`. INVALID_ARGUMENT for a
+  // `return_to` that is not a page of the web frontend.
+  rpc StartSignIn(StartSignInRequest) returns (StartSignInResponse);
+  // Begin a step-up for the session in `authorization`: the member proves
+  // who they are again, after an api call failed with FAILED_PRECONDITION
+  // `step-up required`. Needs `x-client-ip`.
+  rpc StartStepUp(StartStepUpRequest) returns (StartStepUpResponse);
+  // What a flow needs next.
+  rpc GetSignInStep(GetSignInStepRequest) returns (GetSignInStepResponse);
+  // Finish a flow whose step is COMPLETE; the flow is used up. Needs
+  // `x-client-ip`. FAILED_PRECONDITION before that step; PERMISSION_DENIED
+  // for a member who may not sign in.
+  rpc CompleteSignIn(CompleteSignInRequest) returns (CompleteSignInResponse);
+}
+
+enum SignInStepKind {
+  SIGN_IN_STEP_KIND_UNSPECIFIED = 0;
+  // One of `methods` begins the sign-in.
+  SIGN_IN_STEP_KIND_PRIMARY = 1;
+  // One of `methods` adds the second factor the policy asks for.
+  SIGN_IN_STEP_KIND_SECOND_FACTOR = 2;
+  // Call CompleteSignIn.
+  SIGN_IN_STEP_KIND_COMPLETE = 3;
+}
+
+message SignInStep {
+  SignInStepKind kind = 1;
+  // The enabled methods that may be attempted now, in the order to show
+  // them. The same for every visitor.
+  repeated app.auth.api.AuthMethod methods = 2;
+}
+
+message StartSignInRequest {
+  // The username or contact address the visitor typed. Unset for a method
+  // that identifies the member itself (a passkey, an upstream provider).
+  optional string identifier = 1;
+  // A path on the web origin, or a URL of it.
+  optional string return_to = 2;
+}
+
+message StartSignInResponse {
+  // The flow's ID: a bearer secret. Keep it in the browser (an HttpOnly
+  // cookie) and send it with every later call.
+  string flow = 1;
+  SignInStep step = 2;
+}
+
+message StartStepUpRequest { optional string return_to = 1; }
+
+message StartStepUpResponse {
+  string flow = 1;
+  SignInStep step = 2;
+}
+
+message GetSignInStepRequest { string flow = 1; }
+message GetSignInStepResponse { SignInStep step = 1; }
+message CompleteSignInRequest { string flow = 1; }
+
+message CompleteSignInResponse {
+  // The token of the new session, to send as `authorization: Bearer`.
+  // Unset for a step-up: the session stays as it is.
+  optional string session_token = 1;
+  // The absolute end of the new session.
+  google.protobuf.Timestamp session_expires_at = 2;
+  // A path on the web origin to send the browser to.
+  optional string return_to = 3;
+}

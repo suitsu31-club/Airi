@@ -379,6 +379,7 @@ dependencies = [
  "tonic-prost",
  "tower",
  "tracing",
+ "url",
  "uuid",
  "wakuwaku",
 ]
@@ -2618,6 +2619,7 @@ dependencies = [
  "anyhow",
  "app_protobuf",
  "askama",
+ "auth",
  "base",
  "blake3",
  "bytes",

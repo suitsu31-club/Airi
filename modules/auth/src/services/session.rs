@@ -1,12 +1,13 @@
 //! `SessionService`: signed-in browsers.
 //!
-//! A session is created by the login flow (#24) once its policy is
-//! satisfied; the browser holds its token, `auth.session` holds the token's
-//! hash. It ends when its member signs out, an administrator ends it, its
-//! member is suspended or deleted, or it runs out: `idle_lifetime_secs`
-//! without a request, or `absolute_lifetime_secs` after sign-in
-//! ([`SessionConfig`]). An ended session's row is deleted and
-//! [`SessionRevoked`] announces it.
+//! A session is created by the sign-in flow
+//! ([`SignInService`](crate::services::sign_in::SignInService)) once its
+//! policy is satisfied; the browser holds its token, `auth.session` holds
+//! the token's hash. A step-up moves its `authenticated_at` forward. It
+//! ends when its member signs out, an administrator ends it, its member is
+//! suspended or deleted, or it runs out: `idle_lifetime_secs` without a
+//! request, or `absolute_lifetime_secs` after sign-in ([`SessionConfig`]).
+//! An ended session's row is deleted and [`SessionRevoked`] announces it.
 //!
 //! Resolving a token reads [`SESSION_CACHE`] first; a miss reads the row,
 //! records the request in `last_seen_at`, and caches the session for 60 s.
@@ -15,7 +16,7 @@ use crate::config::SessionConfig;
 use crate::entities::db::session::{
     AuthMethods, DeleteExpiredSessions, DeleteOtherSessionsOfMember, DeleteSession,
     DeleteSessionsOfMember, DeletedSession, FindSessionByTokenHash, InsertSession,
-    ListSessionsOfMember, SessionEntity, TouchSession,
+    ListSessionsOfMember, Reauthenticate, SessionEntity, TouchSession,
 };
 use crate::entities::redis::session::{CachedSession, SESSION_CACHE};
 use crate::events::session::{RevocationReason, SessionRevoked};
@@ -138,6 +139,18 @@ pub struct ResolvedSession {
     pub id: Uuid,
     pub member: MemberId,
     pub authenticated_at: SystemTime,
+    pub methods: Vec<AuthMethod>,
+}
+
+/// Record that the member of `session` proved who they are again, now, with
+/// `methods`. Not exposed over RPC: the sign-in flow calls it when a
+/// step-up completes.
+///
+/// `InvalidInput` for `methods` [`CreateSession`] would refuse; `NotFound`
+/// if the member has no such session.
+pub struct RefreshAuthentication {
+    pub session: Uuid,
+    pub member: MemberId,
     pub methods: Vec<AuthMethod>,
 }
 
@@ -358,6 +371,33 @@ impl Processor<ResolveSession> for SessionService {
             authenticated_at: instant(row.authenticated_at),
             methods,
         }))
+    }
+}
+
+impl Processor<RefreshAuthentication> for SessionService {
+    type Output = ();
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: RefreshAuthentication) -> Result<(), Error> {
+        if input.methods.is_empty() || input.methods.contains(&AuthMethod::ServiceSecret) {
+            return Err(Error::InvalidInput);
+        }
+        let token_hash = self
+            .db
+            .process(Reauthenticate {
+                id: input.session,
+                member_id: input.member,
+                at: utc(SystemTime::now()).ok_or_else(out_of_range)?,
+                auth_methods: AuthMethods(input.methods),
+            })
+            .await?
+            .ok_or(Error::NotFound)?;
+        // The cached copy still carries the old `authenticated_at`.
+        self.redis
+            .process(SESSION_CACHE.remove(&token_hash))
+            .await?;
+        Ok(())
     }
 }
 

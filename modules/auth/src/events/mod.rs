@@ -4,8 +4,12 @@
 //! [`TOPICS`], and `manage-tool iggy provision` creates it.
 
 pub mod session;
+pub mod sign_in;
 
 use base::events::TopicSpec;
 
 /// Every topic of this module, provisioned by `manage-tool`.
-pub const TOPICS: &[TopicSpec] = &[TopicSpec::of::<session::SessionKey>(3)];
+pub const TOPICS: &[TopicSpec] = &[
+    TopicSpec::of::<session::SessionKey>(3),
+    TopicSpec::of::<sign_in::SignInKey>(3),
+];

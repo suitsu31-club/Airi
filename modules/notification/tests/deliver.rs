@@ -1,6 +1,7 @@
 //! `Deliver` sends each kind occurrence to each recipient on each channel
 //! once, records a recipient without an address as skipped, and skips a
-//! subject that doesn't exist.
+//! subject that doesn't exist; and the lockout hook delivers a notice
+//! exactly for the events that ask for one.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database) and
 //! Redis (`REDIS_URL`, default `redis://127.0.0.1:6379`). No sender is
@@ -8,11 +9,13 @@
 //! Iggy is not needed.
 
 use askama::Template;
+use auth::events::sign_in::IdentifierLocked;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use kanau::processor::Processor;
 use mailer::services::mailer::MailerService;
 use membership::services::query::MembershipQueryService;
+use notification::hooks::sign_in_locked::NotifySignInLocked;
 use notification::services::channel::ChannelKey;
 use notification::services::deliver::{Deliver, NotificationService};
 use notification::services::email::{
@@ -23,11 +26,12 @@ use rebac::Subject;
 use sqlx::PgPool;
 use std::sync::Arc;
 use uuid::Uuid;
+use wakuwaku::ServiceCreation;
 use wakuwaku::deps::iggy::prelude::IggyClient;
 use wakuwaku::entity::redis::RedisSource;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadWrite};
-use wakuwaku::iggy::Publisher;
+use wakuwaku::iggy::{EventHandler, Publisher};
 
 /// One occurrence per `id`.
 struct Ping {
@@ -221,4 +225,42 @@ async fn a_subject_that_does_not_exist_is_skipped(pool: PgPool) {
         .await
         .unwrap();
     assert!(deliveries(&pool, ghost).await.is_empty());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_lockout_is_told_to_its_member_only_when_the_event_asks(pool: PgPool) {
+    let hook = NotifySignInLocked::create_service(service(&pool).await);
+    let ann = member(&pool, "ann", true).await;
+    let locked = |locked_at_unix_ms: i64, notify_member: bool| IdentifierLocked {
+        member_id: ann.id(),
+        locked_at_unix_ms,
+        locked_until_unix_ms: locked_at_unix_ms + 900_000,
+        ip: "203.0.113.7".to_owned(),
+        notify_member,
+    };
+
+    // `auth` throttled this one, or `notify_member` is off.
+    hook.handle(&[locked(1_796_292_000_000, false)])
+        .await
+        .unwrap();
+    assert!(deliveries(&pool, ann).await.is_empty());
+
+    // Delivered once, however often the event arrives.
+    for _ in 0..2 {
+        hook.handle(&[locked(1_796_292_900_000, true)])
+            .await
+            .unwrap();
+    }
+    let kinds: Vec<(String, String)> = sqlx::query_as(
+        r#"SELECT "kind", "status" FROM "notification"."delivery" WHERE "subject_id" = $1"#,
+    )
+    .bind(ann.id())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        kinds,
+        [("auth.sign_in_locked".to_owned(), "done".to_owned())]
+    );
+    assert_eq!(mail(&pool, "ann@example.com").await.len(), 1);
 }

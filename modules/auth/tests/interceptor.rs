@@ -420,6 +420,7 @@ async fn a_root_holder_is_rejected_while_root_sign_in_is_forbidden(pool: PgPool)
         .process(UpdateConfig {
             value: PolicyConfig {
                 permit_root_sign_in: false,
+                ..PolicyConfig::default()
             },
         })
         .await

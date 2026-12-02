@@ -1,7 +1,8 @@
 //! Business logic: sessions ([`session`]), service-account secrets
-//! ([`secret`]), and authenticating a bearer credential with either
-//! ([`authenticate`]).
+//! ([`secret`]), authenticating a bearer credential with either
+//! ([`authenticate`]), and the flow that signs a member in ([`sign_in`]).
 
 pub mod authenticate;
 pub mod secret;
 pub mod session;
+pub mod sign_in;

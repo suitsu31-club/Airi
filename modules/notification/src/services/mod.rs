@@ -57,3 +57,4 @@ pub mod channel;
 pub mod deliver;
 pub mod email;
 pub mod kind;
+pub mod kinds;

@@ -42,6 +42,7 @@ base64 = { workspace = true }
 # Data types
 uuid = { workspace = true }
 time = { workspace = true }
+url = { workspace = true }
 rust_decimal = { workspace = true }
 compact_str = { workspace = true }
 smallvec = { workspace = true }

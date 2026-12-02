@@ -1,0 +1,6 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}Hello {{ name }},{% else %}Hello,{% endif %}</p>
+<p>Too many attempts to sign in to your account failed in a row, so new attempts are refused until <strong>{{ kind.locked_until }}</strong>. The last attempt came from {{ kind.ip }}.</p>
+<p>None of these attempts signed in. If they were yours, try again after that time. If they were not, someone else may be trying to get into your account; the lock holds them off too, and you don't need to do anything now.</p>
+{% endblock %}

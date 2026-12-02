@@ -40,9 +40,8 @@ address, or to every verified address when none is chosen.
 
 ## Adding a kind for a core module's event
 
-1. **The kind.** Put a type in `src/services/kinds/<name>.rs` (create
-   `services/kinds/` with the first kind) holding what the templates need
-   from the event:
+1. **The kind.** Put a type in `src/services/kinds/<name>.rs` holding what
+   the templates need from the event:
 
    ```rust
    pub struct MembershipExpiring { pub membership_id: Uuid, pub valid_until: i64, pub group_name: String }
@@ -90,7 +89,7 @@ address, or to every verified address when none is chosen.
    ```rust
    pub struct NotifyMembershipExpiring<S> { notifier: NotificationService<S> }
 
-   impl<S> ServiceCreation for NotifyMembershipExpiring<S> {
+   impl<S: Clone> ServiceCreation for NotifyMembershipExpiring<S> {
        type Dep = NotificationService<S>;
        fn create_service(notifier: Self::Dep) -> Self { Self { notifier } }
    }
@@ -117,6 +116,8 @@ address, or to every verified address when none is chosen.
 4. **Register the hook** in `bin/app-server/src/worker/consumer.rs`, in the
    `iggy_consumer` chain of the source event's topic, as
    `NotifyMembershipExpiring<Channels>`.
+
+`sign_in_locked` (kind, templates and hook) is the one to copy.
 
 ## Adding a kind in a downstream module
 
@@ -170,5 +171,14 @@ Set the sender once it exists in `mailer`:
 ```sh
 manage-tool config set @notification/email '{"sender": "noreply"}'
 ```
+
+## Notices
+
+| Kind                  | Source event                 | Recipient  | Mandatory |
+| --------------------- | ---------------------------- | ---------- | --------- |
+| `auth.sign_in_locked` | `auth`'s `IdentifierLocked`  | the member | yes       |
+
+Whether a lockout tells the member at all, and how often, is `auth`'s
+setting (`@auth/fail_to_ban`: `notify_member`, `notify_interval_secs`).
 
 `templates/test_notice/` is a fixture of the unit tests, not a kind.

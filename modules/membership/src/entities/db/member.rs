@@ -16,6 +16,7 @@ use uuid::Uuid;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Entity, Execute, Query, Read, Write};
 
+use crate::entities::db::contact_address::ContactAddressEntity;
 use crate::entities::db::grant::OrganizationRoleGrantEntity;
 
 /// The member's ID; also its [`SubjectId`](crate::entities::db::subject::SubjectId).
@@ -449,6 +450,34 @@ impl Execute<PgSource> for MemberRootGrants {
         .fetch_one(conn)
         .await?;
         Ok(row.count)
+    }
+}
+
+/// The `active` member a person names when signing in: the one whose
+/// username is `identifier`, or who has `identifier` as a verified contact
+/// address, both compared without case. `None` for any other identifier.
+///
+/// A username never holds `@` and an address always does, so at most one
+/// member matches. One statement whatever the identifier names, so it
+/// takes as long for an unknown one.
+#[derive(Debug)]
+pub struct FindActiveMemberByIdentifier {
+    pub identifier: String,
+}
+
+impl Query for FindActiveMemberByIdentifier {
+    type Effect = (Read<MemberEntity>, Read<ContactAddressEntity>);
+}
+
+impl Execute<PgSource> for FindActiveMemberByIdentifier {
+    type Output = Option<MemberId>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        sqlx::query_file_scalar!("sql/find_active_member_by_identifier.sql", self.identifier,)
+            .fetch_optional(conn)
+            .await
     }
 }
 

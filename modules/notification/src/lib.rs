@@ -25,7 +25,8 @@
 //!
 //! - [`entities`] — the `notification.delivery` table.
 //! - [`services`] — kinds, channels, the email channel and `Deliver`.
-//! - [`hooks`] — the retention job.
+//! - [`hooks`] — the hooks that turn other modules' events into notices,
+//!   and the retention job.
 //! - [`config`] — the email sender and the retention period.
 //! - [`utils`] — locale selection and time conversion.
 //!

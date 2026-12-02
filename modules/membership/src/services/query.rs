@@ -2,17 +2,26 @@
 //!
 //! **Internal only.** It takes no permission proof and is never exposed
 //! over RPC: other modules' services and hooks call it when no caller
-//! exists, e.g. `notification` looking up a notice's recipient. Anything a
-//! caller asks for goes through the guarded services instead.
+//! exists, e.g. `notification` looking up a notice's recipient, or `auth`
+//! finding the member a visitor signs in as. Anything a caller asks for
+//! goes through the guarded services instead.
 
 use crate::entities::db::contact_address::{ContactAddressEntity, ListContactAddresses};
-use crate::entities::db::member::{FindMember, MemberId, MemberState};
+use crate::entities::db::grant::SubjectHoldsAnyRole;
+use crate::entities::db::member::{
+    FindActiveMemberByIdentifier, FindMember, MemberId, MemberState,
+};
+use crate::entities::db::role::RoleId;
 use crate::entities::db::service_account::{
     FindServiceAccount, ServiceAccountId, ServiceAccountState,
 };
+use crate::entities::db::subject::subject_id;
+use crate::utils::time::utc;
+use anyhow::anyhow;
 use base::Error;
 use kanau::processor::Processor;
 use rebac::Subject;
+use std::time::SystemTime;
 use type_safe_data::mail::EmailAddress;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadOnly};
@@ -113,6 +122,64 @@ impl Processor<FindRecipient> for MembershipQueryService {
                 }))
             }
         }
+    }
+}
+
+/// The active member a visitor names when signing in: by username, or by a
+/// verified contact address, both compared without case. `None` for any
+/// other identifier, including one of a member that isn't active.
+///
+/// It reads the same whatever the identifier names, so an unknown one
+/// takes as long as a known one.
+#[derive(Debug)]
+pub struct FindSignInMember {
+    pub identifier: String,
+}
+
+impl Processor<FindSignInMember> for MembershipQueryService {
+    type Output = Option<MemberId>;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: FindSignInMember) -> Result<Option<MemberId>, Error> {
+        Ok(self
+            .db
+            .process(FindActiveMemberByIdentifier {
+                identifier: input.identifier,
+            })
+            .await?)
+    }
+}
+
+/// Whether `subject` holds any of `roles` at `now`: an organization role
+/// granted to it or to a group it counts as a member of, or a group role
+/// in a group it is a direct member of. Grants and memberships outside
+/// their validity window don't count.
+#[derive(Debug)]
+pub struct HoldsAnyRole {
+    pub subject: Subject,
+    pub roles: Vec<RoleId>,
+    pub now: SystemTime,
+}
+
+impl Processor<HoldsAnyRole> for MembershipQueryService {
+    type Output = bool;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: HoldsAnyRole) -> Result<bool, Error> {
+        if input.roles.is_empty() {
+            return Ok(false);
+        }
+        let now = utc(input.now).ok_or_else(|| Error::Io(anyhow!("time out of range")))?;
+        Ok(self
+            .db
+            .process(SubjectHoldsAnyRole {
+                subject: subject_id(input.subject),
+                roles: input.roles,
+                now,
+            })
+            .await?)
     }
 }
 

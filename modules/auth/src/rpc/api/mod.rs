@@ -10,7 +10,7 @@
 //! Every handler runs the sequence of `membership`'s: `base::rpc::caller`,
 //! decode, [`base::rpc::guard`], then the service.
 
-mod convert;
+pub(crate) mod convert;
 mod service_account_secret;
 mod session;
 
