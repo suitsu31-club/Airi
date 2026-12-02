@@ -1,6 +1,6 @@
 //! `app.membership.api.GroupService`.
 
-use super::{convert, guard};
+use super::convert;
 use crate::entities::db::group::GroupId;
 use crate::permissions::{ReadGroups, WriteGroups};
 use crate::services::access::{Allowed, GroupObject, GroupSubjectObject, SelfOr, SubjectObject};
@@ -14,6 +14,7 @@ use crate::utils::text::{VALID_DISPLAY_NAME, VALID_GROUP_DESCRIPTION, VALID_USER
 use app_protobuf::membership::api as pb;
 use app_protobuf::membership::api::group_service_server::GroupService as GroupApi;
 use base::Error;
+use base::rpc::guard;
 use kanau::processor::Processor;
 use rebac::{Caller, Organization};
 use tonic::{Request, Response, Status};

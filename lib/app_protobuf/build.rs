@@ -2,6 +2,7 @@
 //! Every `.proto` file is listed here; `src/lib.rs` re-exports each package.
 
 const PROTOS: &[&str] = &[
+    "../../proto/auth/api/session.proto",
     "../../proto/membership/api/common.proto",
     "../../proto/membership/api/member.proto",
     "../../proto/membership/api/service_account.proto",

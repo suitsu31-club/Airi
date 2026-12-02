@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package app.auth.api;
+
+import "google/protobuf/timestamp.proto";
+
+// A member's sessions. IDs are UUID strings.
+service SessionService {
+  // The sessions of `member_id`, newest first; the caller's own when it is
+  // unset. Another member's need `auth.sessions.read`.
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  // End one of the caller's own sessions; ending the current one signs out.
+  rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse);
+  // End every session of the caller except the one this call is made with.
+  rpc RevokeOtherSessions(RevokeOtherSessionsRequest) returns (RevokeOtherSessionsResponse);
+  // End every session of a member. Needs `auth.sessions.write`.
+  rpc RevokeMemberSessions(RevokeMemberSessionsRequest) returns (RevokeMemberSessionsResponse);
+}
+
+enum AuthMethod {
+  AUTH_METHOD_UNSPECIFIED = 0;
+  AUTH_METHOD_PASSWORD = 1;
+  AUTH_METHOD_TOTP = 2;
+  AUTH_METHOD_RECOVERY_CODE = 3;
+  AUTH_METHOD_PASSKEY = 4;
+  AUTH_METHOD_EMAIL_CODE = 5;
+  AUTH_METHOD_MAGIC_LINK = 6;
+  AUTH_METHOD_UPSTREAM = 7;
+  AUTH_METHOD_SERVICE_SECRET = 8;
+}
+
+message Session {
+  string id = 1;
+  string member_id = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // At most a minute behind.
+  google.protobuf.Timestamp last_seen_at = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  google.protobuf.Timestamp authenticated_at = 6;
+  repeated AuthMethod auth_methods = 7;
+  optional string ip = 8;
+  optional string user_agent = 9;
+  // The session this call was made with.
+  bool current = 10;
+}
+
+message ListSessionsRequest { optional string member_id = 1; }
+message ListSessionsResponse { repeated Session sessions = 1; }
+message RevokeSessionRequest { string session_id = 1; }
+message RevokeSessionResponse {}
+message RevokeOtherSessionsRequest {}
+message RevokeOtherSessionsResponse { uint32 revoked = 1; }
+message RevokeMemberSessionsRequest { string member_id = 1; }
+message RevokeMemberSessionsResponse { uint32 revoked = 1; }

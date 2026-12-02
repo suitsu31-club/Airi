@@ -64,14 +64,39 @@
 //! }
 //! ```
 
+pub mod convert;
 pub mod edge;
 
-/// The authenticated caller of `request`, put in its extensions by the
-/// authentication path (#30). `UNAUTHENTICATED` while there is none.
+use rebac::{Action, Object};
+use wakuwaku::proof::{CheckOrder, Predicate, Proven, ValidateContext, prove};
+
+/// The authenticated caller of `request`, put in its extensions by `auth`'s
+/// `AuthLayer`. `UNAUTHENTICATED` while there is none.
 pub fn caller<T>(request: &tonic::Request<T>) -> Result<rebac::Caller, tonic::Status> {
     request
         .extensions()
         .get::<rebac::Caller>()
         .cloned()
         .ok_or_else(|| tonic::Status::unauthenticated("no authenticated caller"))
+}
+
+/// Prove `P` for `caller` acting on `object` with `resolver`; a denial is
+/// [`PermissionsDenied`](crate::Error::PermissionsDenied).
+pub async fn guard<O, P>(
+    resolver: &P::Ctx,
+    caller: rebac::Caller,
+    object: O,
+) -> Result<Proven<Action<O>, P>, crate::Error>
+where
+    O: Object,
+    P: Predicate<Action<O>>,
+    <P::Ctx as ValidateContext>::IoError: Into<crate::Error>,
+{
+    prove::<_, P>(
+        Action::new(caller, object),
+        resolver,
+        CheckOrder::Sequential,
+    )
+    .await
+    .map_err(crate::Error::from)
 }

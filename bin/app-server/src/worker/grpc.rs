@@ -14,10 +14,13 @@ use super::Services;
 use crate::health_check::HealthCheck;
 use crate::settings::Settings;
 use anyhow::Context;
+use app_protobuf::auth::api::session_service_server::SessionServiceServer;
 use app_protobuf::membership::api::group_service_server::GroupServiceServer;
 use app_protobuf::membership::api::member_service_server::MemberServiceServer;
 use app_protobuf::membership::api::role_service_server::RoleServiceServer;
 use app_protobuf::membership::api::service_account_service_server::ServiceAccountServiceServer;
+use auth::rpc::api::SessionRpc;
+use auth::services::session::SessionService;
 use base::rpc::edge::EdgeAuth;
 use membership::rpc::api::{GroupRpc, MemberRpc, RoleRpc, ServiceAccountRpc};
 use membership::services::group::GroupService;
@@ -103,6 +106,13 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router {
         .compose_grpc_service(|s| {
             RoleServiceServer::new(RoleRpc::new(
                 s.provide::<RoleService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        // auth
+        .compose_grpc_service(|s| {
+            SessionServiceServer::new(SessionRpc::new(
+                s.provide::<SessionService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })

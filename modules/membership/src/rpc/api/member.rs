@@ -1,6 +1,6 @@
 //! `app.membership.api.MemberService`.
 
-use super::{convert, guard};
+use super::convert;
 use crate::permissions::{ChangeUsername, ReadMembers, WriteMembers};
 use crate::services::access::{Allowed, MemberObject, SelfOr};
 use crate::services::member::{
@@ -14,6 +14,7 @@ use crate::utils::text::{VALID_DISPLAY_NAME, VALID_LOCALE, VALID_USERNAME};
 use app_protobuf::membership::api as pb;
 use app_protobuf::membership::api::member_service_server::MemberService as MemberApi;
 use base::Error;
+use base::rpc::guard;
 use kanau::processor::Processor;
 use rebac::{Organization, Subject};
 use tonic::{Request, Response, Status};
@@ -33,7 +34,7 @@ impl MemberRpc {
 }
 
 fn member_id(text: &str) -> Result<MemberId, Error> {
-    convert::uuid(text).map(MemberId)
+    base::rpc::convert::uuid(text).map(MemberId)
 }
 
 fn email(text: String) -> Result<EmailAddress, Error> {
@@ -276,7 +277,7 @@ impl MemberApi for MemberRpc {
         let caller = base::rpc::caller(&request)?;
         let req = request.get_ref();
         let id = member_id(&req.member_id)?;
-        let address = ContactAddressId(convert::uuid(&req.contact_address_id)?);
+        let address = ContactAddressId(base::rpc::convert::uuid(&req.contact_address_id)?);
         let guard = guard::<_, SelfWriteGuard>(&self.resolver, caller, MemberObject(id)).await?;
         let member = self
             .members
@@ -293,7 +294,7 @@ impl MemberApi for MemberRpc {
         let caller = base::rpc::caller(&request)?;
         let req = request.get_ref();
         let id = member_id(&req.member_id)?;
-        let address = ContactAddressId(convert::uuid(&req.contact_address_id)?);
+        let address = ContactAddressId(base::rpc::convert::uuid(&req.contact_address_id)?);
         let guard = guard::<_, SelfWriteGuard>(&self.resolver, caller, MemberObject(id)).await?;
         let member = self
             .members

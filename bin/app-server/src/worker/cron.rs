@@ -4,6 +4,8 @@
 //! take a Redis lock themselves.
 
 use super::Services;
+use auth::hooks::session_expiry::ExpireSessionsJob;
+use auth::services::session::SessionService;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use mailer::hooks::mail_retention::DeleteOldMailContent;
@@ -21,6 +23,8 @@ use wakuwaku::services::cron_job::CronRuntime;
 pub fn start(services: &Services) -> CronRuntime {
     let (_, runtime) = services
         .clone()
+        // auth
+        .compose_cron_job(|s| ExpireSessionsJob::new(s.provide::<SessionService, _>().clone()))
         // mailer
         .compose_cron_job(|s| {
             DeleteOldMailContent::new(

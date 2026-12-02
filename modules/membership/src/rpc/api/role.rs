@@ -1,6 +1,6 @@
 //! `app.membership.api.RoleService`.
 
-use super::{convert, guard};
+use super::convert;
 use crate::entities::db::group::GroupId;
 use crate::entities::db::role::RoleId;
 use crate::permissions::{ReadGroup, ReadRoles, WriteGrants, WriteGroupGrants, WriteRoles};
@@ -18,6 +18,7 @@ use crate::services::role::{
 use app_protobuf::membership::api as pb;
 use app_protobuf::membership::api::role_service_server::RoleService as RoleApi;
 use base::Error;
+use base::rpc::guard;
 use kanau::processor::Processor;
 use rebac::{Caller, Organization};
 use tonic::{Request, Response, Status};
@@ -77,7 +78,7 @@ impl RoleRpc {
 }
 
 fn role_id(text: &str) -> Result<RoleId, Error> {
-    convert::uuid(text).map(RoleId)
+    base::rpc::convert::uuid(text).map(RoleId)
 }
 
 #[tonic::async_trait]
