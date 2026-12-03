@@ -36,7 +36,7 @@
 
 use crate::config::{FailToBanConfig, PolicyConfig};
 use crate::entities::redis::sign_in::{
-    AttemptKey, FLOWS, FindLockout, FlowState, NoticeKey, SetLockout, address_bucket, address_name,
+    AttemptKey, FLOWS, FindLockout, FlowState, NoticeKey, SetLockout, address_bucket,
     failure_bucket, identifier_hash, notice_throttle,
 };
 use crate::events::sign_in::IdentifierLocked;
@@ -49,7 +49,8 @@ use crate::utils::time::instant_unix_ms;
 use crate::utils::token::{self, FLOW_PREFIX, TokenHash};
 use base::Error;
 use base::config::SiteMetadataConfig;
-use base::entities::redis::RedisDb;
+use base::entities::redis::{RedisDb, address_name};
+use base::rpc::resource_exhausted;
 use base::services::config::{ConfigLoader, LoadConfig};
 use itertools::Itertools;
 use kanau::processor::Processor;
@@ -60,7 +61,6 @@ use membership::services::resolver::PermissionResolver;
 use rebac::{Caller, Subject};
 use std::net::IpAddr;
 use std::time::{Duration, SystemTime};
-use tonic::metadata::MetadataValue;
 use uuid::Uuid;
 use wakuwaku::entity::ReadWrite;
 use wakuwaku::entity::redis::collection::token_bucket_limiter::Admission;
@@ -68,11 +68,6 @@ use wakuwaku::iggy::Publisher;
 
 /// The longest identifier accepted, in bytes: any email address fits.
 const IDENTIFIER_MAX_LEN: usize = 320;
-
-/// Metadata key of the whole seconds to wait before trying again, on the
-/// `RESOURCE_EXHAUSTED` status of [`SignInError::RateLimited`] and
-/// [`SignInError::Locked`].
-pub const RETRY_AFTER_METADATA: &str = "retry-after";
 
 /// Runs sign-in and step-up flows.
 #[derive(Clone)]
@@ -169,21 +164,6 @@ impl From<wakuwaku::iggy::error::Error> for SignInError {
     }
 }
 
-/// `RESOURCE_EXHAUSTED`, with [`RETRY_AFTER_METADATA`] when waiting helps.
-fn limited(message: &'static str, retry_after: Option<Duration>) -> tonic::Status {
-    let mut status = tonic::Status::resource_exhausted(message);
-    if let Some(wait) = retry_after {
-        // Rounded up: a retry a moment early would be refused again.
-        let secs = wait
-            .as_secs()
-            .saturating_add(u64::from(wait.subsec_nanos() > 0));
-        status
-            .metadata_mut()
-            .insert(RETRY_AFTER_METADATA, MetadataValue::from(secs));
-    }
-    status
-}
-
 impl From<SignInError> for tonic::Status {
     fn from(error: SignInError) -> Self {
         match error {
@@ -195,9 +175,11 @@ impl From<SignInError> for tonic::Status {
                 tonic::Status::failed_precondition("method not offered at this step")
             }
             SignInError::Incomplete => tonic::Status::failed_precondition("sign-in not complete"),
-            SignInError::RateLimited { retry_after } => limited("too many attempts", retry_after),
+            SignInError::RateLimited { retry_after } => {
+                resource_exhausted("too many attempts", retry_after)
+            }
             SignInError::Locked { retry_after } => {
-                limited("too many failed attempts", Some(retry_after))
+                resource_exhausted("too many failed attempts", Some(retry_after))
             }
             SignInError::Refused => tonic::Status::permission_denied("sign-in refused"),
             SignInError::Internal(error) => error.into(),
