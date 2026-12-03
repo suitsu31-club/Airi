@@ -52,6 +52,7 @@
 pub mod config;
 
 use redis::aio::ConnectionManager;
+use std::net::IpAddr;
 use wakuwaku::entity::Db;
 use wakuwaku::entity::redis::RedisSource;
 
@@ -61,3 +62,33 @@ use wakuwaku::entity::redis::RedisSource;
 /// connection; wakuwaku's default `MultiplexedConnection` never does, so a
 /// single Redis restart would break every query until the process restarts.
 pub type RedisDb<Cap> = Db<RedisSource<ConnectionManager>, Cap>;
+
+/// The name a client address is rate limited under: itself for IPv4, its
+/// /64 for IPv6, where one client holds a whole prefix.
+pub fn address_name(ip: IpAddr) -> String {
+    match ip {
+        IpAddr::V4(ip) => ip.to_string(),
+        IpAddr::V6(ip) => {
+            let [a, b, c, d, ..] = ip.segments();
+            format!("{a:x}:{b:x}:{c:x}:{d:x}::/64")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ipv6_client_is_limited_by_its_prefix() {
+        let limited = |ip: &str| address_name(ip.parse().unwrap());
+
+        assert_eq!(limited("203.0.113.7"), "203.0.113.7");
+        assert_eq!(limited("2001:db8:1:2:3:4:5:6"), "2001:db8:1:2::/64");
+        assert_eq!(
+            limited("2001:db8:1:2:3:4:5:6"),
+            limited("2001:db8:1:2:ffff::1")
+        );
+        assert_ne!(limited("2001:db8:1:2::1"), limited("2001:db8:1:3::1"));
+    }
+}

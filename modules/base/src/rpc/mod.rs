@@ -68,7 +68,29 @@ pub mod convert;
 pub mod edge;
 
 use rebac::{Action, Object};
+use std::time::Duration;
+use tonic::metadata::MetadataValue;
 use wakuwaku::proof::{CheckOrder, Predicate, Proven, ValidateContext, prove};
+
+/// Metadata key of the whole seconds to wait before trying again, on the
+/// `RESOURCE_EXHAUSTED` status of [`resource_exhausted`].
+pub const RETRY_AFTER_METADATA: &str = "retry-after";
+
+/// `RESOURCE_EXHAUSTED` with `message`, and [`RETRY_AFTER_METADATA`] when
+/// waiting `retry_after` helps.
+pub fn resource_exhausted(message: &'static str, retry_after: Option<Duration>) -> tonic::Status {
+    let mut status = tonic::Status::resource_exhausted(message);
+    if let Some(wait) = retry_after {
+        // Rounded up: a retry a moment early would be refused again.
+        let secs = wait
+            .as_secs()
+            .saturating_add(u64::from(wait.subsec_nanos() > 0));
+        status
+            .metadata_mut()
+            .insert(RETRY_AFTER_METADATA, MetadataValue::from(secs));
+    }
+    status
+}
 
 /// The authenticated caller of `request`, put in its extensions by `auth`'s
 /// `AuthLayer`. `UNAUTHENTICATED` while there is none.
