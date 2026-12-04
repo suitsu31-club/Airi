@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"auth\".\"passkey\"\nSET \"credential\" = $2, \"sign_count\" = $3, \"backup_eligible\" = $4,\n    \"backup_state\" = $5, \"last_used_at\" = $6\nWHERE \"id\" = $1\n  -- The counter only moves forward; an authenticator without one stays at 0.\n  AND (\"sign_count\" < $3 OR (\"sign_count\" = 0 AND $3 = 0))\nRETURNING \"id\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "auth.passkey",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Int8",
+        "Bool",
+        "Bool",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "63da432bc17bdc531b352da13ccd2ee034d29ae4294e2260b195985fd562b779"
+}

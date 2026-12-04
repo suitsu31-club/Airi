@@ -57,3 +57,9 @@ itertools = { workspace = true }
 # Auth & Security
 blake3 = { workspace = true }
 rand = { workspace = true }
+webauthn-rs = { workspace = true }
+webauthn-rs-proto = { workspace = true }
+
+[dev-dependencies]
+# A software authenticator: the passkey tests answer real ceremonies.
+webauthn-authenticator-rs = { version = "0.6.2", features = ["softpasskey"] }

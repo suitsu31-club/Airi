@@ -1,0 +1,717 @@
+//! `PasskeyService`: passkeys (WebAuthn), registered by a signed-in member
+//! and checked in the sign-in flow.
+//!
+//! The relying party is the web frontend: its ID is the host of
+//! `@base/site_metadata`'s `web_origin`, and only that origin may answer a
+//! ceremony. Changing the host strands every registered passkey.
+//!
+//! A ceremony takes two calls. The first stores its challenge in Redis
+//! ([`REGISTRATIONS`] by session, [`ASSERTIONS`] by flow) and returns the
+//! options for the browser's `navigator.credentials` call; the second takes
+//! the challenge, which works once and runs out after
+//! [`CEREMONY_LIFETIME`], and checks the browser's answer with webauthn-rs.
+//!
+//! Every passkey requires user verification, when it is registered and at
+//! every sign-in, so it counts as two factors
+//! ([`SignInMethod::multi_factor`]). It is registered as a discoverable
+//! credential, so signing in needs no identifier: the authenticator offers
+//! the site's passkeys and the one chosen names its member. Signing in
+//! follows the flow's sequence: [`BeginAttempt`], check the passkey,
+//! [`ReportFactor`] with the member it belongs to.
+//!
+//! A member registers and removes passkeys only after authenticating within
+//! [`STEP_UP_MAX_AGE_SECS`], and can't remove its last way to sign in.
+
+use crate::entities::db::passkey::{
+    DeletePasskey, FindPasskeyByCredentialId, InsertPasskey, ListPasskeysOfMember,
+    LockPasskeysOfMember, PasskeyEntity, RecordPasskeyUse, SetPasskeyName,
+};
+use crate::entities::redis::passkey::{
+    ASSERTIONS, AUTHENTICATOR_TIMEOUT, PendingCeremony, REGISTRATIONS, SessionKey,
+};
+use crate::services::sign_in::{
+    BeginAttempt, FindStep, Outcome, ReportFactor, Reported, SignInError, SignInService,
+};
+use crate::utils::method::SignInMethod;
+use crate::utils::name::ValidCredentialName;
+use crate::utils::time::utc;
+use crate::utils::token;
+use anyhow::anyhow;
+use base::Error;
+use base::config::SiteMetadataConfig;
+use base::entities::redis::RedisDb;
+use base::services::config::{ConfigLoader, LoadConfig};
+use kanau::processor::Processor;
+use membership::entities::db::member::MemberId;
+use membership::services::access::{Guard, MemberObject};
+use membership::services::query::{FindMemberNames, MembershipQueryService};
+use membership::services::resolver::PermissionResolver;
+use rebac::{AuthenticatedWithin, IsSelf};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use sqlx::Postgres;
+use sqlx::types::Json;
+use std::net::IpAddr;
+use std::time::SystemTime;
+use time::PrimitiveDateTime;
+use uuid::Uuid;
+use wakuwaku::entity::redis::Name;
+use wakuwaku::entity::redis::collection::cache::Cache;
+use wakuwaku::entity::sqlx::backend::PgSource;
+use wakuwaku::entity::sqlx::transaction::{
+    Either, Transaction, Tx, TxEnd, TxFlow, TxOutput, TxState,
+};
+use wakuwaku::entity::{Db, ReadWrite, tx_effect};
+use wakuwaku::proof::{And, Proven};
+use webauthn_rs::prelude::{
+    CreationChallengeResponse, Credential, DiscoverableAuthentication, Passkey,
+    PasskeyRegistration, PublicKeyCredential, RegisterPublicKeyCredential, Url, Webauthn,
+    WebauthnBuilder,
+};
+use webauthn_rs_proto::ResidentKeyRequirement;
+
+/// How recently a member must have authenticated to register or remove a
+/// passkey.
+pub const STEP_UP_MAX_AGE_SECS: u64 = 300;
+
+type Res = PermissionResolver;
+
+/// The caller acts on itself.
+pub type OwnGuard = Guard<MemberObject, IsSelf<Res>>;
+/// The caller acts on itself, and authenticated within
+/// [`STEP_UP_MAX_AGE_SECS`].
+pub type SteppedUpGuard =
+    Guard<MemberObject, And<IsSelf<Res>, AuthenticatedWithin<Res, STEP_UP_MAX_AGE_SECS>>>;
+
+/// Registers, lists, renames and removes passkeys, and checks them in the
+/// sign-in flow.
+#[derive(Clone)]
+pub struct PasskeyService {
+    db: Db<PgSource, ReadWrite>,
+    redis: RedisDb<ReadWrite>,
+    config: ConfigLoader,
+    sign_in: SignInService,
+    membership: MembershipQueryService,
+}
+
+impl PasskeyService {
+    pub const fn new(
+        db: Db<PgSource, ReadWrite>,
+        redis: RedisDb<ReadWrite>,
+        config: ConfigLoader,
+        sign_in: SignInService,
+        membership: MembershipQueryService,
+    ) -> Self {
+        Self {
+            db,
+            redis,
+            config,
+            sign_in,
+            membership,
+        }
+    }
+}
+
+/// A passkey, without its key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasskeyView {
+    pub id: Uuid,
+    pub member: MemberId,
+    pub name: String,
+    /// It may be synced between devices or backed up.
+    pub backup_eligible: bool,
+    /// It is synced or backed up, as of its last use.
+    pub backup_state: bool,
+    /// UTC.
+    pub created_at: PrimitiveDateTime,
+    /// UTC. `None`: never used to sign in.
+    pub last_used_at: Option<PrimitiveDateTime>,
+}
+
+impl From<PasskeyEntity> for PasskeyView {
+    fn from(row: PasskeyEntity) -> Self {
+        Self {
+            id: row.id,
+            member: row.member_id,
+            name: row.name,
+            backup_eligible: row.backup_eligible,
+            backup_state: row.backup_state,
+            created_at: row.created_at,
+            last_used_at: row.last_used_at,
+        }
+    }
+}
+
+/// Why a passkey operation was refused.
+#[derive(Debug, thiserror::Error)]
+pub enum PasskeyError {
+    /// No ceremony waits for this answer: none began, it ran out, or it
+    /// was finished.
+    #[error("no passkey ceremony in progress")]
+    NoCeremony,
+    /// Removing the passkey would leave its member no way to sign in.
+    #[error("the last way to sign in can't be removed")]
+    LastSignInMethod,
+    #[error(transparent)]
+    SignIn(#[from] SignInError),
+    #[error(transparent)]
+    Internal(#[from] Error),
+}
+
+impl From<redis::RedisError> for PasskeyError {
+    fn from(error: redis::RedisError) -> Self {
+        Self::Internal(error.into())
+    }
+}
+
+impl From<sqlx::Error> for PasskeyError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Internal(error.into())
+    }
+}
+
+impl From<PasskeyError> for tonic::Status {
+    fn from(error: PasskeyError) -> Self {
+        match error {
+            PasskeyError::NoCeremony => {
+                tonic::Status::failed_precondition("no passkey ceremony in progress")
+            }
+            PasskeyError::LastSignInMethod => {
+                tonic::Status::failed_precondition("the last way to sign in can't be removed")
+            }
+            PasskeyError::SignIn(error) => error.into(),
+            PasskeyError::Internal(error) => error.into(),
+        }
+    }
+}
+
+/// Begin registering a passkey for the guard's member, in the session the
+/// call was made with. Answers the `CreationChallengeResponse` to pass to
+/// `navigator.credentials.create()`, as JSON. Beginning again replaces a
+/// registration in progress.
+pub struct StartRegistration {
+    pub guard: SteppedUpGuard,
+}
+
+/// Finish the session's registration with the browser's answer
+/// (`credential`, a `PublicKeyCredential` as JSON), naming the passkey.
+/// `InvalidInput` when the answer is malformed or not accepted, or the
+/// passkey is registered already.
+pub struct FinishRegistration {
+    pub guard: SteppedUpGuard,
+    pub name: Proven<String, ValidCredentialName>,
+    pub credential: String,
+}
+
+/// The guard's member's passkeys, oldest first.
+pub struct ListPasskeys {
+    pub guard: OwnGuard,
+}
+
+/// Rename `passkey` of the guard's member. `NotFound` if it has no such
+/// passkey.
+pub struct RenamePasskey {
+    pub guard: OwnGuard,
+    pub passkey: Uuid,
+    pub name: Proven<String, ValidCredentialName>,
+}
+
+/// Remove `passkey` of the guard's member. `NotFound` if it has no such
+/// passkey.
+pub struct RemovePasskey {
+    pub guard: SteppedUpGuard,
+    pub passkey: Uuid,
+}
+
+/// Begin checking a passkey in `flow`. Answers the
+/// `RequestChallengeResponse` to pass to `navigator.credentials.get()`, as
+/// JSON. [`SignInError::MethodNotOffered`] unless the flow's step offers
+/// passkeys. Beginning again replaces the flow's challenge.
+pub struct StartPasskeySignIn {
+    pub flow: String,
+}
+
+/// Check the browser's answer (`credential`, a `PublicKeyCredential` as
+/// JSON) against `flow`'s challenge, and report it to the flow. `ip` is
+/// the visitor's address, as the web server saw it.
+pub struct FinishPasskeySignIn {
+    pub flow: String,
+    pub credential: String,
+    pub ip: IpAddr,
+}
+
+/// The relying party `site` describes: the web frontend's origin, with its
+/// host as the ID. `None` for an origin WebAuthn refuses, such as an IP
+/// address.
+pub(crate) fn relying_party(site: &SiteMetadataConfig) -> Option<Webauthn> {
+    let origin = Url::parse(site.web_origin.as_str()).ok()?;
+    let id = origin.domain()?;
+    WebauthnBuilder::new(id, &origin)
+        .ok()?
+        .rp_name(&site.site_name)
+        .timeout(AUTHENTICATOR_TIMEOUT)
+        .build()
+        .ok()
+}
+
+/// Ask the authenticator for a discoverable credential, so the passkey
+/// signs in without an identifier. webauthn-rs registers passkeys as
+/// discoverable only when the authenticator chooses to.
+fn require_discoverable(options: &mut CreationChallengeResponse) {
+    if let Some(selection) = options.public_key.authenticator_selection.as_mut() {
+        selection.resident_key = Some(ResidentKeyRequirement::Required);
+        selection.require_resident_key = true;
+    }
+}
+
+fn now_utc() -> Result<PrimitiveDateTime, Error> {
+    utc(SystemTime::now()).ok_or_else(|| Error::Io(anyhow!("time out of range")))
+}
+
+/// `value` as JSON. Only webauthn-rs types go through it, and they always
+/// serialize.
+fn encode<T: Serialize>(value: &T) -> Result<String, Error> {
+    serde_json::to_string(value).map_err(|error| Error::BusinessPanic(error.into()))
+}
+
+/// The ceremony state `json` holds, as [`encode`] wrote it.
+fn decode<T: DeserializeOwned>(json: &str) -> Result<T, Error> {
+    serde_json::from_str(json).map_err(|error| Error::BusinessPanic(error.into()))
+}
+
+/// A webauthn-rs failure on our own side, such as a bad configuration.
+fn webauthn_failure(error: webauthn_rs::prelude::WebauthnError) -> Error {
+    Error::BusinessPanic(anyhow!("webauthn: {error}"))
+}
+
+/// Logs a refusal at `debug` and a failure at `error`, like the sign-in
+/// flow; the flow logs its own.
+fn logged<T>(result: Result<T, PasskeyError>) -> Result<T, PasskeyError> {
+    match &result {
+        Err(PasskeyError::Internal(error)) => {
+            tracing::error!(%error, "a passkey operation failed");
+        }
+        Err(PasskeyError::SignIn(_)) | Ok(_) => {}
+        Err(refusal) => tracing::debug!(%refusal, "refused a passkey operation"),
+    }
+    result
+}
+
+impl PasskeyService {
+    async fn relying_party(&self) -> Result<Webauthn, Error> {
+        let site = self
+            .config
+            .process(LoadConfig::<SiteMetadataConfig>::new())
+            .await?;
+        relying_party(&site).ok_or_else(|| {
+            Error::BusinessPanic(anyhow!(
+                "web_origin {} can't be a WebAuthn relying party",
+                site.web_origin.as_str()
+            ))
+        })
+    }
+
+    /// Take the ceremony `name` from `ceremonies`. Of two concurrent calls,
+    /// only the one that removes it gets it.
+    async fn take<N: Name + ?Sized>(
+        &self,
+        ceremonies: Cache<N, PendingCeremony>,
+        name: &N,
+    ) -> Result<PendingCeremony, PasskeyError> {
+        let pending = self
+            .redis
+            .process(ceremonies.get(name))
+            .await?
+            .ok_or(PasskeyError::NoCeremony)?;
+        if self.redis.process(ceremonies.remove(name)).await? {
+            Ok(pending)
+        } else {
+            Err(PasskeyError::NoCeremony)
+        }
+    }
+
+    async fn start_registration(&self, input: StartRegistration) -> Result<String, PasskeyError> {
+        let action = input.guard.subject();
+        let member = action.object.0;
+        let names = self
+            .membership
+            .process(FindMemberNames { member })
+            .await?
+            .ok_or(Error::NotFound)?;
+        let user_name = names.username.unwrap_or_else(|| member.0.to_string());
+        let display_name = names.display_name.unwrap_or_else(|| user_name.clone());
+        let registered = self
+            .db
+            .process(ListPasskeysOfMember { member_id: member })
+            .await?
+            .into_iter()
+            .map(|row| row.credential_id)
+            .collect();
+        let (mut options, state) = self
+            .relying_party()
+            .await?
+            .start_passkey_registration(member.0, &user_name, &display_name, Some(registered))
+            .map_err(webauthn_failure)?;
+        require_discoverable(&mut options);
+        self.redis
+            .process(REGISTRATIONS.put(
+                &SessionKey(action.caller.credential()),
+                PendingCeremony {
+                    state: encode(&state)?,
+                },
+            ))
+            .await?;
+        Ok(encode(&options)?)
+    }
+
+    async fn finish_registration(
+        &self,
+        input: FinishRegistration,
+    ) -> Result<PasskeyView, PasskeyError> {
+        let action = input.guard.subject();
+        let member = action.object.0;
+        let pending = self
+            .take(REGISTRATIONS, &SessionKey(action.caller.credential()))
+            .await?;
+        let state: PasskeyRegistration = decode(&pending.state)?;
+        let answer: RegisterPublicKeyCredential =
+            serde_json::from_str(&input.credential).map_err(|_| Error::InvalidInput)?;
+        let passkey = self
+            .relying_party()
+            .await?
+            .finish_passkey_registration(&answer, &state)
+            .map_err(|error| {
+                tracing::debug!(%error, "refused a passkey registration");
+                Error::InvalidInput
+            })?;
+        let credential = Credential::from(passkey);
+        let row = self
+            .db
+            .process(InsertPasskey {
+                id: Uuid::now_v7(),
+                member_id: member,
+                credential_id: credential.cred_id.clone(),
+                sign_count: i64::from(credential.counter),
+                backup_eligible: credential.backup_eligible,
+                backup_state: credential.backup_state,
+                credential: Json(Passkey::from(credential)),
+                name: input.name.subject().clone(),
+                at: now_utc()?,
+            })
+            .await
+            .map_err(|error| match &error {
+                sqlx::Error::Database(db) if db.is_unique_violation() => Error::InvalidInput,
+                sqlx::Error::Database(db) if db.is_foreign_key_violation() => Error::NotFound,
+                _ => Error::from(error),
+            })?;
+        Ok(row.into())
+    }
+
+    async fn start_sign_in(&self, input: StartPasskeySignIn) -> Result<String, PasskeyError> {
+        let flow = token::hash(&input.flow);
+        let step = self.sign_in.process(FindStep { flow: input.flow }).await?;
+        if !step.methods().contains(&SignInMethod::Passkey) {
+            return Err(SignInError::MethodNotOffered.into());
+        }
+        let (mut options, state) = self
+            .relying_party()
+            .await?
+            .start_discoverable_authentication()
+            .map_err(webauthn_failure)?;
+        // webauthn-rs asks for the autofill (conditional) mediation only;
+        // the page picks the mediation it shows.
+        options.mediation = None;
+        self.redis
+            .process(ASSERTIONS.put(
+                &flow,
+                PendingCeremony {
+                    state: encode(&state)?,
+                },
+            ))
+            .await?;
+        Ok(encode(&options)?)
+    }
+
+    async fn finish_sign_in(&self, input: FinishPasskeySignIn) -> Result<Reported, PasskeyError> {
+        let flow = token::hash(&input.flow);
+        let attempt = self
+            .sign_in
+            .process(BeginAttempt {
+                flow: input.flow,
+                method: SignInMethod::Passkey,
+                ip: input.ip,
+            })
+            .await?;
+        let pending = self.take(ASSERTIONS, &flow).await?;
+        let outcome = self.check(&pending, &input.credential).await?;
+        Ok(self
+            .sign_in
+            .process(ReportFactor { attempt, outcome })
+            .await?)
+    }
+
+    /// Check the browser's answer `credential` to the challenge `pending`,
+    /// and record the use of the passkey that passed.
+    async fn check(&self, pending: &PendingCeremony, credential: &str) -> Result<Outcome, Error> {
+        let state: DiscoverableAuthentication = decode(&pending.state)?;
+        let Ok(answer) = serde_json::from_str::<PublicKeyCredential>(credential) else {
+            return Ok(Outcome::Failed);
+        };
+        let webauthn = self.relying_party().await?;
+        let Ok((user, credential_id)) = webauthn.identify_discoverable_authentication(&answer)
+        else {
+            return Ok(Outcome::Failed);
+        };
+        let Some(row) = self
+            .db
+            .process(FindPasskeyByCredentialId {
+                credential_id: credential_id.to_vec(),
+            })
+            .await?
+        else {
+            return Ok(Outcome::Failed);
+        };
+        // The user handle is the member ID the passkey was registered for.
+        if row.member_id.0 != user {
+            return Ok(Outcome::Failed);
+        }
+        let Json(mut passkey) = row.credential;
+        let result = match webauthn.finish_discoverable_authentication_v2(&answer, state, &passkey)
+        {
+            Ok(result) => result,
+            Err(error) => {
+                tracing::debug!(%error, passkey = %row.id, "refused a passkey");
+                return Ok(Outcome::Failed);
+            }
+        };
+        // webauthn-rs requires it already; it is what makes a passkey two
+        // factors.
+        if !result.user_verified() {
+            return Ok(Outcome::Failed);
+        }
+        passkey.update_credential(&result);
+        // webauthn-rs checked the counter against the row read above; the
+        // update checks it again against whatever another sign-in wrote
+        // since, so two answers with one counter can't both pass.
+        let recorded = self
+            .db
+            .process(RecordPasskeyUse {
+                id: row.id,
+                credential: Json(passkey),
+                sign_count: i64::from(result.counter()),
+                backup_eligible: row.backup_eligible || result.backup_eligible(),
+                backup_state: result.backup_state(),
+                at: now_utc()?,
+            })
+            .await?;
+        if !recorded {
+            tracing::warn!(passkey = %row.id, "refused a passkey whose counter went back: it may be cloned");
+            return Ok(Outcome::Failed);
+        }
+        Ok(Outcome::Verified(row.member_id))
+    }
+}
+
+/// A removal, from locking the member's passkeys to deleting one.
+enum RemoveFlow {
+    Start { member: MemberId, passkey: Uuid },
+    End(TxEnd<RemoveFlow>),
+}
+
+tx_effect! {
+    enum RemoveEffect { write PasskeyEntity }
+}
+
+impl From<TxEnd<RemoveFlow>> for RemoveFlow {
+    fn from(end: TxEnd<RemoveFlow>) -> Self {
+        Self::End(end)
+    }
+}
+
+const fn refuse(error: PasskeyError) -> RemoveFlow {
+    RemoveFlow::End(TxEnd::Rollback {
+        output: error,
+        report: (),
+    })
+}
+
+impl TxFlow for RemoveFlow {
+    type Capability = RemoveEffect;
+    type Database = Postgres;
+    type Commit = ();
+    type Abort = PasskeyError;
+    type Report = ();
+
+    async fn step(tx: Tx<'_, Self>, state: Self) -> TxState<'_, Self> {
+        let (member, passkey) = match state {
+            Self::Start { member, passkey } => (member, passkey),
+            end @ Self::End(_) => return tx.end(end).await,
+        };
+        // Locking every passkey of the member serializes removals, so two
+        // at once can't take the last two.
+        let (tx, locked) = tx.run(LockPasskeysOfMember { member_id: member }).await;
+        let locked = match locked {
+            Ok(locked) => locked,
+            Err(error) => return tx.end(refuse(error.into())).await,
+        };
+        if !locked.contains(&passkey) {
+            return tx.end(refuse(Error::NotFound.into())).await;
+        }
+        // Passkeys are the only credentials a member holds so far.
+        if locked.len() < 2 {
+            return tx.end(refuse(PasskeyError::LastSignInMethod)).await;
+        }
+        let (tx, deleted) = tx.run(DeletePasskey { id: passkey }).await;
+        let end = match deleted {
+            Ok(()) => Self::End(TxEnd::Commit {
+                output: (),
+                report: (),
+            }),
+            Err(error) => refuse(error.into()),
+        };
+        tx.end(end).await
+    }
+
+    fn finished(self) -> Either<Self, TxEnd<Self>> {
+        match self {
+            Self::End(end) => Either::Right(end),
+            state => Either::Left(state),
+        }
+    }
+}
+
+impl Processor<StartRegistration> for PasskeyService {
+    type Output = String;
+    type Error = PasskeyError;
+
+    // No `err` here or below: `logged` reports refusals at `debug`.
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: StartRegistration) -> Result<String, PasskeyError> {
+        logged(self.start_registration(input).await)
+    }
+}
+
+impl Processor<FinishRegistration> for PasskeyService {
+    type Output = PasskeyView;
+    type Error = PasskeyError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: FinishRegistration) -> Result<PasskeyView, PasskeyError> {
+        logged(self.finish_registration(input).await)
+    }
+}
+
+impl Processor<ListPasskeys> for PasskeyService {
+    type Output = Vec<PasskeyView>;
+    type Error = PasskeyError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: ListPasskeys) -> Result<Vec<PasskeyView>, PasskeyError> {
+        let member_id = input.guard.subject().object.0;
+        let rows = self.db.process(ListPasskeysOfMember { member_id }).await;
+        logged(rows.map_err(PasskeyError::from))
+            .map(|rows| rows.into_iter().map(PasskeyView::from).collect())
+    }
+}
+
+impl Processor<RenamePasskey> for PasskeyService {
+    type Output = PasskeyView;
+    type Error = PasskeyError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: RenamePasskey) -> Result<PasskeyView, PasskeyError> {
+        let renamed = self
+            .db
+            .process(SetPasskeyName {
+                id: input.passkey,
+                member_id: input.guard.subject().object.0,
+                name: input.name.subject().clone(),
+            })
+            .await
+            .map_err(PasskeyError::from)
+            .and_then(|row| Ok(row.ok_or(Error::NotFound)?.into()));
+        logged(renamed)
+    }
+}
+
+impl Processor<RemovePasskey> for PasskeyService {
+    type Output = ();
+    type Error = PasskeyError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: RemovePasskey) -> Result<(), PasskeyError> {
+        let outcome = self
+            .db
+            .process(Transaction(RemoveFlow::Start {
+                member: input.guard.subject().object.0,
+                passkey: input.passkey,
+            }))
+            .await;
+        logged(match outcome {
+            Ok(TxOutput::Committed(())) => Ok(()),
+            Ok(TxOutput::RolledBack(error)) => Err(error),
+            Err(error) => Err(Error::from(error).into()),
+        })
+    }
+}
+
+impl Processor<StartPasskeySignIn> for PasskeyService {
+    type Output = String;
+    type Error = PasskeyError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: StartPasskeySignIn) -> Result<String, PasskeyError> {
+        logged(self.start_sign_in(input).await)
+    }
+}
+
+impl Processor<FinishPasskeySignIn> for PasskeyService {
+    type Output = Reported;
+    type Error = PasskeyError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: FinishPasskeySignIn) -> Result<Reported, PasskeyError> {
+        logged(self.finish_sign_in(input).await)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base::config::WebOrigin;
+
+    fn site(origin: &str) -> SiteMetadataConfig {
+        SiteMetadataConfig {
+            web_origin: WebOrigin::try_from(origin.to_owned()).unwrap(),
+            ..SiteMetadataConfig::default()
+        }
+    }
+
+    #[test]
+    fn the_web_origin_is_the_relying_party() {
+        for origin in ["https://id.example.com", "http://localhost:5173"] {
+            let webauthn = relying_party(&site(origin)).unwrap();
+            assert_eq!(
+                webauthn.get_allowed_origins(),
+                [Url::parse(origin).unwrap()]
+            );
+        }
+        // WebAuthn binds credentials to a domain, never to an address.
+        assert!(relying_party(&site("http://127.0.0.1:5173")).is_none());
+    }
+
+    #[test]
+    fn registration_asks_for_a_discoverable_credential() {
+        let webauthn = relying_party(&site("https://id.example.com")).unwrap();
+        let (mut options, _) = webauthn
+            .start_passkey_registration(Uuid::nil(), "ann", "Ann", None)
+            .unwrap();
+        require_discoverable(&mut options);
+        let selection = options.public_key.authenticator_selection.unwrap();
+        assert_eq!(
+            selection.resident_key,
+            Some(ResidentKeyRequirement::Required)
+        );
+        assert!(selection.require_resident_key);
+    }
+}

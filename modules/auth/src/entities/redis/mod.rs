@@ -1,8 +1,10 @@
 //! Redis entities: the caches of credentials checked on every request
 //! ([`session`], [`secret`]), keyed by [`TokenHash`] and living 60 s each,
-//! so a request reads PostgreSQL at most once a minute per credential; and
-//! the state of the sign-in flow ([`sign_in`]).
+//! so a request reads PostgreSQL at most once a minute per credential; the
+//! state of the sign-in flow ([`sign_in`]); and passkey ceremonies waiting
+//! for the authenticator ([`passkey`]).
 
+pub mod passkey;
 pub mod secret;
 pub mod session;
 pub mod sign_in;

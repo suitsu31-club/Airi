@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package app.auth.edge;
+
+import "auth/edge/sign_in.proto";
+
+// Passkeys in the sign-in flow, for the web server only. A passkey names
+// its member, so a flow for it may begin without an identifier. WebAuthn
+// values are JSON with binary fields in unpadded base64url, as
+// `PublicKeyCredential.toJSON()` writes them and
+// `PublicKeyCredential.parseRequestOptionsFromJSON()` reads them.
+//
+// Statuses are those of SignInService, and FAILED_PRECONDITION when the
+// flow's step offers no passkey.
+service PasskeySignInService {
+  // Begin checking a passkey in `flow`. Beginning again replaces the
+  // challenge.
+  rpc StartPasskeySignIn(StartPasskeySignInRequest) returns (StartPasskeySignInResponse);
+  // Check the authenticator's answer and report it to the flow. Needs
+  // `x-client-ip`. FAILED_PRECONDITION also when no challenge waits (it
+  // runs out after six minutes, and works once).
+  rpc FinishPasskeySignIn(FinishPasskeySignInRequest) returns (FinishPasskeySignInResponse);
+}
+
+message StartPasskeySignInRequest { string flow = 1; }
+
+message StartPasskeySignInResponse {
+  // The `PublicKeyCredentialRequestOptions` for `navigator.credentials.get()`,
+  // as `{"publicKey": {...}}`. Add `mediation` to offer the passkeys in the
+  // browser's autofill.
+  string options = 1;
+}
+
+message FinishPasskeySignInRequest {
+  string flow = 1;
+  // The `PublicKeyCredential` the browser answered with.
+  string credential = 2;
+}
+
+message FinishPasskeySignInResponse {
+  // Whether the passkey counted. One that didn't is a failed attempt, and
+  // leaves the flow as it was.
+  bool accepted = 1;
+  // What the flow needs next; set when accepted.
+  SignInStep step = 2;
+}

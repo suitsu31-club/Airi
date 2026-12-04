@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package app.auth.api;
+
+import "google/protobuf/timestamp.proto";
+
+// The caller's own passkeys. IDs are UUID strings; WebAuthn values are JSON
+// with binary fields in unpadded base64url, as `PublicKeyCredential.toJSON()`
+// writes them and `PublicKeyCredential.parseCreationOptionsFromJSON()` reads
+// them.
+//
+// A service account has no passkeys: INVALID_ARGUMENT. Registering and
+// deleting a passkey need an authentication within the last five minutes:
+// FAILED_PRECONDITION `step-up required` otherwise.
+service PasskeyService {
+  // Begin registering a passkey in the session this call is made with.
+  // Beginning again replaces a registration in progress.
+  rpc StartPasskeyRegistration(StartPasskeyRegistrationRequest) returns (StartPasskeyRegistrationResponse);
+  // Finish it with the authenticator's answer. FAILED_PRECONDITION when no
+  // registration is in progress (it runs out after six minutes, and works
+  // once); INVALID_ARGUMENT when the answer is not accepted or the passkey
+  // is registered already.
+  rpc FinishPasskeyRegistration(FinishPasskeyRegistrationRequest) returns (Passkey);
+  // The caller's passkeys, oldest first.
+  rpc ListPasskeys(ListPasskeysRequest) returns (ListPasskeysResponse);
+  rpc RenamePasskey(RenamePasskeyRequest) returns (Passkey);
+  // FAILED_PRECONDITION when it is the caller's last way to sign in.
+  rpc DeletePasskey(DeletePasskeyRequest) returns (DeletePasskeyResponse);
+}
+
+message Passkey {
+  string id = 1;
+  string name = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // Unset: never used to sign in.
+  google.protobuf.Timestamp last_used_at = 4;
+  // It may be synced between devices or backed up.
+  bool backup_eligible = 5;
+  // It is synced or backed up, as of its last use.
+  bool backed_up = 6;
+}
+
+message StartPasskeyRegistrationRequest {}
+
+message StartPasskeyRegistrationResponse {
+  // The `PublicKeyCredentialCreationOptions` for
+  // `navigator.credentials.create()`, as `{"publicKey": {...}}`.
+  string options = 1;
+}
+
+message FinishPasskeyRegistrationRequest {
+  // What the member calls it: 1-64 characters, without surrounding spaces
+  // or control characters.
+  string name = 1;
+  // The `PublicKeyCredential` the browser answered with.
+  string credential = 2;
+}
+
+message ListPasskeysRequest {}
+message ListPasskeysResponse { repeated Passkey passkeys = 1; }
+message RenamePasskeyRequest { string passkey_id = 1; string name = 2; }
+message DeletePasskeyRequest { string passkey_id = 1; }
+message DeletePasskeyResponse {}

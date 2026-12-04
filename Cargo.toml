@@ -125,6 +125,16 @@ zeroize = { version = "1.8", features = ["derive"] }
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
 # RSA signing keys for OIDC tokens (already built through rustls).
 aws-lc-rs = "1.18"
+# Passkeys (WebAuthn). 0.6 verifies with RustCrypto: no OpenSSL. State
+# serialisation lets a ceremony's state wait in Redis between its two calls;
+# the credential internals expose the counter and backup flags we store.
+webauthn-rs = { version = "0.6.2", features = [
+    "conditional-ui",
+    "danger-allow-state-serialisation",
+    "danger-credential-internals",
+] }
+# The option types webauthn-rs leaves out of its prelude.
+webauthn-rs-proto = "0.6.2"
 
 # OpenTelemetry
 opentelemetry = { version = "0.33", features = ["metrics", "trace"] }

@@ -9,7 +9,7 @@ use auth::services::secret::{
     CreateSecret, IssuedSecret, ListSecrets, RevokeSecret, RotateSecret,
     ServiceAccountSecretService, VerifySecret,
 };
-use auth::utils::name::VALID_SECRET_NAME;
+use auth::utils::name::VALID_CREDENTIAL_NAME;
 use base::Error;
 use base::entities::redis::RedisDb;
 use kanau::processor::Processor;
@@ -179,7 +179,7 @@ async fn issue(env: &Env, account: ServiceAccountId) -> IssuedSecret {
     env.secrets
         .process(CreateSecret {
             guard: guard::<Write>(env, account).await,
-            name: VALID_SECRET_NAME.prove("ci".to_owned()).unwrap(),
+            name: VALID_CREDENTIAL_NAME.prove("ci".to_owned()).unwrap(),
             expires_at: None,
         })
         .await
@@ -319,7 +319,7 @@ async fn a_secret_for_an_unknown_account_is_not_found(pool: PgPool) {
         .secrets
         .process(CreateSecret {
             guard: guard::<Write>(&env, ServiceAccountId(Uuid::now_v7())).await,
-            name: VALID_SECRET_NAME.prove("ci".to_owned()).unwrap(),
+            name: VALID_CREDENTIAL_NAME.prove("ci".to_owned()).unwrap(),
             expires_at: None,
         })
         .await;

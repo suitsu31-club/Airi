@@ -15,7 +15,7 @@ use auth::rpc::interceptor::AuthLayer;
 use auth::services::authenticate::Authenticator;
 use auth::services::secret::{CreateSecret, RevokeSecret, ServiceAccountSecretService};
 use auth::services::session::{CreateSession, SessionService};
-use auth::utils::name::VALID_SECRET_NAME;
+use auth::utils::name::VALID_CREDENTIAL_NAME;
 use base::entities::redis::RedisDb;
 use base::services::config::{ConfigLoader, ConfigUpdater, UpdateConfig};
 use kanau::processor::Processor;
@@ -364,7 +364,7 @@ async fn a_service_account_secret_authenticates_its_account(pool: PgPool) {
         .secrets
         .process(CreateSecret {
             guard: guard(&env, admin, ServiceAccountObject(account)).await,
-            name: VALID_SECRET_NAME.prove("ci".to_owned()).unwrap(),
+            name: VALID_CREDENTIAL_NAME.prove("ci".to_owned()).unwrap(),
             expires_at: None,
         })
         .await
