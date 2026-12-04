@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"auth\".\"password\" (\"member_id\", \"hash\", \"changed_at\")\nVALUES ($1, $2, $3)\nON CONFLICT (\"member_id\") DO UPDATE\nSET \"hash\" = EXCLUDED.\"hash\", \"changed_at\" = EXCLUDED.\"changed_at\"\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "881451b0de601580f78fb16eeebcda13a4d8c227dc5c9278a3d9407391093749"
+}

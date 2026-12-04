@@ -20,21 +20,25 @@
 //! [`ReportFactor`] with the member it belongs to.
 //!
 //! A member registers and removes passkeys only after authenticating within
-//! [`STEP_UP_MAX_AGE_SECS`], and can't remove its last way to sign in.
+//! [`STEP_UP_MAX_AGE_SECS`](crate::services::STEP_UP_MAX_AGE_SECS), and
+//! can't remove its last way to sign in: its last passkey goes only while
+//! it has a password.
 
 use crate::entities::db::passkey::{
     DeletePasskey, FindPasskeyByCredentialId, InsertPasskey, ListPasskeysOfMember,
     LockPasskeysOfMember, PasskeyEntity, RecordPasskeyUse, SetPasskeyName,
 };
+use crate::entities::db::password::{FindPassword, PasswordEntity};
+use crate::entities::redis::SessionKey;
 use crate::entities::redis::passkey::{
-    ASSERTIONS, AUTHENTICATOR_TIMEOUT, PendingCeremony, REGISTRATIONS, SessionKey,
+    ASSERTIONS, AUTHENTICATOR_TIMEOUT, PendingCeremony, REGISTRATIONS,
 };
 use crate::services::sign_in::{
     BeginAttempt, FindStep, Outcome, ReportFactor, Reported, SignInError, SignInService,
 };
+use crate::services::{OwnGuard, SteppedUpGuard, now_utc};
 use crate::utils::method::SignInMethod;
 use crate::utils::name::ValidCredentialName;
-use crate::utils::time::utc;
 use crate::utils::token;
 use anyhow::anyhow;
 use base::Error;
@@ -43,16 +47,12 @@ use base::entities::redis::RedisDb;
 use base::services::config::{ConfigLoader, LoadConfig};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
-use membership::services::access::{Guard, MemberObject};
 use membership::services::query::{FindMemberNames, MembershipQueryService};
-use membership::services::resolver::PermissionResolver;
-use rebac::{AuthenticatedWithin, IsSelf};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use sqlx::Postgres;
 use sqlx::types::Json;
 use std::net::IpAddr;
-use std::time::SystemTime;
 use time::PrimitiveDateTime;
 use uuid::Uuid;
 use wakuwaku::entity::redis::Name;
@@ -62,26 +62,13 @@ use wakuwaku::entity::sqlx::transaction::{
     Either, Transaction, Tx, TxEnd, TxFlow, TxOutput, TxState,
 };
 use wakuwaku::entity::{Db, ReadWrite, tx_effect};
-use wakuwaku::proof::{And, Proven};
+use wakuwaku::proof::Proven;
 use webauthn_rs::prelude::{
     CreationChallengeResponse, Credential, DiscoverableAuthentication, Passkey,
     PasskeyRegistration, PublicKeyCredential, RegisterPublicKeyCredential, Url, Webauthn,
     WebauthnBuilder,
 };
 use webauthn_rs_proto::ResidentKeyRequirement;
-
-/// How recently a member must have authenticated to register or remove a
-/// passkey.
-pub const STEP_UP_MAX_AGE_SECS: u64 = 300;
-
-type Res = PermissionResolver;
-
-/// The caller acts on itself.
-pub type OwnGuard = Guard<MemberObject, IsSelf<Res>>;
-/// The caller acts on itself, and authenticated within
-/// [`STEP_UP_MAX_AGE_SECS`].
-pub type SteppedUpGuard =
-    Guard<MemberObject, And<IsSelf<Res>, AuthenticatedWithin<Res, STEP_UP_MAX_AGE_SECS>>>;
 
 /// Registers, lists, renames and removes passkeys, and checks them in the
 /// sign-in flow.
@@ -262,10 +249,6 @@ fn require_discoverable(options: &mut CreationChallengeResponse) {
         selection.resident_key = Some(ResidentKeyRequirement::Required);
         selection.require_resident_key = true;
     }
-}
-
-fn now_utc() -> Result<PrimitiveDateTime, Error> {
-    utc(SystemTime::now()).ok_or_else(|| Error::Io(anyhow!("time out of range")))
 }
 
 /// `value` as JSON. Only webauthn-rs types go through it, and they always
@@ -519,7 +502,7 @@ enum RemoveFlow {
 }
 
 tx_effect! {
-    enum RemoveEffect { write PasskeyEntity }
+    enum RemoveEffect { write PasskeyEntity, read PasswordEntity }
 }
 
 impl From<TxEnd<RemoveFlow>> for RemoveFlow {
@@ -549,7 +532,7 @@ impl TxFlow for RemoveFlow {
         };
         // Locking every passkey of the member serializes removals, so two
         // at once can't take the last two.
-        let (tx, locked) = tx.run(LockPasskeysOfMember { member_id: member }).await;
+        let (mut tx, locked) = tx.run(LockPasskeysOfMember { member_id: member }).await;
         let locked = match locked {
             Ok(locked) => locked,
             Err(error) => return tx.end(refuse(error.into())).await,
@@ -557,9 +540,15 @@ impl TxFlow for RemoveFlow {
         if !locked.contains(&passkey) {
             return tx.end(refuse(Error::NotFound.into())).await;
         }
-        // Passkeys are the only credentials a member holds so far.
         if locked.len() < 2 {
-            return tx.end(refuse(PasskeyError::LastSignInMethod)).await;
+            // A password is never removed, so it needs no lock.
+            let (next, password) = tx.run(FindPassword { member_id: member }).await;
+            tx = next;
+            match password {
+                Ok(Some(_)) => {}
+                Ok(None) => return tx.end(refuse(PasskeyError::LastSignInMethod)).await,
+                Err(error) => return tx.end(refuse(error.into())).await,
+            }
         }
         let (tx, deleted) = tx.run(DeletePasskey { id: passkey }).await;
         let end = match deleted {

@@ -97,5 +97,6 @@ pub mod invitation_issued;
 pub mod join_request_decided;
 pub mod join_request_submitted;
 pub mod membership_expiring;
+pub mod password_changed;
 pub mod retention;
 pub mod sign_in_locked;

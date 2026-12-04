@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"auth\".\"recovery_code\" (\"member_id\", \"code_hash\", \"created_at\")\nSELECT $1, \"code_hash\", $3\nFROM unnest($2::bytea[]) AS \"code_hash\"\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "ByteaArray",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d7f258fa175fa8df75a6dfbd2288812711649c3545fc20479c74fb290bbda26"
+}

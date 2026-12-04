@@ -1,26 +1,22 @@
 //! `app.auth.api.PasskeyService`.
 
-use super::convert;
+use super::convert::{self, own};
+use crate::services::SteppedUp;
 use crate::services::passkey::{
     FinishRegistration, ListPasskeys, PasskeyService, RemovePasskey, RenamePasskey,
-    STEP_UP_MAX_AGE_SECS, StartRegistration,
+    StartRegistration,
 };
 use crate::utils::name::VALID_CREDENTIAL_NAME;
 use app_protobuf::auth::api as pb;
 use app_protobuf::auth::api::passkey_service_server::PasskeyService as PasskeyApi;
-use base::Error;
 use base::rpc::convert::uuid;
 use base::rpc::guard;
 use kanau::processor::Processor;
-use membership::entities::db::member::MemberId;
-use membership::services::access::MemberObject;
 use membership::services::resolver::PermissionResolver;
-use rebac::{AuthenticatedWithin, Caller, IsSelf, Subject};
+use rebac::IsSelf;
 use tonic::{Request, Response, Status};
-use wakuwaku::proof::And;
 
 type Res = PermissionResolver;
-type SteppedUp = And<IsSelf<Res>, AuthenticatedWithin<Res, STEP_UP_MAX_AGE_SECS>>;
 
 /// The caller's passkeys over gRPC.
 #[derive(Clone)]
@@ -34,16 +30,6 @@ impl PasskeyRpc {
         Self { passkeys, resolver }
     }
 }
-
-/// The calling member; `InvalidInput` for a service account, which has no
-/// passkeys.
-fn own(caller: &Caller) -> Result<MemberObject, Error> {
-    match caller.subject() {
-        Subject::Member(id) => Ok(MemberObject(MemberId(id))),
-        Subject::ServiceAccount(_) => Err(Error::InvalidInput),
-    }
-}
-
 #[tonic::async_trait]
 impl PasskeyApi for PasskeyRpc {
     #[tracing::instrument(skip_all, err)]

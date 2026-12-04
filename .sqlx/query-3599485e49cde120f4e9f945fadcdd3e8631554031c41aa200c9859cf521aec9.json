@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"auth\".\"totp\" (\"member_id\", \"secret\", \"last_used_step\", \"created_at\")\nVALUES ($1, $2, $3, $4)\n-- Enrolling again starts over: a new secret, never used to sign in.\nON CONFLICT (\"member_id\") DO UPDATE\nSET \"secret\" = EXCLUDED.\"secret\", \"last_used_step\" = EXCLUDED.\"last_used_step\",\n    \"created_at\" = EXCLUDED.\"created_at\", \"last_used_at\" = NULL\nRETURNING\n    \"member_id\" AS \"member_id: MemberId\", \"secret\", \"last_used_step\",\n    \"created_at\", \"last_used_at\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "member_id: MemberId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "auth.totp",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "secret",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "auth.totp",
+            "name": "secret"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "last_used_step",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "auth.totp",
+            "name": "last_used_step"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.totp",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_used_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.totp",
+            "name": "last_used_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Int8",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "3599485e49cde120f4e9f945fadcdd3e8631554031c41aa200c9859cf521aec9"
+}

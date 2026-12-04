@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"auth\".\"totp\" WHERE \"member_id\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "82a4c4d05f54a15185801d0bb8eada09c7a7c854dcd42ed1459d7418c8cb3669"
+}

@@ -11,6 +11,7 @@ use super::{Channels, Services};
 use crate::dependencies::Dependencies;
 use crate::settings::Settings;
 use anyhow::{Context, bail};
+use auth::events::credential::PasswordChanged;
 use auth::events::sign_in::IdentifierLocked;
 use auth::hooks::member_lifecycle::MemberLifecycleHook;
 use base::hooks::Ignore;
@@ -31,6 +32,7 @@ use notification::hooks::invitation_issued::NotifyInvitationIssued;
 use notification::hooks::join_request_decided::NotifyJoinRequestDecided;
 use notification::hooks::join_request_submitted::NotifyJoinRequestSubmitted;
 use notification::hooks::membership_expiring::NotifyMembershipExpiring;
+use notification::hooks::password_changed::NotifyPasswordChanged;
 use notification::hooks::sign_in_locked::NotifySignInLocked;
 use notification::services::deliver::NotificationService;
 use std::sync::Arc;
@@ -133,6 +135,16 @@ pub async fn start(
         let (_, runtime) = services
             .clone()
             .iggy_consumer::<NotifySignInLocked<Channels>, IdentifierLocked, _>()
+            .start(deps.iggy.clone(), config)
+            .await?;
+        runtimes.push(runtime);
+    }
+
+    // auth_credential: `notification` tells a member who set a password.
+    if let Some(config) = topics.config::<PasswordChanged>().await? {
+        let (_, runtime) = services
+            .clone()
+            .iggy_consumer::<NotifyPasswordChanged<Channels>, PasswordChanged, _>()
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);

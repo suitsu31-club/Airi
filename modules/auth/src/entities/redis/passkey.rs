@@ -3,12 +3,10 @@
 //! A ceremony is single use: finishing it removes it, and beginning another
 //! replaces it.
 
+use super::SessionKey;
 use crate::utils::token::TokenHash;
 use kanau::{RkyvMessageDe, RkyvMessageSer};
-use std::io::Write as _;
 use std::time::Duration;
-use uuid::Uuid;
-use wakuwaku::entity::redis::Name;
 use wakuwaku::entity::redis::collection::cache::Cache;
 
 /// The challenge of a ceremony, and what checking the answer needs.
@@ -35,17 +33,6 @@ pub const AUTHENTICATOR_TIMEOUT: Duration = Duration::from_secs(300);
 /// How long a ceremony waits: [`AUTHENTICATOR_TIMEOUT`] and a minute for the
 /// answer to reach app-server.
 pub const CEREMONY_LIFETIME: Duration = Duration::from_secs(360);
-
-/// The session a registration runs in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SessionKey(pub Uuid);
-
-impl Name for SessionKey {
-    fn write_name(&self, key: &mut Vec<u8>) {
-        // Writing to a `Vec` never fails.
-        let _ = write!(key, "{}", self.0.hyphenated());
-    }
-}
 
 /// Each registration in progress, by its session.
 pub const REGISTRATIONS: Cache<SessionKey, PendingCeremony> =

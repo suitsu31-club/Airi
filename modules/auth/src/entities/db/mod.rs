@@ -2,5 +2,8 @@
 //! schema.
 
 pub mod passkey;
+pub mod password;
+pub mod recovery_code;
 pub mod service_account_secret;
 pub mod session;
+pub mod totp;

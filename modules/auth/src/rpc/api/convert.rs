@@ -7,8 +7,19 @@ use crate::services::session::SessionView;
 use app_protobuf::auth::api as pb;
 use base::Error;
 use base::rpc::convert::timestamp;
-use rebac::AuthMethod;
+use membership::entities::db::member::MemberId;
+use membership::services::access::MemberObject;
+use rebac::{AuthMethod, Caller, Subject};
 use wakuwaku::proof::{Proven, PureVerifier, ValidateError};
+
+/// The calling member, for the services on the caller's own credentials;
+/// `InvalidInput` for a service account, which has none of them.
+pub(crate) fn own(caller: &Caller) -> Result<MemberObject, Error> {
+    match caller.subject() {
+        Subject::Member(id) => Ok(MemberObject(MemberId(id))),
+        Subject::ServiceAccount(_) => Err(Error::InvalidInput),
+    }
+}
 
 /// `value` proven by `verifier`; a denial is `InvalidInput`.
 pub(crate) fn verified<P>(

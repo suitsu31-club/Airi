@@ -1,0 +1,1 @@
+A new password was set on your account at {{ kind.changed_at }}.{% if kind.sessions_ended > 0 %} Every other device signed in to your account was signed out ({{ kind.sessions_ended }} in all).{% endif %} If you didn't set it, set a new password now and check your other sign-in methods.
