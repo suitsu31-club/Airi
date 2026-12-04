@@ -31,6 +31,8 @@ use base::services::config::ConfigLoader;
 use clap::ValueEnum;
 use connection::services::application::ApplicationService;
 use connection::services::client_secret::ClientSecretService;
+use connection::services::oidc_metadata::OidcMetadataService;
+use connection::services::signing_key::SigningKeyService;
 use mailer::services::delivery::MailDeliveryService;
 use mailer::services::mailer::MailerService;
 use mailer::utils::secret_key::secret_key_from_env;
@@ -112,6 +114,8 @@ pub type Services = registry![
     InboxChannel,
     EmailChannel,
     // connection
+    OidcMetadataService,
+    SigningKeyService,
     ClientSecretService,
     ApplicationService,
     // auth
@@ -294,6 +298,20 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         ClientSecretService::new(
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
             s.provide::<Publisher, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        SigningKeyService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        OidcMetadataService::new(
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<SigningKeyService, _>().clone(),
         )
     })
     // notification

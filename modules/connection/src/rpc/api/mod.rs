@@ -1,11 +1,14 @@
 //! The `api` class: the gRPC services of `app.connection.api`.
 //!
-//! - [`ApplicationRpc`]: `ApplicationService` and `ClientSecretService`.
+//! - [`ApplicationRpc`] — `ApplicationService` and `ClientSecretService`;
+//! - [`SigningKeyRpc`] — `SigningKeyService`.
 //!
 //! Every handler runs the sequence of `membership`'s: `base::rpc::caller`,
 //! decode, [`base::rpc::guard`], then the service.
 
 mod application;
 mod convert;
+mod signing_key;
 
 pub use application::ApplicationRpc;
+pub use signing_key::SigningKeyRpc;

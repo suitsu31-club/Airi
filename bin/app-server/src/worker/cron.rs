@@ -8,6 +8,8 @@ use auth::hooks::session_expiry::ExpireSessionsJob;
 use auth::services::session::SessionService;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
+use connection::hooks::signing_key::RotateSigningKeysJob;
+use connection::services::signing_key::SigningKeyService;
 use mailer::hooks::mail_retention::DeleteOldMailContent;
 use mailer::hooks::stale_mail::FailStaleMail;
 use membership::hooks::expiry::{AnnounceExpiringWindows, ExpireWindows};
@@ -26,6 +28,13 @@ pub fn start(services: &Services) -> CronRuntime {
         .clone()
         // auth
         .compose_cron_job(|s| ExpireSessionsJob::new(s.provide::<SessionService, _>().clone()))
+        // connection
+        .compose_cron_job(|s| {
+            RotateSigningKeysJob::new(
+                s.provide::<SigningKeyService, _>().clone(),
+                s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            )
+        })
         // mailer
         .compose_cron_job(|s| {
             DeleteOldMailContent::new(

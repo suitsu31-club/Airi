@@ -25,6 +25,7 @@ use app_protobuf::auth::api::service_account_secret_service_server::ServiceAccou
 use app_protobuf::auth::api::session_service_server::SessionServiceServer;
 use app_protobuf::auth::edge::sign_in_service_server::SignInServiceServer;
 use app_protobuf::connection::api::application_service_server::ApplicationServiceServer;
+use app_protobuf::connection::api::signing_key_service_server::SigningKeyServiceServer;
 use app_protobuf::membership::api::access_rule_service_server::AccessRuleServiceServer;
 use app_protobuf::membership::api::group_service_server::GroupServiceServer;
 use app_protobuf::membership::api::invitation_service_server::InvitationServiceServer;
@@ -42,9 +43,10 @@ use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
 use auth::services::sign_in::SignInService;
 use base::rpc::edge::EdgeAuth;
-use connection::rpc::api::ApplicationRpc;
+use connection::rpc::api::{ApplicationRpc, SigningKeyRpc};
 use connection::services::application::ApplicationService;
 use connection::services::client_secret::ClientSecretService;
+use connection::services::signing_key::SigningKeyService;
 use membership::rpc::api::{
     AccessRuleRpc, GroupRpc, InvitationRpc, MemberRpc, RoleRpc, ServiceAccountRpc,
 };
@@ -175,6 +177,12 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
             ApplicationServiceServer::new(ApplicationRpc::new(
                 s.provide::<ApplicationService, _>().clone(),
                 s.provide::<ClientSecretService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            SigningKeyServiceServer::new(SigningKeyRpc::new(
+                s.provide::<SigningKeyService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })

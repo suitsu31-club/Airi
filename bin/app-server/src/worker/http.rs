@@ -5,6 +5,8 @@
 use super::Services;
 use crate::settings::Settings;
 use anyhow::Context;
+use connection::rpc::http::OidcHttp;
+use connection::services::oidc_metadata::OidcMetadataService;
 use tokio_util::sync::CancellationToken;
 
 /// Bind the listener; the future serves on it until `shutdown` is
@@ -30,6 +32,6 @@ pub async fn serve(
 }
 
 /// Every module's public endpoints. Paths nobody serves are `404`.
-fn router(_services: &Services) -> axum::Router {
-    axum::Router::new()
+fn router(services: &Services) -> axum::Router {
+    OidcHttp::new(services.provide::<OidcMetadataService, _>().clone()).router()
 }

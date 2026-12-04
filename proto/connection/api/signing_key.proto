@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package app.connection.api;
+
+import "google/protobuf/timestamp.proto";
+
+// The keys that sign tokens (RS256, RSA-2048). Listing needs
+// `connection.signing_keys.read`; rotating needs
+// `connection.signing_keys.write`. IDs are UUID strings and are the JWK
+// `kid`. Keys rotate by themselves; RotateSigningKey only starts a rotation
+// early.
+service SigningKeyService {
+  // Every key, newest first.
+  rpc ListSigningKeys(ListSigningKeysRequest) returns (ListSigningKeysResponse);
+  // Create a pending key unless there is one, and return it. It is
+  // published at once and becomes active at `activates_at`; the active key
+  // then retires once every token it signed has expired.
+  rpc RotateSigningKey(RotateSigningKeyRequest) returns (SigningKey);
+}
+
+enum SigningKeyState {
+  SIGNING_KEY_STATE_UNSPECIFIED = 0;
+  // Published, not signing yet.
+  SIGNING_KEY_STATE_PENDING = 1;
+  // Signs every new token.
+  SIGNING_KEY_STATE_ACTIVE = 2;
+  // No longer signs; published until `retire_at`.
+  SIGNING_KEY_STATE_RETIRING = 3;
+  // Unpublished; its private key is erased.
+  SIGNING_KEY_STATE_RETIRED = 4;
+}
+
+message SigningKey {
+  string id = 1;
+  SigningKeyState state = 2;
+  // Always "RS256".
+  string algorithm = 3;
+  google.protobuf.Timestamp created_at = 4;
+  // Unset while pending.
+  optional google.protobuf.Timestamp activated_at = 5;
+  // For a pending key: when it becomes active, at the earliest.
+  optional google.protobuf.Timestamp activates_at = 6;
+  // For a retiring or retired key: when the last token it signed expires.
+  optional google.protobuf.Timestamp retire_at = 7;
+  optional google.protobuf.Timestamp retired_at = 8;
+}
+
+message ListSigningKeysRequest {}
+message ListSigningKeysResponse { repeated SigningKey keys = 1; }
+message RotateSigningKeyRequest {}

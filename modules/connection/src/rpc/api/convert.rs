@@ -5,8 +5,11 @@
 use crate::entities::db::application::ApplicationId;
 use crate::entities::db::client_secret::ClientSecretEntity;
 use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
+use crate::entities::db::signing_key::SigningKeyState;
 use crate::services::application::ApplicationView;
+use crate::services::signing_key::SigningKeyView;
 use crate::services::spec::{ApplicationSpec, OidcClientSpec};
+use crate::utils::signing_key::ALGORITHM;
 use app_protobuf::connection::api as pb;
 use base::Error;
 use base::rpc::convert::timestamp;
@@ -114,5 +117,28 @@ pub(super) fn application(view: ApplicationView) -> pb::Application {
         }),
         created_at: Some(timestamp(application.created_at)),
         updated_at: Some(timestamp(application.updated_at)),
+    }
+}
+
+const fn signing_key_state(state: SigningKeyState) -> pb::SigningKeyState {
+    match state {
+        SigningKeyState::Pending => pb::SigningKeyState::Pending,
+        SigningKeyState::Active => pb::SigningKeyState::Active,
+        SigningKeyState::Retiring => pb::SigningKeyState::Retiring,
+        SigningKeyState::Retired => pb::SigningKeyState::Retired,
+    }
+}
+
+/// The wire form of a signing key.
+pub(super) fn signing_key(key: SigningKeyView) -> pb::SigningKey {
+    pb::SigningKey {
+        id: key.id.to_string(),
+        state: signing_key_state(key.state).into(),
+        algorithm: ALGORITHM.to_owned(),
+        created_at: Some(timestamp(key.created_at)),
+        activated_at: key.activated_at.map(timestamp),
+        activates_at: key.activates_at.map(timestamp),
+        retire_at: key.retire_at.map(timestamp),
+        retired_at: key.retired_at.map(timestamp),
     }
 }

@@ -1,9 +1,12 @@
 //! Business logic: the application registry ([`application`],
 //! [`client_secret`]) and the rules an application's settings follow
-//! ([`spec`]).
+//! ([`spec`]); the keys that sign tokens ([`signing_key`]) and the OIDC
+//! documents ([`oidc_metadata`]).
 
 pub mod application;
 pub mod client_secret;
+pub mod oidc_metadata;
+pub mod signing_key;
 pub mod spec;
 
 use crate::entities::db::application::ApplicationId;
