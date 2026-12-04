@@ -1,9 +1,11 @@
 //! Conversions between the wire types of `app.membership.api` and the domain
 //! types of the services. Every malformed value is [`Error::InvalidInput`].
 
+use crate::entities::db::access_rule::ResourceKey;
 use crate::entities::db::group::GroupId;
 use crate::entities::db::role::{RoleId, RoleKind};
 use crate::services::access::HolderObject;
+use crate::services::access_rule::AccessRuleView;
 use crate::services::group::{GroupMembershipView, GroupView};
 use crate::services::invitation::{
     InvitationEdgeView, InvitationKind, InvitationStatus, InvitationView,
@@ -326,6 +328,35 @@ pub(crate) fn group_id(text: &str) -> Result<GroupId, Error> {
 /// A role ID string.
 pub(crate) fn role_id(text: &str) -> Result<RoleId, Error> {
     uuid(text).map(RoleId)
+}
+
+/// A resource the request must name.
+pub(crate) fn resource(resource: Option<&pb::Resource>) -> Result<ResourceKey, Error> {
+    let resource = resource.ok_or(Error::InvalidInput)?;
+    Ok(ResourceKey {
+        kind: resource.kind.clone(),
+        id: uuid(&resource.id)?,
+    })
+}
+
+/// The wire form of an access rule.
+pub(crate) fn access_rule(rule: AccessRuleView) -> pb::AccessRule {
+    pb::AccessRule {
+        resource: Some(pb::Resource {
+            kind: rule.resource.kind,
+            id: rule.resource.id.to_string(),
+        }),
+        owner: rule.owner.map(subject_proto),
+        everyone: rule.everyone,
+        group_ids: rule
+            .groups
+            .iter()
+            .map(|group| group.0.to_string())
+            .collect(),
+        role_ids: rule.roles.iter().map(|role| role.0.to_string()).collect(),
+        created_at: Some(timestamp(rule.created_at)),
+        updated_at: Some(timestamp(rule.updated_at)),
+    }
 }
 
 /// The wire form of an invitation kind.

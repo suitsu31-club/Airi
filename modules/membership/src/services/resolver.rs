@@ -5,13 +5,24 @@
 //! cache entry is dropped by the transaction hook after every write that can
 //! change it, and is ignored once a validity window it depends on opens or
 //! closes (`stale_at_unix_ms`).
+//!
+//! It also loads what access checks read, through caches kept the same way:
+//! a resource's rule ([`ACCESS_RULES`]) and what a subject's access depends
+//! on ([`SUBJECT_ACCESS`]).
 
+use crate::entities::db::access_rule::{
+    AccessRuleGroups, AccessRuleRoles, FindAccessRule, ResourceKey,
+};
 use crate::entities::db::grant::{
-    SubjectAuthzNextBoundary, SubjectGroupPermissions, SubjectOrganizationPermissions,
+    SubjectAuthzNextBoundary, SubjectGroupPermissions, SubjectOrganizationPermissions, SubjectRoles,
 };
 use crate::entities::db::group::{GroupAncestors as FindGroupAncestors, GroupId};
+use crate::entities::db::group_membership::EffectiveGroups;
 use crate::entities::db::role::RoleKind;
 use crate::entities::db::subject::{SubjectIsActive, subject_id};
+use crate::entities::redis::access::{
+    ACCESS_RULES, CachedAccessRule, SUBJECT_ACCESS, SubjectAccess,
+};
 use crate::entities::redis::authz::{
     GROUP_ANCESTORS, GroupAncestors, GroupPermissions, SUBJECT_AUTHZ, SubjectAuthz,
 };
@@ -160,6 +171,105 @@ impl PermissionResolver {
             .process(GROUP_ANCESTORS.put(&group, GroupAncestors(ancestors.clone())))
             .await?;
         Ok(Some(ancestors))
+    }
+
+    /// The rule of `resource`: the cached value, else loaded from the
+    /// database and cached. `None` when it has none.
+    #[tracing::instrument(skip_all, err)]
+    pub async fn access_rule(
+        &self,
+        resource: &ResourceKey,
+    ) -> Result<Option<CachedAccessRule>, Error> {
+        if let Some(cached) = self.redis.process(ACCESS_RULES.get(resource)).await? {
+            return Ok(Some(cached));
+        }
+        let Some(rule) = self
+            .db
+            .process(FindAccessRule {
+                resource: resource.clone(),
+            })
+            .await?
+        else {
+            return Ok(None);
+        };
+        let groups = self
+            .db
+            .process(AccessRuleGroups {
+                resource: resource.clone(),
+            })
+            .await?;
+        let roles = self
+            .db
+            .process(AccessRuleRoles {
+                resource: resource.clone(),
+            })
+            .await?;
+        let cached = CachedAccessRule {
+            owner: rule.owner_id.map(|owner| owner.0),
+            everyone: rule.everyone,
+            groups: groups.into_iter().map(|group| group.0).collect(),
+            roles: roles.into_iter().map(|role| role.0).collect(),
+        };
+        self.redis
+            .process(ACCESS_RULES.put(resource, cached.clone()))
+            .await?;
+        Ok(Some(cached))
+    }
+
+    /// What `subject`'s access depends on at `now`: the cached value while
+    /// it is fresh, else loaded from the database and cached. An unknown
+    /// subject is inactive.
+    #[tracing::instrument(skip_all, err)]
+    pub async fn access(&self, subject: Subject, now: SystemTime) -> Result<SubjectAccess, Error> {
+        let id = subject_id(subject);
+        let now_utc = utc(now).ok_or_else(|| Error::Io(anyhow::anyhow!("time out of range")))?;
+        let now_ms = unix_ms(now_utc);
+        if let Some(cached) = self.redis.process(SUBJECT_ACCESS.get(&id)).await?
+            && cached
+                .stale_at_unix_ms
+                .is_none_or(|stale_at| stale_at > now_ms)
+        {
+            return Ok(cached);
+        }
+        let active = self.db.process(SubjectIsActive { subject }).await?;
+        let mut groups: Vec<Uuid> = self
+            .db
+            .process(EffectiveGroups {
+                subject: id,
+                now: now_utc,
+            })
+            .await?
+            .into_iter()
+            .map(|group| group.group_id.0)
+            .collect();
+        groups.sort_unstable();
+        let roles = self
+            .db
+            .process(SubjectRoles {
+                subject: id,
+                now: now_utc,
+            })
+            .await?
+            .into_iter()
+            .map(|role| role.0)
+            .collect();
+        let stale_at = self
+            .db
+            .process(SubjectAuthzNextBoundary {
+                subject: id,
+                now: now_utc,
+            })
+            .await?;
+        let access = SubjectAccess {
+            active,
+            groups,
+            roles,
+            stale_at_unix_ms: stale_at.map(unix_ms),
+        };
+        self.redis
+            .process(SUBJECT_ACCESS.put(&id, access.clone()))
+            .await?;
+        Ok(access)
     }
 }
 

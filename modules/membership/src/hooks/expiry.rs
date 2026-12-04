@@ -226,6 +226,7 @@ impl TxFlow for ExpireFlow {
             report: AuthzReport {
                 subjects,
                 groups: Vec::new(),
+                resources: Vec::new(),
             },
         };
         tx.end(Self::End(end)).await

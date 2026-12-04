@@ -1,6 +1,7 @@
 //! The `membership.group` table: groups form a forest, one parent each and
 //! at most 7 levels deep.
 
+use crate::entities::db::access_rule::AccessRuleGroupEntity;
 use crate::entities::db::grant::{GroupRoleGrantEntity, OrganizationRoleGrantEntity};
 use crate::entities::db::group_membership::GroupMembershipEntity;
 use crate::entities::db::invitation::InvitationEntity;
@@ -271,9 +272,9 @@ impl Execute<PgSource> for SetGroupParent {
     }
 }
 
-/// Delete `group` with its memberships, the grants on it and its public
-/// invitations; `false` if it doesn't exist. A group with child groups is a
-/// foreign key violation.
+/// Delete `group` with its memberships, the grants on it, its public
+/// invitations and the access rules' rows naming it; `false` if it doesn't
+/// exist. A group with child groups is a foreign key violation.
 #[derive(Debug)]
 pub struct DeleteGroupById {
     pub group: GroupId,
@@ -287,6 +288,7 @@ impl Query for DeleteGroupById {
         Write<OrganizationRoleGrantEntity>,
         Write<InvitationEntity>,
         Write<InvitationTreeEntity>,
+        Write<AccessRuleGroupEntity>,
     );
 }
 

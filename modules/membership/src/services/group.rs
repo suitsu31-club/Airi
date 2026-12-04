@@ -10,6 +10,7 @@
 //! the maintainer lacks: every permission of the organization roles granted
 //! on the group or a group above it must be among the maintainer's own.
 
+use crate::entities::db::access_rule::AccessRuleGroupEntity;
 use crate::entities::db::grant::{GroupRoleGrantEntity, OrganizationRoleGrantEntity};
 use crate::entities::db::group::{
     DeleteGroupById, FindGroup, GroupAncestors, GroupEntity, GroupId, GroupSubtree, InsertGroup,
@@ -699,6 +700,7 @@ impl FlowOp for CreateOp {
         let report = AuthzReport {
             subjects: Vec::new(),
             groups: vec![self.id],
+            resources: Vec::new(),
         };
         (tx, Ok((group, report)))
     }
@@ -757,6 +759,7 @@ impl FlowOp for MoveOp {
         let report = AuthzReport {
             subjects,
             groups: subtree.groups,
+            resources: Vec::new(),
         };
         (tx, Ok(((moved, before.parent_id), report)))
     }
@@ -774,6 +777,7 @@ tx_effect! {
         write OrganizationRoleGrantEntity,
         write InvitationEntity,
         write InvitationTreeEntity,
+        write AccessRuleGroupEntity,
     }
 }
 
@@ -791,6 +795,7 @@ impl FlowOp for DeleteOp {
         let report = AuthzReport {
             subjects,
             groups: vec![self.group],
+            resources: Vec::new(),
         };
         (tx, Ok(((), report)))
     }

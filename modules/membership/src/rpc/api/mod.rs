@@ -7,7 +7,8 @@
 //! - [`ServiceAccountRpc`] — `ServiceAccountService`;
 //! - [`GroupRpc`] — `GroupService`;
 //! - [`RoleRpc`] — `RoleService`;
-//! - [`InvitationRpc`] — `InvitationService`.
+//! - [`InvitationRpc`] — `InvitationService`;
+//! - [`AccessRuleRpc`] — `AccessRuleService`.
 //!
 //! `app-server` mounts them on its api listener as
 //! `MemberServiceServer::new(MemberRpc::new(members, resolver))`.
@@ -26,6 +27,7 @@
 //! Business rules stay in [`services`](crate::services); handlers only
 //! translate between the wire and the domain.
 
+mod access_rule;
 pub(crate) mod convert;
 mod group;
 mod invitation;
@@ -33,6 +35,7 @@ mod member;
 mod role;
 mod service_account;
 
+pub use access_rule::AccessRuleRpc;
 pub use group::GroupRpc;
 pub use invitation::InvitationRpc;
 pub use member::MemberRpc;

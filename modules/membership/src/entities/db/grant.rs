@@ -677,3 +677,35 @@ impl Execute<PgSource> for SubjectHoldsAnyRole {
         .await
     }
 }
+
+/// Every role `subject` holds at `now`, each once, by ID: organization
+/// roles granted to it or to a group it counts as a member of, and group
+/// roles in a group it is a direct member of, with every window open at
+/// `now` (the roles [`SubjectHoldsAnyRole`] looks for).
+#[derive(Debug)]
+pub struct SubjectRoles {
+    pub subject: SubjectId,
+    /// UTC.
+    pub now: PrimitiveDateTime,
+}
+
+impl Query for SubjectRoles {
+    type Effect = (
+        Read<OrganizationRoleGrantEntity>,
+        Read<GroupRoleGrantEntity>,
+        Read<GroupMembershipEntity>,
+        Read<GroupEntity>,
+    );
+}
+
+impl Execute<PgSource> for SubjectRoles {
+    type Output = Vec<RoleId>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        sqlx::query_file_scalar!("sql/subject_roles.sql", self.subject as SubjectId, self.now,)
+            .fetch_all(conn)
+            .await
+    }
+}

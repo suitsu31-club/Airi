@@ -50,5 +50,6 @@
 //! `Execute<RedisSource<C>>` for `C: redis::aio::ConnectionLike + Clone + Send + Sync`,
 //! failing with `redis::RedisError`.
 
+pub mod access;
 pub mod authz;
 pub mod invitation;

@@ -1,6 +1,7 @@
 //! The `membership.role` and `membership.role_permission` tables: a role is a
 //! named set of permissions of one scope.
 
+use crate::entities::db::access_rule::AccessRuleRoleEntity;
 use crate::entities::db::grant::{GroupRoleGrantEntity, OrganizationRoleGrantEntity};
 use crate::entities::db::group::GroupEntity;
 use crate::entities::db::group_membership::GroupMembershipEntity;
@@ -343,8 +344,8 @@ impl Execute<PgSource> for UpdateCustomRole {
     }
 }
 
-/// Delete the custom role `role`; its permissions and grants cascade. Rows
-/// deleted.
+/// Delete the custom role `role`; its permissions, grants and the access
+/// rules' rows naming it cascade. Rows deleted.
 #[derive(Debug)]
 pub struct DeleteCustomRole {
     pub role: RoleId,
@@ -356,6 +357,7 @@ impl Query for DeleteCustomRole {
         Write<RolePermissionEntity>,
         Write<OrganizationRoleGrantEntity>,
         Write<GroupRoleGrantEntity>,
+        Write<AccessRuleRoleEntity>,
     );
 }
 

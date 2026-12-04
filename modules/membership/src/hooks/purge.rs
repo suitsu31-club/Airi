@@ -175,6 +175,7 @@ impl TxFlow for PurgeFlow {
             report: AuthzReport {
                 subjects: members.iter().chain(&service_accounts).copied().collect(),
                 groups: Vec::new(),
+                resources: Vec::new(),
             },
             output: Purged {
                 members,
@@ -298,6 +299,7 @@ impl TxFlow for UnenrolledFlow {
                 report: AuthzReport {
                     subjects: members.clone(),
                     groups: Vec::new(),
+                    resources: Vec::new(),
                 },
                 output: members,
             },

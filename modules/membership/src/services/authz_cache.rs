@@ -1,11 +1,13 @@
-//! Keeping the permission caches honest.
+//! Keeping the permission and access caches honest.
 //!
-//! [`SUBJECT_AUTHZ`] and [`GROUP_ANCESTORS`] cache what the resolver reads.
-//! The rule that keeps them right: **every write that can change a check
-//! result is a transaction flow with `type Report = AuthzReport`, run
-//! through [`MembershipDb`]**. After the transaction ends, its hook
-//! ([`InvalidateAuthz`]) drops the cache entries of every subject and group
-//! the report names, so the next check reloads from the primary.
+//! [`SUBJECT_AUTHZ`] and [`GROUP_ANCESTORS`] cache what the resolver reads;
+//! [`SUBJECT_ACCESS`] and [`ACCESS_RULES`] what access checks read. The
+//! rule that keeps them right: **every write that can change a check or
+//! access result is a transaction flow with `type Report = AuthzReport`,
+//! run through [`MembershipDb`]**. After the transaction ends, its hook
+//! ([`InvalidateAuthz`]) drops the cache entries of every subject, group
+//! and resource the report names, so the next check reloads from the
+//! primary.
 //!
 //! [`MembershipDb`] runs single queries too, but without the hook: only
 //! writes that can't affect a check (profile fields, contact addresses, a
@@ -59,7 +61,11 @@
 //!         let (tx, subjects) = tx.run(SubjectsInSubtree { group }).await;
 //!         let end = match subjects {
 //!             Ok(subjects) => TxEnd::Commit {
-//!                 report: AuthzReport { subjects: subjects.clone(), groups: vec![group] },
+//!                 report: AuthzReport {
+//!                     subjects: subjects.clone(),
+//!                     groups: vec![group],
+//!                     resources: Vec::new(),
+//!                 },
 //!                 output: subjects,
 //!             },
 //!             Err(error) => rollback(error.into()),
@@ -80,8 +86,10 @@
 //!
 //! The unit tests hold this flow, so it keeps compiling.
 
+use crate::entities::db::access_rule::ResourceKey;
 use crate::entities::db::group::GroupId;
 use crate::entities::db::subject::SubjectId;
+use crate::entities::redis::access::{ACCESS_RULES, SUBJECT_ACCESS};
 use crate::entities::redis::authz::{GROUP_ANCESTORS, SUBJECT_AUTHZ};
 use base::Error;
 use base::entities::redis::RedisDb;
@@ -93,11 +101,13 @@ use wakuwaku::entity::sqlx::transaction::{TxEnd, TxError, TxFinalState, TxFlow, 
 use wakuwaku::entity::{Db, ReadWrite};
 
 /// What a flow changed that the caches hold: the subjects whose effective
-/// permissions may differ, and the groups whose ancestors may differ.
+/// permissions or access may differ, the groups whose ancestors may differ,
+/// and the resources whose access rule may differ.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AuthzReport {
     pub subjects: Vec<SubjectId>,
     pub groups: Vec<GroupId>,
+    pub resources: Vec<ResourceKey>,
 }
 
 impl AuthzReport {
@@ -105,7 +115,15 @@ impl AuthzReport {
     pub fn subject(subject: SubjectId) -> Self {
         Self {
             subjects: vec![subject],
-            groups: Vec::new(),
+            ..Self::default()
+        }
+    }
+
+    /// A report naming one resource.
+    pub fn resource(resource: ResourceKey) -> Self {
+        Self {
+            resources: vec![resource],
+            ..Self::default()
         }
     }
 }
@@ -136,9 +154,13 @@ impl Processor<TxFinalState<AuthzReport>> for InvalidateAuthz {
         };
         for subject in &report.subjects {
             self.redis.process(SUBJECT_AUTHZ.remove(subject)).await?;
+            self.redis.process(SUBJECT_ACCESS.remove(subject)).await?;
         }
         for group in &report.groups {
             self.redis.process(GROUP_ANCESTORS.remove(group)).await?;
+        }
+        for resource in &report.resources {
+            self.redis.process(ACCESS_RULES.remove(resource)).await?;
         }
         Ok(())
     }
@@ -238,6 +260,7 @@ mod tests {
                     report: AuthzReport {
                         subjects: subjects.clone(),
                         groups: vec![group],
+                        resources: Vec::new(),
                     },
                     output: subjects,
                 },

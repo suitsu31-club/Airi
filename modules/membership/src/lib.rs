@@ -13,6 +13,8 @@
 //!   as a member of every group above it;
 //! - **roles** (named sets of [`permissions`]) and **grants** of roles to
 //!   subjects and groups, each with an optional validity window;
+//! - **access rules**: who may use a resource another module owns (an
+//!   application, say), decided by `CheckAccess` for that module;
 //! - the [`PermissionResolver`](services::resolver::PermissionResolver), the
 //!   `rebac::Resolver` every module's permission checks go through, with
 //!   effective permissions cached in Redis and dropped after each write that
@@ -23,8 +25,11 @@
 //! - [`entities`] — the `membership` tables and their queries
 //!   ([`entities::db`]), and the permission caches ([`entities::redis`]).
 //! - [`services`] — the operations, guarded by `rebac` proofs, and the
-//!   unguarded [`MembershipQueryService`](services::query::MembershipQueryService)
-//!   other modules' services and hooks read the directory through.
+//!   unguarded services other modules call:
+//!   [`MembershipQueryService`](services::query::MembershipQueryService) to
+//!   read the directory, and
+//!   [`ResourceAccessService`](services::access_rule::ResourceAccessService)
+//!   for the access rules of their resources.
 //! - [`rpc`] — the gRPC services.
 //! - [`events`] — what changed, for other modules.
 //! - [`hooks`] — the expiry and purge jobs.

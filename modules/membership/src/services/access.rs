@@ -6,13 +6,15 @@
 //! rule depends on *how* the check held ([`via_organization`],
 //! [`via_permission`]).
 
+use crate::entities::db::access_rule::ResourceKey;
 use crate::entities::db::group::GroupId;
 use crate::entities::db::member::MemberId;
 use crate::entities::db::service_account::ServiceAccountId;
-use crate::services::resolver::PermissionResolver;
+use crate::services::resolver::{PermissionResolver, SUBJECT_INACTIVE};
 use base::Error;
 use rebac::{Action, Caller, Can, IsSelf, Object, Subject, Target};
-use wakuwaku::proof::{Or, Proven};
+use std::time::SystemTime;
+use wakuwaku::proof::{CheckOrder, DeniedReason, Or, Predicate, Proven, ValidateError};
 
 /// A member.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +88,53 @@ impl Object for HolderObject {
     }
 }
 
+/// A resource another module owns, as its access rule names it. Not a
+/// target of its own: organization permissions decide over it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResourceObject(pub ResourceKey);
+
+impl Object for ResourceObject {
+    fn target(&self) -> Target {
+        Target::Organization
+    }
+}
+
+/// The caller isn't the resource's owner, or the resource has no rule.
+pub static NOT_OWNER: DeniedReason = DeniedReason("the caller does not own the resource");
+
+/// The caller is the owner its access rule names, and active. Denied with
+/// [`NOT_OWNER`] or [`SUBJECT_INACTIVE`].
+#[derive(Debug)]
+pub struct OwnsResource(());
+
+impl Predicate<Action<ResourceObject>> for OwnsResource {
+    type Ctx = PermissionResolver;
+
+    async fn check(
+        subject: &Action<ResourceObject>,
+        ctx: &PermissionResolver,
+        _: CheckOrder,
+    ) -> Result<Self, ValidateError<Error>> {
+        let caller = subject.caller.subject();
+        let rule = ctx
+            .access_rule(&subject.object.0)
+            .await
+            .map_err(ValidateError::IoError)?;
+        if !rule.is_some_and(|rule| rule.owner == Some(caller.id())) {
+            return Err(ValidateError::Deny(NOT_OWNER));
+        }
+        let authz = ctx
+            .authz(caller, SystemTime::now())
+            .await
+            .map_err(ValidateError::IoError)?;
+        if authz.active {
+            Ok(Self(()))
+        } else {
+            Err(ValidateError::Deny(SUBJECT_INACTIVE))
+        }
+    }
+}
+
 type Res = PermissionResolver;
 
 /// The caller holds `P` on the object.
@@ -95,6 +144,8 @@ pub type SelfOr<P, O> = Or<IsSelf<Res>, Can<P, O, Res>>;
 /// The caller holds the organization permission `Po`, or the group
 /// permission `Pg` on the object's group.
 pub type OrgOrGroup<Po, Pg, O> = Or<Can<Po, O, Res>, Can<Pg, O, Res>>;
+/// The caller owns the resource, or holds `P` on it.
+pub type OwnerOr<P, O> = Or<OwnsResource, Can<P, O, Res>>;
 /// A guard: the caller acting on `O`, proven to satisfy `Pred`.
 pub type Guard<O, Pred> = Proven<Action<O>, Pred>;
 

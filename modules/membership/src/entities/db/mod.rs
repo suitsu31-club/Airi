@@ -59,6 +59,7 @@
 //! }
 //! ```
 
+pub mod access_rule;
 pub mod contact_address;
 pub mod expiry;
 pub mod grant;

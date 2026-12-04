@@ -54,6 +54,7 @@
 //! ```
 
 pub mod access;
+pub mod access_rule;
 pub mod authz_cache;
 pub mod group;
 pub mod invitation;

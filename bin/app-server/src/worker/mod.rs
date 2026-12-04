@@ -30,6 +30,7 @@ use clap::ValueEnum;
 use mailer::services::delivery::MailDeliveryService;
 use mailer::services::mailer::MailerService;
 use mailer::utils::secret_key::secret_key_from_env;
+use membership::services::access_rule::{AccessRuleService, ResourceAccessService};
 use membership::services::authz_cache::{MembershipDb, membership_db};
 use membership::services::group::GroupService;
 use membership::services::invitation::InvitationService;
@@ -105,6 +106,8 @@ pub type Services = registry![
     ServiceAccountSecretService,
     SessionService,
     // membership
+    ResourceAccessService,
+    AccessRuleService,
     MembershipQueryService,
     InvitationService,
     RoleService,
@@ -223,6 +226,13 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         MembershipQueryService::new(Db::<PgSource, ReadOnly>::new(PgSource::new(
             deps.pg.clone(),
         )))
+    })
+    .compose_subservice(|s| AccessRuleService::new(s.provide::<MembershipDb, _>().clone()))
+    .compose_subservice(|s| {
+        ResourceAccessService::new(
+            s.provide::<MembershipDb, _>().clone(),
+            s.provide::<PermissionResolver, _>().clone(),
+        )
     })
     // auth
     .compose_subservice(|s| {

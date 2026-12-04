@@ -16,6 +16,7 @@
 //! permission cache of everyone it touches is dropped after it commits.
 //! Events are published after the commit.
 
+use crate::entities::db::access_rule::AccessRuleRoleEntity;
 use crate::entities::db::grant::{
     DeleteGroupGrant, DeleteOrganizationGrant, FindGroupGrant, FindOrganizationGrant,
     GroupGrantRow, GroupGrantsOfRole, GroupRoleGrantEntity, InsertGroupGrant,
@@ -920,6 +921,7 @@ tx_effect! {
         write GroupRoleGrantEntity,
         read GroupMembershipEntity,
         read GroupEntity,
+        write AccessRuleRoleEntity,
         read SubjectEntity,
         read MemberEntity,
         read ServiceAccountEntity,
@@ -1088,6 +1090,7 @@ impl RoleOp for UpdateRoleOp {
         let report = AuthzReport {
             subjects,
             groups: Vec::new(),
+            resources: Vec::new(),
         };
         (tx, Ok((RoleView::new(role, self.permissions), report)))
     }
@@ -1135,6 +1138,7 @@ impl RoleOp for DeleteRoleOp {
         let report = AuthzReport {
             subjects,
             groups: Vec::new(),
+            resources: Vec::new(),
         };
         (tx, Ok((removed, report)))
     }
@@ -1154,6 +1158,7 @@ impl RoleOp for GrantOrganizationOp {
         let report = AuthzReport {
             subjects,
             groups: Vec::new(),
+            resources: Vec::new(),
         };
         (tx, Ok((grant, report)))
     }
@@ -1200,6 +1205,7 @@ impl RoleOp for SetOrganizationWindowOp {
         let report = AuthzReport {
             subjects,
             groups: Vec::new(),
+            resources: Vec::new(),
         };
         (tx, Ok((grant, report)))
     }
@@ -1239,6 +1245,7 @@ impl RoleOp for RevokeOrganizationOp {
         let report = AuthzReport {
             subjects,
             groups: Vec::new(),
+            resources: Vec::new(),
         };
         (tx, Ok((grant, report)))
     }

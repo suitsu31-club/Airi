@@ -20,6 +20,8 @@ pub const PERMISSIONS: &[PermissionSpec] = &[
     PermissionSpec::of::<WriteGroup>(),
     PermissionSpec::of::<WriteGroupMembers>(),
     PermissionSpec::of::<WriteGroupGrants>(),
+    PermissionSpec::of::<ReadAccessRules>(),
+    PermissionSpec::of::<WriteAccessRules>(),
 ];
 
 /// A unit type implementing [`Permission`], documented with its description.
@@ -150,4 +152,20 @@ permission!(
     Write,
     GroupMaintainer,
     "Grant group roles in a group and the groups under it, within the granter's own permissions there."
+);
+permission!(
+    ReadAccessRules,
+    "membership.access_rules.read",
+    Organization,
+    Read,
+    IdentityAdmin,
+    "Read who may use any resource, such as an application."
+);
+permission!(
+    WriteAccessRules,
+    "membership.access_rules.write",
+    Organization,
+    Write,
+    IdentityAdmin,
+    "Change who may use any resource, such as an application."
 );

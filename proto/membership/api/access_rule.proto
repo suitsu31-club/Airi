@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package app.membership.api;
+
+import "google/protobuf/timestamp.proto";
+import "membership/api/common.proto";
+
+// Who may use a resource another module owns, such as an application. The
+// module that owns a resource creates its rule with it; a new rule admits
+// only the resource's owner. Members that are not active are never
+// admitted. Reads need `membership.access_rules.read` and changes
+// `membership.access_rules.write`; the resource's owner may do both.
+service AccessRuleService {
+  rpc GetAccessRule(GetAccessRuleRequest) returns (AccessRule);
+  // Replaces whom the rule admits besides the owner.
+  rpc SetAccessRule(SetAccessRuleRequest) returns (AccessRule);
+}
+
+// A resource, named by the module that owns it.
+message Resource {
+  // E.g. `connection.application`.
+  string kind = 1;
+  // UUID string.
+  string id = 2;
+}
+
+message AccessRule {
+  Resource resource = 1;
+  // Unset for a resource created without an owner, and once the owner is
+  // purged.
+  Subject owner = 2;
+  // Every active member is admitted.
+  bool everyone = 3;
+  // The members of these groups, and of every group under them, are
+  // admitted while their membership is open.
+  repeated string group_ids = 4;
+  // The holders of these roles are admitted while their grant is open.
+  repeated string role_ids = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message GetAccessRuleRequest {
+  Resource resource = 1;
+}
+
+message SetAccessRuleRequest {
+  Resource resource = 1;
+  bool everyone = 2;
+  repeated string group_ids = 3;
+  repeated string role_ids = 4;
+}
