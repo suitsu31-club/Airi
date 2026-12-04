@@ -1,0 +1,7 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}Hello {{ name }},{% else %}Hello,{% endif %}</p>
+<p>{% if let Some(inviter) = kind.inviter_name %}{{ inviter }} invited you{% else %}You are invited{% endif %} to create your account on {{ cx.site_name }}.</p>
+<p><a href="{{ kind.link }}" style="display: inline-block; padding: 10px 16px; background-color: #18181b; color: #ffffff; text-decoration: none; border-radius: 6px;">Accept the invitation</a></p>
+<p>The link works until <strong>{{ kind.expires_at }}</strong>, and only for you: don't forward this email. If you didn't expect an invitation, you can ignore it.</p>
+{% endblock %}

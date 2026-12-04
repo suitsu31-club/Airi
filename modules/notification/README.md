@@ -174,9 +174,10 @@ manage-tool config set @notification/email '{"sender": "noreply"}'
 
 ## Notices
 
-| Kind                  | Source event                 | Recipient  | Mandatory |
-| --------------------- | ---------------------------- | ---------- | --------- |
-| `auth.sign_in_locked` | `auth`'s `IdentifierLocked`  | the member | yes       |
+| Kind                    | Source event                        | Recipient                                        | Mandatory |
+| ----------------------- | ----------------------------------- | ------------------------------------------------ | --------- |
+| `auth.sign_in_locked`   | `auth`'s `IdentifierLocked`         | the member                                       | yes       |
+| `membership.invitation` | `membership`'s `InvitationIssued`   | the invited member, at the invitation's address  | yes       |
 
 Whether a lockout tells the member at all, and how often, is `auth`'s
 setting (`@auth/fail_to_ban`: `notify_member`, `notify_interval_secs`).

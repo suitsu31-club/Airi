@@ -1,7 +1,8 @@
 //! `Deliver` sends each kind occurrence to each recipient on each channel
 //! once, records a recipient without an address as skipped, and skips a
-//! subject that doesn't exist; and the lockout hook delivers a notice
-//! exactly for the events that ask for one.
+//! subject that doesn't exist; the lockout hook delivers a notice exactly
+//! for the events that ask for one; and an invitation goes to the address
+//! its event names, unverified as it is.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database) and
 //! Redis (`REDIS_URL`, default `redis://127.0.0.1:6379`). No sender is
@@ -14,7 +15,9 @@ use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use kanau::processor::Processor;
 use mailer::services::mailer::MailerService;
+use membership::events::invitation::InvitationIssued;
 use membership::services::query::MembershipQueryService;
+use notification::hooks::invitation_issued::NotifyInvitationIssued;
 use notification::hooks::sign_in_locked::NotifySignInLocked;
 use notification::services::channel::ChannelKey;
 use notification::services::deliver::{Deliver, NotificationService};
@@ -263,4 +266,56 @@ async fn a_lockout_is_told_to_its_member_only_when_the_event_asks(pool: PgPool) 
         [("auth.sign_in_locked".to_owned(), "done".to_owned())]
     );
     assert_eq!(mail(&pool, "ann@example.com").await.len(), 1);
+}
+
+/// An invited member, without names, with one unverified address.
+async fn invited(pool: &PgPool, address: &str) -> Subject {
+    let id = Uuid::now_v7();
+    sqlx::query(r#"INSERT INTO "membership"."subject" ("id", "kind") VALUES ($1, 'member')"#)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "membership"."member" ("id", "state") VALUES ($1, 'invited')"#)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        r#"INSERT INTO "membership"."contact_address" ("id", "member_id", "address", "verified")
+           VALUES ($1, $2, $3, false)"#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(id)
+    .bind(address)
+    .execute(pool)
+    .await
+    .unwrap();
+    Subject::Member(id)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_invitation_goes_to_its_unverified_address_once(pool: PgPool) {
+    let hook = NotifyInvitationIssued::create_service(service(&pool).await);
+    let invitee = invited(&pool, "ann@example.com").await;
+    let issued = InvitationIssued {
+        invitation_id: Uuid::now_v7(),
+        member_id: invitee.id(),
+        address: "ann@example.com".to_owned(),
+        link: "http://localhost:5173/invitations/inv_x".to_owned(),
+        inviter_name: Some("Bob".to_owned()),
+        expires_at_ms: 1_796_292_900_000,
+    };
+
+    for _ in 0..2 {
+        hook.handle(std::slice::from_ref(&issued)).await.unwrap();
+    }
+    assert_eq!(
+        deliveries(&pool, invitee).await,
+        [("done".to_owned(), true, true)]
+    );
+    assert_eq!(
+        mail(&pool, "ann@example.com").await,
+        [("You're invited to Airi".to_owned(), "html".to_owned())]
+    );
 }
