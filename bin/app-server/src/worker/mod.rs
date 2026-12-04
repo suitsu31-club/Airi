@@ -32,6 +32,7 @@ use mailer::services::mailer::MailerService;
 use mailer::utils::secret_key::secret_key_from_env;
 use membership::services::authz_cache::{MembershipDb, membership_db};
 use membership::services::group::GroupService;
+use membership::services::invitation::InvitationService;
 use membership::services::member::MemberService;
 use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
@@ -99,6 +100,7 @@ pub type Services = registry![
     SessionService,
     // membership
     MembershipQueryService,
+    InvitationService,
     RoleService,
     GroupService,
     ServiceAccountService,
@@ -195,6 +197,15 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         RoleService::new(
             s.provide::<MembershipDb, _>().clone(),
             s.provide::<Publisher, _>().clone(),
+            s.provide::<PermissionResolver, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        InvitationService::new(
+            s.provide::<MembershipDb, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
             s.provide::<PermissionResolver, _>().clone(),
         )
     })

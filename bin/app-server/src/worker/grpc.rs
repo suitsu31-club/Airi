@@ -25,9 +25,11 @@ use app_protobuf::auth::api::service_account_secret_service_server::ServiceAccou
 use app_protobuf::auth::api::session_service_server::SessionServiceServer;
 use app_protobuf::auth::edge::sign_in_service_server::SignInServiceServer;
 use app_protobuf::membership::api::group_service_server::GroupServiceServer;
+use app_protobuf::membership::api::invitation_service_server::InvitationServiceServer;
 use app_protobuf::membership::api::member_service_server::MemberServiceServer;
 use app_protobuf::membership::api::role_service_server::RoleServiceServer;
 use app_protobuf::membership::api::service_account_service_server::ServiceAccountServiceServer;
+use app_protobuf::membership::edge::invitation_service_server::InvitationServiceServer as InvitationEdgeServiceServer;
 use auth::rpc::api::{ServiceAccountSecretRpc, SessionRpc};
 use auth::rpc::edge::SignInRpc;
 use auth::rpc::interceptor::AuthLayer;
@@ -36,8 +38,10 @@ use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
 use auth::services::sign_in::SignInService;
 use base::rpc::edge::EdgeAuth;
-use membership::rpc::api::{GroupRpc, MemberRpc, RoleRpc, ServiceAccountRpc};
+use membership::rpc::api::{GroupRpc, InvitationRpc, MemberRpc, RoleRpc, ServiceAccountRpc};
+use membership::rpc::edge::InvitationEdgeRpc;
 use membership::services::group::GroupService;
+use membership::services::invitation::InvitationService;
 use membership::services::member::MemberService;
 use membership::services::resolver::PermissionResolver;
 use membership::services::role::RoleService;
@@ -128,6 +132,12 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })
+        .compose_grpc_service(|s| {
+            InvitationServiceServer::new(InvitationRpc::new(
+                s.provide::<InvitationService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
         // auth
         .compose_grpc_service(|s| {
             SessionServiceServer::new(SessionRpc::new(
@@ -157,6 +167,12 @@ fn edge_router(services: &Services, health: &HealthCheck, auth: EdgeAuth) -> Rou
     let (_, register) = services
         .clone()
         .compose_grpc_service(|_| health.grpc_service())
+        // membership
+        .compose_grpc_service(|s| {
+            InvitationEdgeServiceServer::new(InvitationEdgeRpc::new(
+                s.provide::<InvitationService, _>().clone(),
+            ))
+        })
         // auth
         .compose_grpc_service(|s| {
             SignInServiceServer::new(SignInRpc::new(s.provide::<SignInService, _>().clone()))
