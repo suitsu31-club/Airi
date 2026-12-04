@@ -15,12 +15,19 @@ use auth::events::sign_in::IdentifierLocked;
 use auth::hooks::member_lifecycle::MemberLifecycleHook;
 use base::hooks::Ignore;
 use mailer::hooks::delivery::DeliverQueuedMail;
+use membership::events::grant::{GrantAdded, GrantChanged, GrantExpiring, GrantRemoved};
+use membership::events::group::{
+    GroupCreated, GroupDeleted, GroupMemberAdded, GroupMemberRemoved, GroupMembershipChanged,
+    GroupMoved, GroupUpdated, MembershipExpiring,
+};
 use membership::events::invitation::InvitationIssued;
 use membership::events::member::{
     MemberActivated, MemberCreated, MemberDeleted, MemberPurged, MemberReinstated, MemberRestored,
     MemberSuspended, MemberUpdated,
 };
+use notification::hooks::grant_expiring::NotifyGrantExpiring;
 use notification::hooks::invitation_issued::NotifyInvitationIssued;
+use notification::hooks::membership_expiring::NotifyMembershipExpiring;
 use notification::hooks::sign_in_locked::NotifySignInLocked;
 use std::sync::Arc;
 use wakuwaku::deps::iggy::prelude::{Identifier, IggyClient, TopicClient};
@@ -73,6 +80,37 @@ pub async fn start(
         let (_, runtime) = services
             .clone()
             .iggy_consumer::<NotifyInvitationIssued<Channels>, InvitationIssued, _>()
+            .start(deps.iggy.clone(), config)
+            .await?;
+        runtimes.push(runtime);
+    }
+
+    // membership_group: `notification` tells a member whose membership ends
+    // soon.
+    if let Some(config) = topics.config::<MembershipExpiring>().await? {
+        let (_, runtime) = services
+            .clone()
+            .iggy_consumer::<NotifyMembershipExpiring<Channels>, MembershipExpiring, _>()
+            .compose_iggy_consumer::<_, GroupCreated>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, GroupUpdated>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, GroupMoved>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, GroupDeleted>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, GroupMemberAdded>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, GroupMembershipChanged>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, GroupMemberRemoved>(|_| Arc::new(Ignore))
+            .start(deps.iggy.clone(), config)
+            .await?;
+        runtimes.push(runtime);
+    }
+
+    // membership_grant: `notification` tells a member whose role ends soon.
+    if let Some(config) = topics.config::<GrantExpiring>().await? {
+        let (_, runtime) = services
+            .clone()
+            .iggy_consumer::<NotifyGrantExpiring<Channels>, GrantExpiring, _>()
+            .compose_iggy_consumer::<_, GrantAdded>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, GrantChanged>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, GrantRemoved>(|_| Arc::new(Ignore))
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);

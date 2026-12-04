@@ -1,0 +1,6 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}{{ name }} 様{% else %}こんにちは。{% endif %}</p>
+<p>{{ cx.site_name }} で{% if let Some(group) = kind.group_name %} <strong>{{ group }}</strong> において{% endif %}付与されているロール「<strong>{{ kind.role_name }}</strong>」は <strong>{{ kind.ends_at }}</strong> に終了します。終了後は、このロールで許可されている操作ができなくなります。</p>
+<p>引き続き必要な場合は、それまでに管理者へ期間の延長を依頼してください。</p>
+{% endblock %}

@@ -18,12 +18,16 @@ pub struct MembershipConfig {
     /// Days a deleted member or service account stays restorable before the
     /// purge job deletes it for good.
     pub purge_after_days: u32,
+    /// Days before a membership or grant window closes that its holder is
+    /// told (`MembershipExpiring` / `GrantExpiring`). `0` tells no one.
+    pub expiry_notice_days: u32,
 }
 
 impl Default for MembershipConfig {
     fn default() -> Self {
         Self {
             purge_after_days: 30,
+            expiry_notice_days: 7,
         }
     }
 }

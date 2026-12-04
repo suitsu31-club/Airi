@@ -41,6 +41,9 @@ pub struct OrganizationRoleGrantEntity {
     pub valid_until: Option<PrimitiveDateTime>,
     /// UTC.
     pub created_at: PrimitiveDateTime,
+    /// UTC: the `valid_until` the last expiry notice announced; `None`
+    /// before the first.
+    pub noticed_valid_until: Option<PrimitiveDateTime>,
 }
 
 impl Entity for OrganizationRoleGrantEntity {}
@@ -61,6 +64,9 @@ pub struct GroupRoleGrantEntity {
     pub valid_until: Option<PrimitiveDateTime>,
     /// UTC.
     pub created_at: PrimitiveDateTime,
+    /// UTC: the `valid_until` the last expiry notice announced; `None`
+    /// before the first.
+    pub noticed_valid_until: Option<PrimitiveDateTime>,
 }
 
 impl Entity for GroupRoleGrantEntity {}
@@ -227,7 +233,8 @@ impl Execute<PgSource> for InsertOrganizationGrant {
                RETURNING "id", "role_id" AS "role_id: RoleId", "role_kind" AS "role_kind: RoleKind",
                    "subject_id" AS "subject_id: SubjectId",
                    "subject_kind" AS "subject_kind: SubjectKind",
-                   "group_id" AS "group_id: GroupId", "valid_from", "valid_until", "created_at""#,
+                   "group_id" AS "group_id: GroupId", "valid_from", "valid_until", "created_at",
+                   "noticed_valid_until""#,
             self.id,
             self.role as RoleId,
             self.role_kind as RoleKind,
@@ -266,7 +273,8 @@ impl Execute<PgSource> for FindOrganizationGrant {
             r#"SELECT "id", "role_id" AS "role_id: RoleId", "role_kind" AS "role_kind: RoleKind",
                    "subject_id" AS "subject_id: SubjectId",
                    "subject_kind" AS "subject_kind: SubjectKind",
-                   "group_id" AS "group_id: GroupId", "valid_from", "valid_until", "created_at"
+                   "group_id" AS "group_id: GroupId", "valid_from", "valid_until", "created_at",
+                   "noticed_valid_until"
                FROM "membership"."organization_role_grant"
                WHERE "role_id" = $1 AND "subject_id" IS NOT DISTINCT FROM $2
                    AND "group_id" IS NOT DISTINCT FROM $3
@@ -308,7 +316,8 @@ impl Execute<PgSource> for SetOrganizationGrantWindow {
                RETURNING "id", "role_id" AS "role_id: RoleId", "role_kind" AS "role_kind: RoleKind",
                    "subject_id" AS "subject_id: SubjectId",
                    "subject_kind" AS "subject_kind: SubjectKind",
-                   "group_id" AS "group_id: GroupId", "valid_from", "valid_until", "created_at""#,
+                   "group_id" AS "group_id: GroupId", "valid_from", "valid_until", "created_at",
+                   "noticed_valid_until""#,
             self.id,
             self.valid_from,
             self.valid_until,
@@ -365,7 +374,8 @@ impl Execute<PgSource> for OrganizationGrantsOfRole {
             r#"SELECT "id", "role_id" AS "role_id: RoleId", "role_kind" AS "role_kind: RoleKind",
                    "subject_id" AS "subject_id: SubjectId",
                    "subject_kind" AS "subject_kind: SubjectKind",
-                   "group_id" AS "group_id: GroupId", "valid_from", "valid_until", "created_at"
+                   "group_id" AS "group_id: GroupId", "valid_from", "valid_until", "created_at",
+                   "noticed_valid_until"
                FROM "membership"."organization_role_grant" WHERE "role_id" = $1"#,
             self.role as RoleId,
         )
@@ -458,7 +468,7 @@ impl Execute<PgSource> for InsertGroupGrant {
                VALUES ($1, $2, $3, $4, $5, $6)
                RETURNING "id", "role_id" AS "role_id: RoleId", "group_id" AS "group_id: GroupId",
                    "subject_id" AS "subject_id: SubjectId", "valid_from", "valid_until",
-                   "created_at""#,
+                   "created_at", "noticed_valid_until""#,
             self.id,
             self.role as RoleId,
             self.group as GroupId,
@@ -494,7 +504,7 @@ impl Execute<PgSource> for FindGroupGrant {
             GroupRoleGrantEntity,
             r#"SELECT "id", "role_id" AS "role_id: RoleId", "group_id" AS "group_id: GroupId",
                    "subject_id" AS "subject_id: SubjectId", "valid_from", "valid_until",
-                   "created_at"
+                   "created_at", "noticed_valid_until"
                FROM "membership"."group_role_grant"
                WHERE "role_id" = $1 AND "group_id" = $2 AND "subject_id" = $3
                FOR UPDATE"#,
@@ -534,7 +544,7 @@ impl Execute<PgSource> for SetGroupGrantWindow {
                SET "valid_from" = $2, "valid_until" = $3 WHERE "id" = $1
                RETURNING "id", "role_id" AS "role_id: RoleId", "group_id" AS "group_id: GroupId",
                    "subject_id" AS "subject_id: SubjectId", "valid_from", "valid_until",
-                   "created_at""#,
+                   "created_at", "noticed_valid_until""#,
             self.id,
             self.valid_from,
             self.valid_until,

@@ -1,0 +1,1 @@
+{{ cx.site_name }} の {{ kind.group_name }} のメンバー期間がまもなく終了します

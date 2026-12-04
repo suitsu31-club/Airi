@@ -31,6 +31,9 @@ pub struct GroupMembershipEntity {
     pub valid_until: Option<PrimitiveDateTime>,
     /// UTC.
     pub created_at: PrimitiveDateTime,
+    /// UTC: the `valid_until` the last expiry notice announced; `None`
+    /// before the first.
+    pub noticed_valid_until: Option<PrimitiveDateTime>,
 }
 
 impl Entity for GroupMembershipEntity {}
@@ -103,7 +106,7 @@ impl Execute<PgSource> for InsertGroupMembership {
                 ("group_id", "subject_id", "valid_from", "valid_until")
             VALUES ($1, $2, $3, $4)
             RETURNING "group_id" AS "group_id: GroupId", "subject_id" AS "subject_id: SubjectId",
-                "valid_from", "valid_until", "created_at""#,
+                "valid_from", "valid_until", "created_at", "noticed_valid_until""#,
             self.group as GroupId,
             self.subject as SubjectId,
             self.valid_from,
@@ -141,7 +144,7 @@ impl Execute<PgSource> for UpdateGroupMembershipWindow {
             r#"UPDATE "membership"."group_membership" SET "valid_from" = $3, "valid_until" = $4
             WHERE "group_id" = $1 AND "subject_id" = $2
             RETURNING "group_id" AS "group_id: GroupId", "subject_id" AS "subject_id: SubjectId",
-                "valid_from", "valid_until", "created_at""#,
+                "valid_from", "valid_until", "created_at", "noticed_valid_until""#,
             self.group as GroupId,
             self.subject as SubjectId,
             self.valid_from,
@@ -283,7 +286,7 @@ impl Execute<PgSource> for SubjectMemberships {
         sqlx::query_as!(
             GroupMembershipEntity,
             r#"SELECT "group_id" AS "group_id: GroupId", "subject_id" AS "subject_id: SubjectId",
-                "valid_from", "valid_until", "created_at"
+                "valid_from", "valid_until", "created_at", "noticed_valid_until"
             FROM "membership"."group_membership" WHERE "subject_id" = $1
             ORDER BY "group_id""#,
             self.subject as SubjectId,

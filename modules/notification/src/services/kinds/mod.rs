@@ -2,5 +2,7 @@
 //! submodule each. A hook in [`hooks`](crate::hooks) builds the kind from
 //! its source event.
 
+pub mod grant_expiring;
 pub mod invitation;
+pub mod membership_expiring;
 pub mod sign_in_locked;

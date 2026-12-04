@@ -56,6 +56,15 @@ impl From<rebac::Subject> for EventSubject {
     }
 }
 
+impl From<EventSubject> for rebac::Subject {
+    fn from(value: EventSubject) -> Self {
+        match value {
+            EventSubject::Member(id) => Self::Member(id),
+            EventSubject::ServiceAccount(id) => Self::ServiceAccount(id),
+        }
+    }
+}
+
 /// Why a membership or a grant is gone.
 #[derive(
     Debug,

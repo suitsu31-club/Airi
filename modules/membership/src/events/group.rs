@@ -2,8 +2,9 @@
 //! memberships.
 //!
 //! Every event is **public**, published by `membership` (`GroupService`,
-//! and the expiry job for an expired [`GroupMemberRemoved`]), and has no
-//! consumer yet.
+//! the expiry job for an expired [`GroupMemberRemoved`], and the
+//! expiry-notice job for [`MembershipExpiring`]). `notification` consumes
+//! [`MembershipExpiring`]; the others have no consumer yet.
 
 use super::{EventSubject, RemovalReason, event};
 use kanau::{RkyvMessageDe, RkyvMessageSer};
@@ -196,3 +197,33 @@ pub struct GroupMemberRemoved {
 }
 
 event!(GroupMemberRemoved, 7, GroupKey, group_id);
+
+/// **Public event**: a direct membership's window closes within the notice
+/// period (`@membership/lifecycle` `expiry_notice_days`). Published once
+/// per end: moving `valid_until` makes the new end due in turn.
+///
+/// Published by: `membership` (the expiry-notice job,
+/// `AnnounceExpiringWindows`)
+/// Consumed by: `notification` (`NotifyMembershipExpiring`)
+/// Route: topic `membership_group`, type tag `8`, keyed by [`GroupKey`]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+    RkyvMessageSer,
+    RkyvMessageDe,
+)]
+pub struct MembershipExpiring {
+    pub group_id: Uuid,
+    /// The group's name when the job ran.
+    pub group_name: String,
+    pub subject: EventSubject,
+    /// Unix milliseconds: when the membership ends.
+    pub valid_until_ms: i64,
+}
+
+event!(MembershipExpiring, 8, GroupKey, group_id);

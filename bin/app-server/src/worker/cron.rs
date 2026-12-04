@@ -10,7 +10,7 @@ use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use mailer::hooks::mail_retention::DeleteOldMailContent;
 use mailer::hooks::stale_mail::FailStaleMail;
-use membership::hooks::expiry::ExpireWindows;
+use membership::hooks::expiry::{AnnounceExpiringWindows, ExpireWindows};
 use membership::hooks::purge::{PurgeDeletedSubjects, PurgeUnenrolledMembers};
 use membership::services::authz_cache::MembershipDb;
 use notification::hooks::retention::DeleteOldDeliveryMessages;
@@ -43,6 +43,14 @@ pub fn start(services: &Services) -> CronRuntime {
             ExpireWindows::new(
                 s.provide::<MembershipDb, _>().clone(),
                 s.provide::<RedisDb<ReadWrite>, _>().clone(),
+                s.provide::<Publisher, _>().clone(),
+            )
+        })
+        .compose_cron_job(|s| {
+            AnnounceExpiringWindows::new(
+                s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+                s.provide::<RedisDb<ReadWrite>, _>().clone(),
+                s.provide::<ConfigLoader, _>().clone(),
                 s.provide::<Publisher, _>().clone(),
             )
         })

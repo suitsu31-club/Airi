@@ -174,12 +174,17 @@ manage-tool config set @notification/email '{"sender": "noreply"}'
 
 ## Notices
 
-| Kind                    | Source event                        | Recipient                                        | Mandatory |
-| ----------------------- | ----------------------------------- | ------------------------------------------------ | --------- |
-| `auth.sign_in_locked`   | `auth`'s `IdentifierLocked`         | the member                                       | yes       |
-| `membership.invitation` | `membership`'s `InvitationIssued`   | the invited member, at the invitation's address  | yes       |
+| Kind                              | Source event                        | Recipient                                        | Mandatory |
+| --------------------------------- | ----------------------------------- | ------------------------------------------------ | --------- |
+| `auth.sign_in_locked`             | `auth`'s `IdentifierLocked`         | the member                                       | yes       |
+| `membership.invitation`           | `membership`'s `InvitationIssued`   | the invited member, at the invitation's address  | yes       |
+| `membership.membership_expiring`  | `membership`'s `MembershipExpiring` | the member whose membership ends                 | no        |
+| `membership.grant_expiring`       | `membership`'s `GrantExpiring`      | the member holding the grant; none for a group   | no        |
 
 Whether a lockout tells the member at all, and how often, is `auth`'s
 setting (`@auth/fail_to_ban`: `notify_member`, `notify_interval_secs`).
+How many days before a membership or grant ends its holder is told is
+`membership`'s (`@membership/lifecycle`: `expiry_notice_days`, `0` for
+never).
 
 `templates/test_notice/` is a fixture of the unit tests, not a kind.

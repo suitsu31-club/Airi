@@ -1,8 +1,9 @@
 //! Topic `membership_grant`: role grants, of both kinds.
 //!
 //! Every event is **public**, published by `membership` (`RoleService`,
-//! `GroupService` for grants removed with their membership, and the expiry
-//! job), and has no consumer yet.
+//! `GroupService` for grants removed with their membership, the expiry
+//! job, and the expiry-notice job for [`GrantExpiring`]). `notification`
+//! consumes [`GrantExpiring`]; the others have no consumer yet.
 
 use super::{EventSubject, RemovalReason, event};
 use kanau::{RkyvMessageDe, RkyvMessageSer};
@@ -127,3 +128,39 @@ pub struct GrantRemoved {
 }
 
 event!(GrantRemoved, 3, GrantKey, grant_id);
+
+/// **Public event**: a grant's own window closes within the notice period
+/// (`@membership/lifecycle` `expiry_notice_days`). Published once per end:
+/// moving `valid_until` makes the new end due in turn. A group grant whose
+/// membership closes at or before it ends with the membership instead,
+/// announced by `MembershipExpiring`.
+///
+/// Published by: `membership` (the expiry-notice job,
+/// `AnnounceExpiringWindows`)
+/// Consumed by: `notification` (`NotifyGrantExpiring`)
+/// Route: topic `membership_grant`, type tag `4`, keyed by [`GrantKey`]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+    RkyvMessageSer,
+    RkyvMessageDe,
+)]
+pub struct GrantExpiring {
+    pub grant_id: Uuid,
+    pub role_id: Uuid,
+    /// The role's name when the job ran.
+    pub role_name: String,
+    pub holder: GrantHolder,
+    /// The name of the holder's group when the job ran; `None` for a
+    /// [`Subject`](GrantHolder::Subject) holder.
+    pub group_name: Option<String>,
+    /// Unix milliseconds: when the grant ends.
+    pub valid_until_ms: i64,
+}
+
+event!(GrantExpiring, 4, GrantKey, grant_id);

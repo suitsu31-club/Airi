@@ -7,7 +7,8 @@ SELECT
     "group_id" AS "group_id: GroupId",
     "valid_from",
     "valid_until",
-    "created_at"
+    "created_at",
+    "noticed_valid_until"
 FROM "membership"."organization_role_grant"
 WHERE ($1::uuid IS NULL OR "role_id" = $1)
   AND ($2::uuid IS NULL OR "subject_id" = $2)

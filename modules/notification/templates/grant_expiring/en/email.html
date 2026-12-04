@@ -1,0 +1,6 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}Hello {{ name }},{% else %}Hello,{% endif %}</p>
+<p>Your role <strong>{{ kind.role_name }}</strong>{% if let Some(group) = kind.group_name %} in <strong>{{ group }}</strong>{% endif %} on {{ cx.site_name }} ends at <strong>{{ kind.ends_at }}</strong>. After that, you can no longer do what it allows.</p>
+<p>If you still need it, ask an administrator to extend it before then.</p>
+{% endblock %}

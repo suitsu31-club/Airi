@@ -1,0 +1,1 @@
+{{ cx.site_name }} のロール「{{ kind.role_name }}」の期間がまもなく終了します

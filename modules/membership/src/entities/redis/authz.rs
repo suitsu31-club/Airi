@@ -99,5 +99,6 @@ pub const SUBJECT_AUTHZ: Cache<SubjectId, SubjectAuthz> =
 pub const GROUP_ANCESTORS: Cache<GroupId, GroupAncestors> =
     Cache::new("membership_group_ancestors", Duration::from_secs(300));
 
-/// Keeps the expiry job to one replica at a time (`"expiry"`).
+/// Keeps each validity-window job to one replica at a time: the expiry job
+/// (`"expiry"`) and the expiry-notice job (`"expiry_notice"`).
 pub const EXPIRY_LOCK: Lock<str> = Lock::new("membership_expiry", Duration::from_secs(120));

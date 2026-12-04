@@ -1143,6 +1143,7 @@ mod tests {
         let deleted_at = PrimitiveDateTime::new(epoch.date(), epoch.time());
         let config = MembershipConfig {
             purge_after_days: 2,
+            ..MembershipConfig::default()
         };
         assert_eq!(purge_after_unix_ms(deleted_at, &config), 172_800_000);
     }
