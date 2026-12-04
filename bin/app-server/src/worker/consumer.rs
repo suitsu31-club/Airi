@@ -15,10 +15,12 @@ use auth::events::sign_in::IdentifierLocked;
 use auth::hooks::member_lifecycle::MemberLifecycleHook;
 use base::hooks::Ignore;
 use mailer::hooks::delivery::DeliverQueuedMail;
+use membership::events::invitation::InvitationIssued;
 use membership::events::member::{
     MemberActivated, MemberCreated, MemberDeleted, MemberPurged, MemberReinstated, MemberRestored,
     MemberSuspended, MemberUpdated,
 };
+use notification::hooks::invitation_issued::NotifyInvitationIssued;
 use notification::hooks::sign_in_locked::NotifySignInLocked;
 use std::sync::Arc;
 use wakuwaku::deps::iggy::prelude::{Identifier, IggyClient, TopicClient};
@@ -60,6 +62,17 @@ pub async fn start(
             .compose_iggy_consumer::<_, MemberReinstated>(|_| Arc::new(Ignore))
             .compose_iggy_consumer::<_, MemberRestored>(|_| Arc::new(Ignore))
             .compose_iggy_consumer::<_, MemberPurged>(|_| Arc::new(Ignore))
+            .start(deps.iggy.clone(), config)
+            .await?;
+        runtimes.push(runtime);
+    }
+
+    // membership_invitation: `notification` mails an individual invitation
+    // to the address its creator gave.
+    if let Some(config) = topics.config::<InvitationIssued>().await? {
+        let (_, runtime) = services
+            .clone()
+            .iggy_consumer::<NotifyInvitationIssued<Channels>, InvitationIssued, _>()
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);
