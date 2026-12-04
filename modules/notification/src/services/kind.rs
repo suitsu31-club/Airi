@@ -22,6 +22,9 @@ pub enum Category {
 }
 
 impl Category {
+    /// Every category, in the order a recipient sees them.
+    pub const ALL: [Self; 3] = [Self::Security, Self::Membership, Self::Administration];
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Security => "security",

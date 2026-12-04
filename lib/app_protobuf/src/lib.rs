@@ -61,3 +61,12 @@ pub mod membership {
         tonic::include_proto!("app.membership.edge");
     }
 }
+
+/// The `notification` module: `proto/notification/`.
+pub mod notification {
+    /// The `api` services: callable by any authenticated caller, each call
+    /// guarded by the permission proof.
+    pub mod api {
+        tonic::include_proto!("app.notification.api");
+    }
+}

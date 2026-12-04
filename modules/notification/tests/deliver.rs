@@ -1,8 +1,9 @@
 //! `Deliver` sends each kind occurrence to each recipient on each channel
-//! once, records a recipient without an address as skipped, and skips a
-//! subject that doesn't exist; the lockout hook delivers a notice exactly
-//! for the events that ask for one; and an invitation goes to the address
-//! its event names, unverified as it is.
+//! once, records a recipient without an address as skipped, skips a
+//! subject that doesn't exist, and leaves out a channel the recipient turned
+//! off unless the kind is mandatory; the lockout hook delivers a notice
+//! exactly for the events that ask for one; and an invitation goes to the
+//! address its event names, unverified as it is.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database) and
 //! Redis (`REDIS_URL`, default `redis://127.0.0.1:6379`). No sender is
@@ -17,6 +18,7 @@ use kanau::processor::Processor;
 use mailer::services::mailer::MailerService;
 use membership::events::invitation::InvitationIssued;
 use membership::services::query::MembershipQueryService;
+use notification::entities::db::preference::{DeletePreference, UpsertPreference};
 use notification::hooks::invitation_issued::NotifyInvitationIssued;
 use notification::hooks::sign_in_locked::NotifySignInLocked;
 use notification::services::channel::ChannelKey;
@@ -74,6 +76,30 @@ impl EmailTemplates for Ping {
 }
 
 impl EmailKind for Ping {}
+
+/// A mandatory kind, one occurrence per `id`.
+struct Alarm {
+    id: Uuid,
+}
+
+impl NotificationKind for Alarm {
+    const KEY: &'static str = "test.alarm";
+    const CATEGORY: Category = Category::Security;
+    const MANDATORY: bool = true;
+    const DEFAULT_CHANNELS: &'static [ChannelKey] = &[EMAIL];
+
+    fn identity(&self, identity: &mut Identity) {
+        identity.push_uuid(self.id);
+    }
+}
+
+impl EmailTemplates for Alarm {
+    fn render_email(&self, cx: &RenderContext) -> askama::Result<RenderedEmail> {
+        Ping { id: self.id }.render_email(cx)
+    }
+}
+
+impl EmailKind for Alarm {}
 
 async fn redis() -> RedisDb<ReadWrite> {
     let connection = redis::Client::open(
@@ -228,6 +254,89 @@ async fn a_subject_that_does_not_exist_is_skipped(pool: PgPool) {
         .await
         .unwrap();
     assert!(deliveries(&pool, ghost).await.is_empty());
+}
+
+/// Turn `channel` on or off for `category`, as the preference RPC does.
+async fn prefer(
+    pool: &PgPool,
+    subject: Subject,
+    category: Category,
+    channel: ChannelKey,
+    enabled: bool,
+) {
+    let db: Db<PgSource, ReadWrite> = Db::new(PgSource::new(pool.clone()));
+    db.process(UpsertPreference {
+        subject,
+        category: category.as_str(),
+        channel: channel.0,
+        enabled,
+    })
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_channel_turned_off_gets_nothing_until_turned_back(pool: PgPool) {
+    let service = service(&pool).await;
+    let ann = member(&pool, "ann", true).await;
+    // The last choice wins.
+    prefer(&pool, ann, Category::Membership, EMAIL, true).await;
+    prefer(&pool, ann, Category::Membership, EMAIL, false).await;
+    // Another category's choice changes nothing here.
+    prefer(&pool, ann, Category::Security, EMAIL, true).await;
+
+    service
+        .process(Deliver {
+            kind: Ping { id: Uuid::now_v7() },
+            recipients: vec![ann],
+        })
+        .await
+        .unwrap();
+    assert!(deliveries(&pool, ann).await.is_empty());
+    assert!(mail(&pool, "ann@example.com").await.is_empty());
+
+    // Cleared: the kind's default channels apply again.
+    let db: Db<PgSource, ReadWrite> = Db::new(PgSource::new(pool.clone()));
+    let cleared = db
+        .process(DeletePreference {
+            subject: ann,
+            category: Category::Membership.as_str(),
+            channel: EMAIL.0,
+        })
+        .await
+        .unwrap();
+    assert!(cleared);
+    service
+        .process(Deliver {
+            kind: Ping { id: Uuid::now_v7() },
+            recipients: vec![ann],
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        deliveries(&pool, ann).await,
+        [("done".to_owned(), true, true)]
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_mandatory_kind_ignores_a_channel_turned_off(pool: PgPool) {
+    let service = service(&pool).await;
+    let ann = member(&pool, "ann", true).await;
+    prefer(&pool, ann, Category::Security, EMAIL, false).await;
+
+    service
+        .process(Deliver {
+            kind: Alarm { id: Uuid::now_v7() },
+            recipients: vec![ann],
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        deliveries(&pool, ann).await,
+        [("done".to_owned(), true, true)]
+    );
+    assert_eq!(mail(&pool, "ann@example.com").await.len(), 1);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
