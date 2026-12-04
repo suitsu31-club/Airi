@@ -6,16 +6,22 @@
 //!
 //! - [`SessionRpc`] — `SessionService`;
 //! - [`ServiceAccountSecretRpc`] — `ServiceAccountSecretService`;
-//! - [`PasskeyRpc`] — `PasskeyService`.
+//! - [`PasskeyRpc`] — `PasskeyService`;
+//! - [`PasswordRpc`] — `PasswordService`;
+//! - [`TotpRpc`] — `TotpService`: TOTP and recovery codes.
 //!
 //! Every handler runs the sequence of `membership`'s: `base::rpc::caller`,
 //! decode, [`base::rpc::guard`], then the service.
 
 pub(crate) mod convert;
 mod passkey;
+mod password;
 mod service_account_secret;
 mod session;
+mod totp;
 
 pub use passkey::PasskeyRpc;
+pub use password::PasswordRpc;
 pub use service_account_secret::ServiceAccountSecretRpc;
 pub use session::SessionRpc;
+pub use totp::TotpRpc;

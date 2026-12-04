@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package app.auth.edge;
+
+import "auth/edge/sign_in.proto";
+
+// TOTP and recovery codes in the sign-in flow, for the web server only.
+// Both are second factors: they check the member an earlier method
+// identified, at the SECOND_FACTOR step.
+//
+// Statuses are those of SignInService, and FAILED_PRECONDITION when the
+// flow's step offers no such method.
+service TotpSignInService {
+  // Check the six-digit code of the member's authenticator and report it to
+  // the flow. A code works once. Needs `x-client-ip`.
+  rpc CheckTotp(CheckTotpRequest) returns (CheckTotpResponse);
+  // Check one of the member's recovery codes, using it up, and report it to
+  // the flow. Case, spaces and dashes don't matter. Needs `x-client-ip`.
+  rpc CheckRecoveryCode(CheckRecoveryCodeRequest) returns (CheckRecoveryCodeResponse);
+}
+
+message CheckTotpRequest {
+  string flow = 1;
+  string code = 2;
+}
+
+message CheckTotpResponse {
+  // Whether the code counted. One that didn't is a failed attempt, and
+  // leaves the flow as it was.
+  bool accepted = 1;
+  // What the flow needs next; set when accepted.
+  SignInStep step = 2;
+}
+
+message CheckRecoveryCodeRequest {
+  string flow = 1;
+  string code = 2;
+}
+
+message CheckRecoveryCodeResponse {
+  bool accepted = 1;
+  SignInStep step = 2;
+}

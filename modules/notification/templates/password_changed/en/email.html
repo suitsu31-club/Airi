@@ -1,0 +1,6 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}Hello {{ name }},{% else %}Hello,{% endif %}</p>
+<p>A new password was set on your account at <strong>{{ kind.changed_at }}</strong>.{% if kind.sessions_ended > 0 %} Every other device signed in to your account was signed out ({{ kind.sessions_ended }} in all).{% endif %}</p>
+<p>If you set it, you don't need to do anything. If you didn't, someone else may be in your account: sign in another way, such as a passkey, set a new password and check your other sign-in methods. If you can't sign in, ask an administrator for help.</p>
+{% endblock %}

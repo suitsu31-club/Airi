@@ -42,6 +42,8 @@ pub enum RevocationReason {
     MemberDeleted,
     /// Its idle or absolute lifetime ran out; the cleanup job deleted it.
     Expired,
+    /// Its member set a password in another session.
+    PasswordChanged,
 }
 
 /// **Public event**: a session ended; its token no longer authenticates.

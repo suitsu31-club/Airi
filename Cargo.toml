@@ -135,6 +135,11 @@ webauthn-rs = { version = "0.6.2", features = [
 ] }
 # The option types webauthn-rs leaves out of its prelude.
 webauthn-rs-proto = "0.6.2"
+# Password hashes (Argon2id, PHC strings).
+argon2 = "0.6"
+# TOTP (RFC 6238) for the second factor; `otpauth` builds the URI enrolment
+# shows as a QR code.
+totp-rs = { version = "6.0", features = ["otpauth"] }
 
 # OpenTelemetry
 opentelemetry = { version = "0.33", features = ["metrics", "trace"] }
@@ -158,4 +163,12 @@ unicode-segmentation = "1.13"
 askama = "0.16"
 
 [profile.dev.package.sqlx-macros]
+opt-level = 3
+
+# Argon2 unoptimized takes seconds per password; the tests and a debug
+# app-server hash at the configured cost.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
 opt-level = 3

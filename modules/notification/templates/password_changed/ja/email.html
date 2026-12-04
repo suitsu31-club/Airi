@@ -1,0 +1,6 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}{{ name }} 様{% else %}こんにちは。{% endif %}</p>
+<p><strong>{{ kind.changed_at }}</strong> に、お使いのアカウントに新しいパスワードが設定されました。{% if kind.sessions_ended > 0 %}アカウントにサインインしていたほかの端末はすべてサインアウトされました（{{ kind.sessions_ended }} 件）。{% endif %}</p>
+<p>ご自身で設定した場合は、対応は必要ありません。心当たりがない場合は、第三者がアカウントを使っている可能性があります。パスキーなどほかの方法でサインインしてパスワードを設定し直し、ほかのサインイン方法もご確認ください。サインインできない場合は、管理者にお問い合わせください。</p>
+{% endblock %}

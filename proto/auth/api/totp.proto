@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package app.auth.api;
+
+import "google/protobuf/timestamp.proto";
+
+// The caller's own second factors besides passkeys: a TOTP authenticator
+// (an app showing six-digit codes) and recovery codes. A service account has
+// none: INVALID_ARGUMENT. Every change needs an authentication within the
+// last five minutes: FAILED_PRECONDITION `step-up required` otherwise.
+service TotpService {
+  // Begin enrolling an authenticator in the session this call is made with.
+  // Beginning again replaces an enrolment in progress.
+  rpc StartTotpEnrolment(StartTotpEnrolmentRequest) returns (StartTotpEnrolmentResponse);
+  // Finish it with the app's current code. The authenticator replaces the
+  // caller's last, and new recovery codes replace the caller's.
+  // FAILED_PRECONDITION when no enrolment is in progress (it runs out after
+  // ten minutes, and works once); INVALID_ARGUMENT for a wrong code, after
+  // which the enrolment still waits.
+  rpc ConfirmTotpEnrolment(ConfirmTotpEnrolmentRequest) returns (ConfirmTotpEnrolmentResponse);
+  // Remove the caller's authenticator; its recovery codes stay. NOT_FOUND
+  // when it has none.
+  rpc DeleteTotp(DeleteTotpRequest) returns (DeleteTotpResponse);
+  // Replace the caller's recovery codes with new ones.
+  rpc RegenerateRecoveryCodes(RegenerateRecoveryCodesRequest) returns (RegenerateRecoveryCodesResponse);
+  // The caller's authenticator and how many recovery codes it has left.
+  rpc GetSecondFactors(GetSecondFactorsRequest) returns (GetSecondFactorsResponse);
+}
+
+message StartTotpEnrolmentRequest {}
+
+message StartTotpEnrolmentResponse {
+  // The `otpauth://totp/...` URI to show as a QR code.
+  string uri = 1;
+  // The secret in base32, to type into an app by hand.
+  string secret = 2;
+}
+
+message ConfirmTotpEnrolmentRequest { string code = 1; }
+
+message ConfirmTotpEnrolmentResponse {
+  // The new recovery codes. Shown only here: each works once, in place of a
+  // TOTP code.
+  repeated string recovery_codes = 1;
+}
+
+message DeleteTotpRequest {}
+message DeleteTotpResponse {}
+message RegenerateRecoveryCodesRequest {}
+
+message RegenerateRecoveryCodesResponse {
+  // Shown only here.
+  repeated string recovery_codes = 1;
+}
+
+message GetSecondFactorsRequest {}
+
+message GetSecondFactorsResponse {
+  // When the authenticator was enrolled; unset without one.
+  google.protobuf.Timestamp totp_enrolled_at = 1;
+  // Unset: never used to sign in, or no authenticator.
+  google.protobuf.Timestamp totp_last_used_at = 2;
+  uint32 recovery_codes_left = 3;
+}

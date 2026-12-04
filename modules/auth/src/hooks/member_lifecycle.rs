@@ -35,6 +35,7 @@ impl MemberLifecycleHook {
         self.sessions
             .process(EndMemberSessions {
                 member: MemberId(member),
+                except: None,
                 reason,
             })
             .await?;

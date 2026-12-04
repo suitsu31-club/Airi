@@ -13,9 +13,10 @@
 //! `@base/site_metadata`.
 
 use auth::entities::db::passkey::{ListPasskeysOfMember, RecordPasskeyUse};
+use auth::services::STEP_UP_MAX_AGE_SECS;
 use auth::services::passkey::{
     FinishPasskeySignIn, FinishRegistration, ListPasskeys, PasskeyError, PasskeyService,
-    PasskeyView, RemovePasskey, STEP_UP_MAX_AGE_SECS, StartPasskeySignIn, StartRegistration,
+    PasskeyView, RemovePasskey, StartPasskeySignIn, StartRegistration,
 };
 use auth::services::session::SessionService;
 use auth::services::sign_in::{

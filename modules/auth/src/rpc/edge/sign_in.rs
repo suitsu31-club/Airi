@@ -2,7 +2,7 @@
 
 use crate::rpc::api::convert::auth_method_proto;
 use crate::services::sign_in::{
-    CompleteSignIn, FindStep, SignInService, StartSignIn, StartStepUp, Started, Step,
+    CompleteSignIn, FindStep, Reported, SignInService, StartSignIn, StartStepUp, Started, Step,
 };
 use app_protobuf::auth::edge as pb;
 use app_protobuf::auth::edge::sign_in_service_server::SignInService as SignInApi;
@@ -46,6 +46,15 @@ pub(super) fn step(step: Step) -> pb::SignInStep {
             .iter()
             .map(|method| auth_method_proto(method.auth_method()).into())
             .collect(),
+    }
+}
+
+/// The wire form of a report: whether the credential counted, and the
+/// step it led to.
+pub(super) fn reported(reported: Reported) -> (bool, Option<pb::SignInStep>) {
+    match reported {
+        Reported::Accepted(next) => (true, Some(step(next))),
+        Reported::Rejected => (false, None),
     }
 }
 

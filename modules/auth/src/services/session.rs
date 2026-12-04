@@ -177,11 +177,13 @@ pub struct RevokeMemberSessions {
     pub guard: Guard<MemberObject, Allowed<WriteSessions, MemberObject>>,
 }
 
-/// End every session of `member` for `reason`. Unguarded: for the hooks
-/// that react to the member's lifecycle. Idempotent; answers how many
-/// ended.
+/// End every session of `member` but `except`, for `reason`. Unguarded:
+/// for the hooks that react to the member's lifecycle, and the services
+/// that change its credentials. Idempotent; answers how many ended.
 pub struct EndMemberSessions {
     pub member: MemberId,
+    /// The session to keep: the one a credential was changed in.
+    pub except: Option<Uuid>,
     pub reason: RevocationReason,
 }
 
@@ -486,12 +488,23 @@ impl Processor<EndMemberSessions> for SessionService {
 
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, input: EndMemberSessions) -> Result<u64, Error> {
-        let deleted = self
-            .db
-            .process(DeleteSessionsOfMember {
-                member_id: input.member,
-            })
-            .await?;
+        let deleted = match input.except {
+            Some(keep) => {
+                self.db
+                    .process(DeleteOtherSessionsOfMember {
+                        member_id: input.member,
+                        keep,
+                    })
+                    .await?
+            }
+            None => {
+                self.db
+                    .process(DeleteSessionsOfMember {
+                        member_id: input.member,
+                    })
+                    .await?
+            }
+        };
         self.announce(deleted, input.reason).await
     }
 }

@@ -59,6 +59,9 @@ blake3 = { workspace = true }
 rand = { workspace = true }
 webauthn-rs = { workspace = true }
 webauthn-rs-proto = { workspace = true }
+argon2 = { workspace = true }
+totp-rs = { workspace = true }
+unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 # A software authenticator: the passkey tests answer real ceremonies.

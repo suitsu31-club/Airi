@@ -12,6 +12,7 @@ pub const CONFIGS: &[ConfigEntry] = &[
     ConfigEntry::of::<SessionConfig>(),
     ConfigEntry::of::<PolicyConfig>(),
     ConfigEntry::of::<FailToBanConfig>(),
+    ConfigEntry::of::<PasswordConfig>(),
 ];
 
 /// `@auth/session`: how long a session lives.
@@ -141,4 +142,44 @@ impl Default for FailToBanConfig {
 impl ModuleConfig for FailToBanConfig {
     const CONFIG_PREFIX: &'static str = "@auth";
     const CONFIG_KEY: &'static str = "fail_to_ban";
+}
+
+/// `@auth/password`: the rule new passwords follow, and how they are
+/// hashed.
+///
+/// Passwords are hashed with Argon2id; the defaults are OWASP's minimum
+/// (19 MiB, 2 passes, 1 lane). A stored hash keeps the parameters it was
+/// made with, so changing them affects new passwords at once, and every
+/// other password at its member's next sign-in, which rewrites its hash.
+/// Parameters Argon2 refuses (`memory_kib` under `8 * parallelism`, a `0`)
+/// fail every password operation until fixed.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct PasswordConfig {
+    /// The fewest characters a new password may have. Passwords already
+    /// set keep working when it grows. At most 256, the most a password
+    /// may have.
+    pub min_length: u32,
+    /// Argon2 memory cost, in KiB.
+    pub memory_kib: u32,
+    /// Argon2 time cost: passes over the memory.
+    pub iterations: u32,
+    /// Argon2 lanes.
+    pub parallelism: u32,
+}
+
+impl Default for PasswordConfig {
+    fn default() -> Self {
+        Self {
+            min_length: 12,
+            memory_kib: 19_456,
+            iterations: 2,
+            parallelism: 1,
+        }
+    }
+}
+
+impl ModuleConfig for PasswordConfig {
+    const CONFIG_PREFIX: &'static str = "@auth";
+    const CONFIG_KEY: &'static str = "password";
 }

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"auth\".\"totp\" SET \"last_used_step\" = $3, \"last_used_at\" = $4\n            WHERE \"member_id\" = $1 AND \"secret\" = $2 AND \"last_used_step\" < $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Int8",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e3d7393557a73febe4277c5ad82b1a8142cb62cc0ec88bd8706eb76e23409ab5"
+}

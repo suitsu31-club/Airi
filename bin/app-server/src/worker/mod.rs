@@ -24,9 +24,11 @@ use crate::settings::Settings;
 use anyhow::{Context, anyhow};
 use auth::services::authenticate::Authenticator;
 use auth::services::passkey::PasskeyService;
+use auth::services::password::PasswordService;
 use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
 use auth::services::sign_in::SignInService;
+use auth::services::totp::TotpService;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use clap::ValueEnum;
@@ -125,6 +127,8 @@ pub type Services = registry![
     ClientSecretService,
     ApplicationService,
     // auth
+    TotpService,
+    PasswordService,
     PasskeyService,
     SignInService,
     Authenticator,
@@ -304,6 +308,24 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
     })
     .compose_subservice(|s| {
         PasskeyService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<SignInService, _>().clone(),
+            s.provide::<MembershipQueryService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        PasswordService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+            s.provide::<SessionService, _>().clone(),
+            s.provide::<SignInService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        TotpService::new(
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
             s.provide::<RedisDb<ReadWrite>, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
