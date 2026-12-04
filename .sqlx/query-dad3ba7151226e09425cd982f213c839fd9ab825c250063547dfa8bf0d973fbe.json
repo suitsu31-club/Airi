@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE \"effective\" (\"group_id\", \"parent_id\") AS (\n    SELECT g.\"id\", g.\"parent_id\"\n    FROM \"membership\".\"group_membership\" AS gm\n    JOIN \"membership\".\"group\" AS g ON g.\"id\" = gm.\"group_id\"\n    WHERE gm.\"subject_id\" = $1\n      AND (gm.\"valid_from\" IS NULL OR gm.\"valid_from\" <= $2)\n      AND (gm.\"valid_until\" IS NULL OR gm.\"valid_until\" > $2)\n  UNION\n    SELECT p.\"id\", p.\"parent_id\"\n    FROM \"effective\" AS e\n    JOIN \"membership\".\"group\" AS p ON p.\"id\" = e.\"parent_id\"\n)\nSELECT\n    og.\"role_kind\" AS \"role_kind!: RoleKind\",\n    rp.\"permission_name\" AS \"permission_name?: PermissionName\"\nFROM \"membership\".\"organization_role_grant\" AS og\nLEFT JOIN \"membership\".\"role_permission\" AS rp ON rp.\"role_id\" = og.\"role_id\"\nWHERE (og.\"subject_id\" = $1 OR og.\"group_id\" IN (SELECT \"group_id\" FROM \"effective\"))\n  AND (og.\"valid_from\" IS NULL OR og.\"valid_from\" <= $2)\n  AND (og.\"valid_until\" IS NULL OR og.\"valid_until\" > $2)\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "role_kind!: RoleKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "role_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "permission_name?: PermissionName",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.role_permission",
+            "name": "permission_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "dad3ba7151226e09425cd982f213c839fd9ab825c250063547dfa8bf0d973fbe"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"notification\".\"inbox_item\" SET \"read_at\" = (now() AT TIME ZONE 'UTC')\n            WHERE \"subject_id\" = $1 AND \"read_at\" IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e21eb10884c0c0e6f6776b31579473059b513ba6d4b41e1b1d4b068ee2de2304"
+}

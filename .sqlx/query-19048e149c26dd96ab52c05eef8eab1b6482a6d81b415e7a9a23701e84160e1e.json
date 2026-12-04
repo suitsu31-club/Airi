@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM \"auth\".\"session\" WHERE \"id\" = $1 AND \"member_id\" = $2\n            RETURNING \"token_hash\" AS \"token_hash: TokenHash\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "token_hash: TokenHash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "token_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "19048e149c26dd96ab52c05eef8eab1b6482a6d81b415e7a9a23701e84160e1e"
+}

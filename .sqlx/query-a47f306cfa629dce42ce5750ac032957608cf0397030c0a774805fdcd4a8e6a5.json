@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"membership\".\"group_role_grant\" AS g\nUSING \"membership\".\"group_membership\" AS gm, \"membership\".\"subject\" AS s\nWHERE gm.\"group_id\" = g.\"group_id\"\n  AND gm.\"subject_id\" = g.\"subject_id\"\n  AND s.\"id\" = g.\"subject_id\"\n  AND (g.\"valid_until\" <= $1 OR gm.\"valid_until\" <= $1)\nRETURNING\n    g.\"id\" AS \"id!\",\n    g.\"role_id\" AS \"role_id!: RoleId\",\n    g.\"group_id\" AS \"group_id!: GroupId\",\n    g.\"subject_id\" AS \"subject_id!: SubjectId\",\n    s.\"kind\" AS \"subject_kind!: SubjectKind\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role_id!: RoleId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "group_id!: GroupId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subject_id!: SubjectId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subject_kind!: SubjectKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.subject",
+            "name": "kind"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a47f306cfa629dce42ce5750ac032957608cf0397030c0a774805fdcd4a8e6a5"
+}

@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"membership\".\"contact_address\"\n    (\"id\", \"member_id\", \"address\", \"verified\", \"is_primary\")\nVALUES ($1, $2, $3, $4, NOT EXISTS (\n    SELECT 1 FROM \"membership\".\"contact_address\" WHERE \"member_id\" = $2\n))\nRETURNING\n    \"id\" AS \"id: ContactAddressId\",\n    \"member_id\" AS \"member_id: MemberId\",\n    \"address\" AS \"address: EmailAddress\",\n    \"verified\",\n    \"is_primary\",\n    \"created_at\",\n    \"is_notification\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: ContactAddressId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.contact_address",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "member_id: MemberId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.contact_address",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "address: EmailAddress",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.contact_address",
+            "name": "address"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "verified",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "membership.contact_address",
+            "name": "verified"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_primary",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "membership.contact_address",
+            "name": "is_primary"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.contact_address",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "is_notification",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "membership.contact_address",
+            "name": "is_notification"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ccf45213591d3cf8d7790f5f0fde80eb88bb7cb58fbaf913dcd77de2af61ed68"
+}

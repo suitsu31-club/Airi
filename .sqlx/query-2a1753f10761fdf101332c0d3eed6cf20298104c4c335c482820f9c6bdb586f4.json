@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"notification\".\"inbox_item\" WHERE \"created_at\" < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a1753f10761fdf101332c0d3eed6cf20298104c4c335c482820f9c6bdb586f4"
+}

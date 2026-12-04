@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"resource_kind\", \"resource_id\",\n                   \"owner_id\" AS \"owner_id: SubjectId\",\n                   \"owner_kind\" AS \"owner_kind: SubjectKind\",\n                   \"everyone\", \"created_at\", \"updated_at\"\n               FROM \"membership\".\"access_rule\"\n               WHERE \"resource_kind\" = $1 AND \"resource_id\" = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "resource_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.access_rule",
+            "name": "resource_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "resource_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.access_rule",
+            "name": "resource_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_id: SubjectId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.access_rule",
+            "name": "owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "owner_kind: SubjectKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.access_rule",
+            "name": "owner_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "everyone",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "membership.access_rule",
+            "name": "everyone"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.access_rule",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.access_rule",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "523bfd8758ae6a742c4e4f4b19094a5e28b3b6e107d669a1ded84e92a752f1c2"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"membership\".\"join_request\" (\"id\", \"group_id\", \"member_id\", \"expires_at\")\n            VALUES ($1, $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc98ea2edafaeecac70649cc9e74101a926880eb9f25134c6661f7766780f87f"
+}

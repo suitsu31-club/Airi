@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"member_id\" AS \"member_id: MemberId\",\n                \"application_id\" AS \"application_id: ApplicationId\", \"scopes\", \"granted_at\"\n            FROM \"connection\".\"consent\"\n            WHERE \"member_id\" = $1 AND \"application_id\" = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "member_id: MemberId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.consent",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "application_id: ApplicationId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.consent",
+            "name": "application_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scopes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "connection.consent",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "granted_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.consent",
+            "name": "granted_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e1d7c68845adf6ffd805533134af6d3ddde579abd7fe881eef003fe649a2d326"
+}

@@ -1,0 +1,126 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"id\",\n                \"delivery_id\" AS \"delivery_id: DeliveryId\",\n                \"subject_id\" AS \"subject_id: SubjectId\",\n                \"subject_kind\" AS \"subject_kind: SubjectKind\",\n                \"kind\",\n                \"title\",\n                \"body\",\n                \"created_at\",\n                \"read_at\"\n            FROM \"notification\".\"inbox_item\"\n            WHERE \"subject_id\" = $1 AND \"id\" < $2\n            ORDER BY \"id\" DESC LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.inbox_item",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "delivery_id: DeliveryId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.inbox_item",
+            "name": "delivery_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "subject_id: SubjectId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.inbox_item",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subject_kind: SubjectKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification.inbox_item",
+            "name": "subject_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification.inbox_item",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification.inbox_item",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification.inbox_item",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "notification.inbox_item",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "read_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "notification.inbox_item",
+            "name": "read_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "984a72c608ac8f6179c3fbdf6d6403a37be0000950f4654259e6a40814c917c5"
+}

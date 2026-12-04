@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"membership\".\"organization_role_grant\" AS o\nSET \"noticed_valid_until\" = n.\"valid_until\"\nFROM unnest($1::uuid[], $2::timestamp[]) AS n (\"id\", \"valid_until\")\nWHERE o.\"id\" = n.\"id\" AND o.\"valid_until\" = n.\"valid_until\"\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TimestampArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b4c83486c5887f72c39fa38ae2c282a8fce2f2e87ce9f54326d07df3198c4bfe"
+}

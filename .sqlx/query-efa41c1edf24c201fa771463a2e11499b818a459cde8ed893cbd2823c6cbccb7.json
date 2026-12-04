@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE \"ancestors\" (\"id\", \"parent_id\") AS (\n    SELECT \"id\", \"parent_id\"\n    FROM \"membership\".\"group\"\n    WHERE \"id\" = $1\n  UNION\n    SELECT p.\"id\", p.\"parent_id\"\n    FROM \"ancestors\" AS a\n    JOIN \"membership\".\"group\" AS p ON p.\"id\" = a.\"parent_id\"\n), \"organization_grants\" AS (\n    -- Root, or a role with the organization permission, open at $2.\n    SELECT og.\"subject_id\", og.\"group_id\"\n    FROM \"membership\".\"organization_role_grant\" AS og\n    WHERE (og.\"valid_from\" IS NULL OR og.\"valid_from\" <= $2)\n      AND (og.\"valid_until\" IS NULL OR og.\"valid_until\" > $2)\n      AND (\n          og.\"role_kind\" = 'root'\n          OR EXISTS (\n              SELECT 1\n              FROM \"membership\".\"role_permission\" AS rp\n              WHERE rp.\"role_id\" = og.\"role_id\" AND rp.\"permission_name\" = $3\n          )\n      )\n), \"granted_groups\" (\"id\") AS (\n    -- A grant on a group reaches the members of that group and of every\n    -- group under it.\n    SELECT \"group_id\"\n    FROM \"organization_grants\"\n    WHERE \"group_id\" IS NOT NULL\n  UNION\n    SELECT c.\"id\"\n    FROM \"granted_groups\" AS t\n    JOIN \"membership\".\"group\" AS c ON c.\"parent_id\" = t.\"id\"\n), \"holders\" (\"subject_id\") AS (\n    SELECT \"subject_id\"\n    FROM \"organization_grants\"\n    WHERE \"subject_id\" IS NOT NULL\n  UNION\n    SELECT gm.\"subject_id\"\n    FROM \"membership\".\"group_membership\" AS gm\n    WHERE gm.\"group_id\" IN (SELECT \"id\" FROM \"granted_groups\")\n      AND (gm.\"valid_from\" IS NULL OR gm.\"valid_from\" <= $2)\n      AND (gm.\"valid_until\" IS NULL OR gm.\"valid_until\" > $2)\n  UNION\n    -- A group role with the group permission, anchored at the group or a\n    -- group above it, through a direct membership there.\n    SELECT grg.\"subject_id\"\n    FROM \"membership\".\"group_role_grant\" AS grg\n    JOIN \"membership\".\"group_membership\" AS gm\n        ON gm.\"group_id\" = grg.\"group_id\" AND gm.\"subject_id\" = grg.\"subject_id\"\n    JOIN \"membership\".\"role_permission\" AS rp ON rp.\"role_id\" = grg.\"role_id\"\n    WHERE grg.\"group_id\" IN (SELECT \"id\" FROM \"ancestors\")\n      AND rp.\"permission_name\" = $4\n      AND (grg.\"valid_from\" IS NULL OR grg.\"valid_from\" <= $2)\n      AND (grg.\"valid_until\" IS NULL OR grg.\"valid_until\" > $2)\n      AND (gm.\"valid_from\" IS NULL OR gm.\"valid_from\" <= $2)\n      AND (gm.\"valid_until\" IS NULL OR gm.\"valid_until\" > $2)\n)\nSELECT m.\"id\" AS \"id!: MemberId\"\nFROM \"holders\" AS h\nJOIN \"membership\".\"member\" AS m ON m.\"id\" = h.\"subject_id\"\nWHERE m.\"state\" = 'active'\nORDER BY m.\"id\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: MemberId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.member",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "efa41c1edf24c201fa771463a2e11499b818a459cde8ed893cbd2823c6cbccb7"
+}

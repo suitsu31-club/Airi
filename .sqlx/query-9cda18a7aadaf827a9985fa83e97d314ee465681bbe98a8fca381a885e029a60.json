@@ -1,0 +1,98 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"id\", \"state\" AS \"state: SigningKeyState\", \"private_key\", \"created_at\",\n                \"activated_at\", \"retire_at\", \"retired_at\"\n            FROM \"connection\".\"signing_key\"\n            ORDER BY \"created_at\" DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.signing_key",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "state: SigningKeyState",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.signing_key",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "private_key",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "connection.signing_key",
+            "name": "private_key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.signing_key",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "activated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.signing_key",
+            "name": "activated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "retire_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.signing_key",
+            "name": "retire_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "retired_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.signing_key",
+            "name": "retired_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "9cda18a7aadaf827a9985fa83e97d314ee465681bbe98a8fca381a885e029a60"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"mailer\".\"smtp_sender\"\n            SET \"username_encrypted\" = $2, \"password_encrypted\" = $3,\n                \"updated_at\" = now() AT TIME ZONE 'UTC'\n            WHERE \"id\" = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1cffe0fc6a9c92c60206be9d3016bb45cf6fee26a6d0172090b68de3ac758cdb"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"membership\".\"permission\" (\"name\", \"scope\", \"access\", \"description\")\nSELECT p.\"name\", p.\"scope\", p.\"access\", p.\"description\"\nFROM unnest($1::text[], $2::text[], $3::text[], $4::text[])\n    AS p (\"name\", \"scope\", \"access\", \"description\")\nON CONFLICT (\"name\") DO UPDATE\nSET \"scope\" = excluded.\"scope\",\n    \"access\" = excluded.\"access\",\n    \"description\" = excluded.\"description\"\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9529aabc17e8866e854ff307f93a8401ba1d92aa49fb693b85d6eed8805edee8"
+}

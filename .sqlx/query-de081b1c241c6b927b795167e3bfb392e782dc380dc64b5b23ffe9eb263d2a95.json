@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"mailer\".\"send_box\"\n            SET \"message_content\" = NULL\n            WHERE \"created_at\" < $1\n              AND \"message_content\" IS NOT NULL\n              AND \"status\" NOT IN ('queued', 'held')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "de081b1c241c6b927b795167e3bfb392e782dc380dc64b5b23ffe9eb263d2a95"
+}

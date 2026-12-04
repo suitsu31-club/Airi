@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"group_id\" AS \"group_id: GroupId\" FROM \"membership\".\"access_rule_group\"\n               WHERE \"resource_kind\" = $1 AND \"resource_id\" = $2\n               ORDER BY \"group_id\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "group_id: GroupId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.access_rule_group",
+            "name": "group_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a483a2c70c8493843b5746fa8ce8742d06a0fbb5fc0417e90673bcc04cb9a1f5"
+}

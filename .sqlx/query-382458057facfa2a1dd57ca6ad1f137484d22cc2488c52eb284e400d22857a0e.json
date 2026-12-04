@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"membership\".\"contact_address\" SET \"is_primary\" = false\n            WHERE \"member_id\" = $1 AND \"is_primary\"\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "382458057facfa2a1dd57ca6ad1f137484d22cc2488c52eb284e400d22857a0e"
+}

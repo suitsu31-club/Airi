@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"membership\".\"role\" SET \"name\" = $2, \"description\" = $3, \"updated_at\" = $4\n               WHERE \"id\" = $1 AND \"kind\" = 'custom'\n               RETURNING \"id\" AS \"id: RoleId\", \"kind\" AS \"kind: RoleKind\",\n                   \"scope\" AS \"scope: Scope\", \"name\", \"description\", \"created_at\", \"updated_at\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: RoleId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.role",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: RoleKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.role",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scope: Scope",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.role",
+            "name": "scope"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.role",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.role",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.role",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.role",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c4c17d1183cebf8975aaab6f24a8bbd8990fb8bc5c7f03be04a266c801222b1a"
+}

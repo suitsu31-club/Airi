@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"notification\".\"inbox_item\"\n            SET \"read_at\" = coalesce(\"read_at\", now() AT TIME ZONE 'UTC')\n            WHERE \"id\" = $1 AND \"subject_id\" = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fa1af087c9f90f4940d246d0d0c9d4ae9a162fb3de53cd0e3a405022bbbac46b"
+}

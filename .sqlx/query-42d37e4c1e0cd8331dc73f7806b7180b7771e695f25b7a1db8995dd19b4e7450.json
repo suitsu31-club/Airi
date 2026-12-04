@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE \"tree\" (\"id\", \"depth\") AS (\n    SELECT \"id\", 1\n    FROM \"membership\".\"group\"\n    WHERE \"id\" = $1\n  UNION ALL\n    SELECT c.\"id\", t.\"depth\" + 1\n    FROM \"tree\" AS t\n    JOIN \"membership\".\"group\" AS c ON c.\"parent_id\" = t.\"id\"\n)\nSELECT \"id\" AS \"id!: GroupId\", \"depth\" AS \"depth!\"\nFROM \"tree\"\nORDER BY \"depth\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: GroupId",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "depth!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "42d37e4c1e0cd8331dc73f7806b7180b7771e695f25b7a1db8995dd19b4e7450"
+}

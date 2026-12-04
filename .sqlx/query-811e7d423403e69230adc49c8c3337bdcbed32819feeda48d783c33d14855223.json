@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"membership\".\"access_rule\"\n               WHERE \"resource_kind\" = $1 AND \"resource_id\" = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "811e7d423403e69230adc49c8c3337bdcbed32819feeda48d783c33d14855223"
+}

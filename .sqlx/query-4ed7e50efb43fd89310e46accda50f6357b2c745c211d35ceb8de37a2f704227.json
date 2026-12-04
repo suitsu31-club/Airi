@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"membership\".\"join_request\"\nSET \"state\" = $3, \"decided_by\" = $4, \"closed_at\" = $5\nWHERE \"group_id\" = $1\n  AND \"member_id\" = $2\n  AND \"state\" = 'pending'\n  AND \"expires_at\" > $5\nRETURNING \"id\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.join_request",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4ed7e50efb43fd89310e46accda50f6357b2c745c211d35ceb8de37a2f704227"
+}

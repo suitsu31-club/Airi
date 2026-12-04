@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"connection\".\"oidc_client_secret\" SET \"expires_at\" = $2 WHERE \"id\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dfb2bcc4726cfcf77393db112e127a744e85d2fb6d145e8269a1a30a27aa2465"
+}

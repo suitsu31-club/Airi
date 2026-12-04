@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE \"effective\" (\"group_id\", \"parent_id\", \"direct\") AS (\n    SELECT g.\"id\", g.\"parent_id\", true\n    FROM \"membership\".\"group_membership\" AS gm\n    JOIN \"membership\".\"group\" AS g ON g.\"id\" = gm.\"group_id\"\n    WHERE gm.\"subject_id\" = $1\n      AND (gm.\"valid_from\" IS NULL OR gm.\"valid_from\" <= $2)\n      AND (gm.\"valid_until\" IS NULL OR gm.\"valid_until\" > $2)\n  UNION\n    SELECT p.\"id\", p.\"parent_id\", false\n    FROM \"effective\" AS e\n    JOIN \"membership\".\"group\" AS p ON p.\"id\" = e.\"parent_id\"\n)\nSELECT \"group_id\" AS \"group_id!: GroupId\", bool_or(\"direct\") AS \"direct!\"\nFROM \"effective\"\nGROUP BY \"group_id\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "group_id!: GroupId",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "direct!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "095866d1a2e36f76f1d2b8f77968947e85d996456a121ecda983273b9dd24a42"
+}

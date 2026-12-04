@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"id\"\nFROM \"membership\".\"join_request\"\nWHERE \"group_id\" = $1\n  AND \"member_id\" = $2\n  AND \"state\" = 'pending'\n  AND \"expires_at\" > $3\nFOR UPDATE\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.join_request",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e1470274887bc360dad140473ba1184efdc636e016a764e22e8bded65ed3c1cf"
+}

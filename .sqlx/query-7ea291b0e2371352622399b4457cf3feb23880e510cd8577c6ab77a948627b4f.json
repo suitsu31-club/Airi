@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"connection\".\"signing_key\"\n            SET \"state\" = 'retired', \"private_key\" = NULL, \"retired_at\" = $2\n            WHERE \"id\" = ANY($1) AND \"state\" = 'retiring'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7ea291b0e2371352622399b4457cf3feb23880e510cd8577c6ab77a948627b4f"
+}

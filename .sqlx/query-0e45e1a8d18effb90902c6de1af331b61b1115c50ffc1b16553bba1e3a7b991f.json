@@ -1,0 +1,114 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"membership\".\"group\" SET \"parent_id\" = $2, \"updated_at\" = $3 WHERE \"id\" = $1\n            RETURNING \"id\" AS \"id: GroupId\", \"slug\", \"name\", \"description\",\n                \"parent_id\" AS \"parent_id: GroupId\", \"created_at\", \"updated_at\",\n                \"accepts_join_requests\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: GroupId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.\"group\"",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "slug",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.\"group\"",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.\"group\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.\"group\"",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "parent_id: GroupId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.\"group\"",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.\"group\"",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.\"group\"",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "accepts_join_requests",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "membership.\"group\"",
+            "name": "accepts_join_requests"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0e45e1a8d18effb90902c6de1af331b61b1115c50ffc1b16553bba1e3a7b991f"
+}

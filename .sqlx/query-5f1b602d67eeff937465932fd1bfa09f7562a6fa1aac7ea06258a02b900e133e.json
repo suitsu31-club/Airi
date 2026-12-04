@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"id\", \"role_id\" AS \"role_id: RoleId\" FROM \"membership\".\"group_role_grant\"\n            WHERE \"group_id\" = $1 AND \"subject_id\" = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role_id: RoleId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "role_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "5f1b602d67eeff937465932fd1bfa09f7562a6fa1aac7ea06258a02b900e133e"
+}

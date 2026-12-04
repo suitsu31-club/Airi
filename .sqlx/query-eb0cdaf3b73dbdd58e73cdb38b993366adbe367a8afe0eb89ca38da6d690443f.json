@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"mailer\".\"send_box\"\n            SET \"status\" = 'cancelled'\n            WHERE \"mail_id\" = $1 AND \"status\" = 'queued'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb0cdaf3b73dbdd58e73cdb38b993366adbe367a8afe0eb89ca38da6d690443f"
+}

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"notification\".\"delivery\" SET \"message\" = COALESCE(\"message\", $2)\n            WHERE \"id\" = $1\n            RETURNING \"message\" AS \"message!: StoredMessage\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message!: StoredMessage",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "notification.delivery",
+            "name": "message"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "5ce15f746bcc3d85c053074a815b5df4a3301104c5d1178b56b55d65b7cc5bed"
+}

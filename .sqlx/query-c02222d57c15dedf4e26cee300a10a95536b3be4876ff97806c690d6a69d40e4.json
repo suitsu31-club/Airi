@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"membership\".\"access_rule_role\" (\"resource_kind\", \"resource_id\", \"role_id\")\nSELECT $1, $2, r.\"id\"\nFROM unnest($3::uuid[]) AS r (\"id\")\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c02222d57c15dedf4e26cee300a10a95536b3be4876ff97806c690d6a69d40e4"
+}

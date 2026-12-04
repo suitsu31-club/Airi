@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"membership\".\"group_membership\"\n            WHERE \"group_id\" = $1 AND \"subject_id\" = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3ebba21733402564fd635a07bad5ac72add7f0a23694883de5d256775e11776a"
+}

@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"id\", \"application_id\" AS \"application_id: ApplicationId\",\n                \"secret_hash\" AS \"secret_hash: TokenHash\", \"created_at\", \"expires_at\"\n            FROM \"connection\".\"oidc_client_secret\"\n            WHERE \"secret_hash\" = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client_secret",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "application_id: ApplicationId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client_secret",
+            "name": "application_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "secret_hash: TokenHash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client_secret",
+            "name": "secret_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client_secret",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client_secret",
+            "name": "expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "60188b4e3cdcb3912b6c832ee5a73849e20bdb7c18181e017cc473c1d6ac66bf"
+}

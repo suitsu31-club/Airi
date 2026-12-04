@@ -1,0 +1,104 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO \"connection\".\"application\"\n                (\"id\", \"name\", \"icon_url\", \"launch_url\", \"protocol\", \"created_at\", \"updated_at\")\n            VALUES ($1, $2, $3, $4, 'oidc', $5, $5)\n            RETURNING\n                \"id\" AS \"id: ApplicationId\", \"name\", \"icon_url\", \"launch_url\",\n                \"protocol\" AS \"protocol: Protocol\", \"created_at\", \"updated_at\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: ApplicationId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.application",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.application",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "icon_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.application",
+            "name": "icon_url"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "launch_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.application",
+            "name": "launch_url"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "protocol: Protocol",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.application",
+            "name": "protocol"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.application",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.application",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "362df8b4192da82fecd421db302ddb3c4fcf0e6e8cc0b7d379ab310715c65225"
+}

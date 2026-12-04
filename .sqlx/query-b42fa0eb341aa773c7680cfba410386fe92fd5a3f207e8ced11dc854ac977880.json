@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"membership\".\"role\" WHERE \"id\" = $1 AND \"kind\" = 'custom'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b42fa0eb341aa773c7680cfba410386fe92fd5a3f207e8ced11dc854ac977880"
+}

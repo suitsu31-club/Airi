@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"membership\".\"join_request\" WHERE \"closed_at\" < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e7b84ae08ebf9fb3946f8fa84f2fe14f377dfd00576625ec41b036bc6bc13ccd"
+}

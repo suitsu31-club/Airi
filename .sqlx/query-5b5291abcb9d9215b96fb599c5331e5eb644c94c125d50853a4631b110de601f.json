@@ -1,0 +1,166 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"mailer\".\"smtp_sender\"\n            SET \"name\" = $2, \"address\" = $3, \"host\" = $4, \"port\" = $5, \"tls_mode\" = $6,\n                \"remark\" = $7,\n                \"updated_at\" = now() AT TIME ZONE 'UTC'\n            WHERE \"id\" = $1\n            RETURNING\n                \"id\" AS \"id: SmtpSenderId\", \"name\", \"address\" AS \"address: EmailAddress\",\n                \"host\", \"port\", \"tls_mode\" AS \"tls_mode: SmtpTlsMode\",\n                \"username_encrypted\" AS \"username_encrypted: SmtpSecret\",\n                \"password_encrypted\" AS \"password_encrypted: SmtpSecret\",\n                \"enabled\", \"remark\", \"created_at\", \"updated_at\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: SmtpSenderId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "address: EmailAddress",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "address"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "host",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "host"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "port",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "port"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "tls_mode: SmtpTlsMode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "tls_mode"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "username_encrypted: SmtpSecret",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "username_encrypted"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "password_encrypted: SmtpSecret",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "password_encrypted"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "remark",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "remark"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "mailer.smtp_sender",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5b5291abcb9d9215b96fb599c5331e5eb644c94c125d50853a4631b110de601f"
+}

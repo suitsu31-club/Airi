@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"membership\".\"contact_address\" SET \"is_notification\" = false\n            WHERE \"member_id\" = $1 AND \"is_notification\"\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fc63d04055b8110862af950f3603f8a87fef2458e8dc90bd7bd59732d964a036"
+}

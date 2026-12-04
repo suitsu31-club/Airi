@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"role_id\" AS \"role_id: RoleId\" FROM \"membership\".\"access_rule_role\"\n               WHERE \"resource_kind\" = $1 AND \"resource_id\" = $2\n               ORDER BY \"role_id\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "role_id: RoleId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.access_rule_role",
+            "name": "role_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ea878873aeeff29680618688c978e7454f2764b4baa9d4de5401b4dd737dfb83"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM \"membership\".\"contact_address\"\n            WHERE \"id\" = $1 AND \"member_id\" = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33e19bc73d04a60f5ded35b184fd72ea68fc2e1873865220d4eaabc4b338e35c"
+}

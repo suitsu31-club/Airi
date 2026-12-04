@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO \"membership\".\"invitation_tree\" (\"id\", \"inviter\", \"invitee\", \"invitation_id\")\n            VALUES ($1, $2, $3, $4)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "82fa1bbdd7fb777517fdc66c479fd756113fd3fbcce34af5391d5926fe5083c4"
+}

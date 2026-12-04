@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n    t.\"id\",\n    t.\"inviter\" AS \"inviter: SubjectId\",\n    s.\"kind\" AS \"inviter_kind?: SubjectKind\",\n    t.\"invitee\" AS \"invitee: MemberId\",\n    t.\"invitation_id\" AS \"invitation_id: InvitationId\",\n    t.\"created_at\"\nFROM \"membership\".\"invitation_tree\" AS t\nLEFT JOIN \"membership\".\"subject\" AS s ON s.\"id\" = t.\"inviter\"\nWHERE ($1::uuid IS NULL OR t.\"inviter\" = $1)\n  AND ($2::uuid IS NULL OR t.\"invitee\" = $2)\n  AND ($3::uuid IS NULL OR t.\"id\" < $3)\nORDER BY t.\"id\" DESC\nLIMIT $4\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation_tree",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "inviter: SubjectId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation_tree",
+            "name": "inviter"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "inviter_kind?: SubjectKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.subject",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "invitee: MemberId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation_tree",
+            "name": "invitee"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "invitation_id: InvitationId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation_tree",
+            "name": "invitation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation_tree",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "f12710907653dcb7f47a442ea7693e65277ce35dbda53401d194009809fa0fb2"
+}

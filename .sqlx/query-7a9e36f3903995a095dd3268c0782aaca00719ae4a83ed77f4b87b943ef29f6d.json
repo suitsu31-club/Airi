@@ -1,0 +1,196 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"mail_id\" AS \"mail_id: MailId\",\n                \"idempotency_key\" AS \"idempotency_key: IdempotencyKey\",\n                \"send_to_address\" AS \"send_to_address: EmailAddress\", \"send_to_name\",\n                \"send_as\" AS \"send_as: SmtpSenderId\", \"title\",\n                \"message_content\" AS \"message_content: MailContent\",\n                \"format\" AS \"format: EmailFormat\", \"status\" AS \"status: MailStatus\",\n                \"failure_reply\", \"created_at\", \"queued_at\", \"attempted_at\", \"sent_at\",\n                \"send_before_or_cancel\"\n            FROM \"mailer\".\"send_box\"\n            WHERE \"idempotency_key\" = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mail_id: MailId",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "mail_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "idempotency_key: IdempotencyKey",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "idempotency_key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "send_to_address: EmailAddress",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "send_to_address"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "send_to_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "send_to_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "send_as: SmtpSenderId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "send_as"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "message_content: MailContent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "message_content"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "format: EmailFormat",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "status: MailStatus",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "failure_reply",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "failure_reply"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "queued_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "queued_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "attempted_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "attempted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "sent_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "sent_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "send_before_or_cancel",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "send_before_or_cancel"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "7a9e36f3903995a095dd3268c0782aaca00719ae4a83ed77f4b87b943ef29f6d"
+}

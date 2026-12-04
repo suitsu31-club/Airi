@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"mailer\".\"send_box\"\n            SET \"status\" = 'sent', \"sent_at\" = now() AT TIME ZONE 'UTC'\n            WHERE \"mail_id\" = $1 AND \"status\" = 'queued'\n            RETURNING \"sent_at\" AS \"sent_at!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sent_at!",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "mailer.send_box",
+            "name": "sent_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "86a45ebc19cd3f814b7b9b98312722545622916a19a416705a78ce67d8289bee"
+}

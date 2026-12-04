@@ -1,0 +1,114 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"membership\".\"group_role_grant\"\n               SET \"valid_from\" = $2, \"valid_until\" = $3 WHERE \"id\" = $1\n               RETURNING \"id\", \"role_id\" AS \"role_id: RoleId\", \"group_id\" AS \"group_id: GroupId\",\n                   \"subject_id\" AS \"subject_id: SubjectId\", \"valid_from\", \"valid_until\",\n                   \"created_at\", \"noticed_valid_until\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role_id: RoleId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "group_id: GroupId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subject_id: SubjectId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "valid_from",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "valid_from"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "valid_until",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "valid_until"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "noticed_valid_until",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.group_role_grant",
+            "name": "noticed_valid_until"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "852e2aa80482756487472ed1e65a87984062919784199ef4bdba7d68f5e92ea9"
+}

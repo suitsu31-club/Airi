@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"connection\".\"signing_key\" SET \"state\" = 'active', \"activated_at\" = $2\n            WHERE \"id\" = $1 AND \"state\" = 'pending'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "206a34934c17d2f7990a1333e600c6f5ca0dce189659b69ce70096c4f378a91c"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO \"base\".\"module_config\" (\"key\", \"value\") VALUES ($1, $2)\n            ON CONFLICT (\"key\") DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c94d5fa671a471fa1afdfbb27a7108b45f775dff144a2ddb73759b7916f6f142"
+}

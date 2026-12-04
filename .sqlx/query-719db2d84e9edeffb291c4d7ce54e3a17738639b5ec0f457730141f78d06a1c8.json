@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE \"closure\" (\"group_id\", \"parent_id\") AS (\n    SELECT g.\"id\", g.\"parent_id\"\n    FROM \"membership\".\"group_membership\" AS gm\n    JOIN \"membership\".\"group\" AS g ON g.\"id\" = gm.\"group_id\"\n    WHERE gm.\"subject_id\" = $1\n  UNION\n    SELECT p.\"id\", p.\"parent_id\"\n    FROM \"closure\" AS c\n    JOIN \"membership\".\"group\" AS p ON p.\"id\" = c.\"parent_id\"\n),\n\"bounds\" (\"at\") AS (\n    SELECT unnest(ARRAY[\"valid_from\", \"valid_until\"])\n    FROM \"membership\".\"group_membership\"\n    WHERE \"subject_id\" = $1\n  UNION ALL\n    SELECT unnest(ARRAY[\"valid_from\", \"valid_until\"])\n    FROM \"membership\".\"group_role_grant\"\n    WHERE \"subject_id\" = $1\n  UNION ALL\n    SELECT unnest(ARRAY[\"valid_from\", \"valid_until\"])\n    FROM \"membership\".\"organization_role_grant\"\n    WHERE \"subject_id\" = $1 OR \"group_id\" IN (SELECT \"group_id\" FROM \"closure\")\n)\nSELECT min(\"at\") AS \"next\"\nFROM \"bounds\"\nWHERE \"at\" > $2\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "next",
+        "type_info": "Timestamp",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "719db2d84e9edeffb291c4d7ce54e3a17738639b5ec0f457730141f78d06a1c8"
+}

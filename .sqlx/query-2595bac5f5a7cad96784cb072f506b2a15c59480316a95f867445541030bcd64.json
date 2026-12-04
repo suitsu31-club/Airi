@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"mailer\".\"send_box\"\n            SET \"status\" = 'failed', \"failure_reply\" = $2\n            WHERE \"mail_id\" = $1 AND \"status\" = 'queued'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2595bac5f5a7cad96784cb072f506b2a15c59480316a95f867445541030bcd64"
+}

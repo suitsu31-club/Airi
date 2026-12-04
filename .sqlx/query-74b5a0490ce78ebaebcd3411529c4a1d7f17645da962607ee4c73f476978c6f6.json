@@ -1,0 +1,161 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n    i.\"id\" AS \"id: InvitationId\",\n    i.\"kind\" AS \"kind: InvitationKind\",\n    i.\"created_by\" AS \"created_by: SubjectId\",\n    s.\"kind\" AS \"created_by_kind?: SubjectKind\",\n    i.\"member_id\" AS \"member_id: MemberId\",\n    m.\"state\" AS \"member_state?: MemberState\",\n    i.\"group_id\" AS \"group_id: GroupId\",\n    i.\"max_uses\",\n    i.\"use_count\",\n    i.\"expires_at\",\n    i.\"revoked_at\",\n    i.\"created_at\"\nFROM \"membership\".\"invitation\" AS i\nLEFT JOIN \"membership\".\"subject\" AS s ON s.\"id\" = i.\"created_by\"\nLEFT JOIN \"membership\".\"member\" AS m ON m.\"id\" = i.\"member_id\"\nWHERE ($1::uuid IS NULL OR i.\"id\" < $1)\nORDER BY i.\"id\" DESC\nLIMIT $2\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: InvitationId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: InvitationKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_by: SubjectId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_by_kind?: SubjectKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.subject",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "member_id: MemberId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "member_state?: MemberState",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.member",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "group_id: GroupId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "max_uses",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation",
+            "name": "max_uses"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "use_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation",
+            "name": "use_count"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "revoked_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation",
+            "name": "revoked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.invitation",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "74b5a0490ce78ebaebcd3411529c4a1d7f17645da962607ee4c73f476978c6f6"
+}

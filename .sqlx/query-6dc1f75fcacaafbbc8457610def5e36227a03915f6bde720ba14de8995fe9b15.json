@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"permission_name\" AS \"permission_name: PermissionName\"\n               FROM \"membership\".\"role_permission\" WHERE \"role_id\" = $1\n               ORDER BY \"permission_name\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "permission_name: PermissionName",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.role_permission",
+            "name": "permission_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6dc1f75fcacaafbbc8457610def5e36227a03915f6bde720ba14de8995fe9b15"
+}

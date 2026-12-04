@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"mailer\".\"smtp_sender\" AS \"sender\"\n            SET \"username_encrypted\" = \"row\".\"new_username\",\n                \"password_encrypted\" = \"row\".\"new_password\"\n            FROM UNNEST($1::uuid[], $2::bytea[], $3::bytea[], $4::bytea[], $5::bytea[])\n                AS \"row\" (\"id\", \"old_username\", \"old_password\", \"new_username\", \"new_password\")\n            WHERE \"sender\".\"id\" = \"row\".\"id\"\n                AND \"sender\".\"username_encrypted\" = \"row\".\"old_username\"\n                AND \"sender\".\"password_encrypted\" = \"row\".\"old_password\"\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "ByteaArray",
+        "ByteaArray",
+        "ByteaArray",
+        "ByteaArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b3db901dca8c38223778adf6bfdcbac2822bdccf3ded3bcae331abb4e5e42d7"
+}

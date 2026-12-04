@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n    SELECT 1\n    FROM \"membership\".\"subject\" AS s\n    LEFT JOIN \"membership\".\"member\" AS m ON m.\"id\" = s.\"id\"\n    LEFT JOIN \"membership\".\"service_account\" AS sa ON sa.\"id\" = s.\"id\"\n    WHERE s.\"id\" = $1\n      AND s.\"kind\" = $2\n      AND COALESCE(m.\"state\", sa.\"state\") <> 'deleted'\n) AS \"undeleted!\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "undeleted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c9b93f6ec420d86415e247ec54c53d4cdcc6a3392e0418f3ddcd2c037821cee6"
+}

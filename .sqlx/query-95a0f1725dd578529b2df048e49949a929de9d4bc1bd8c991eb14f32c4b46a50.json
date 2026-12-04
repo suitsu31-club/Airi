@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO \"connection\".\"consent\" (\"member_id\", \"application_id\", \"scopes\", \"granted_at\")\n            VALUES ($1, $2, $3, $4)\n            ON CONFLICT (\"member_id\", \"application_id\")\n            DO UPDATE SET \"scopes\" = EXCLUDED.\"scopes\", \"granted_at\" = EXCLUDED.\"granted_at\"\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "TextArray",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "95a0f1725dd578529b2df048e49949a929de9d4bc1bd8c991eb14f32c4b46a50"
+}

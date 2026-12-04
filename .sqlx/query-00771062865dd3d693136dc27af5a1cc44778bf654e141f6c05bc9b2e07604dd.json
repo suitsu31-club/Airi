@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"membership\".\"role_permission\" (\"role_id\", \"permission_name\", \"scope\", \"role_kind\")\nSELECT $1, n.\"name\", $2, $3\nFROM unnest($4::text[]) AS n (\"name\")\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "00771062865dd3d693136dc27af5a1cc44778bf654e141f6c05bc9b2e07604dd"
+}

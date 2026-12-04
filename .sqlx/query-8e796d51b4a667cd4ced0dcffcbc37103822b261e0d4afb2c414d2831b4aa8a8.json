@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE \"chain\" (\"id\", \"parent_id\") AS (\n    SELECT \"id\", \"parent_id\"\n    FROM \"membership\".\"group\"\n    WHERE \"id\" = $1\n  UNION ALL\n    SELECT p.\"id\", p.\"parent_id\"\n    FROM \"chain\" AS c\n    JOIN \"membership\".\"group\" AS p ON p.\"id\" = c.\"parent_id\"\n)\nSELECT DISTINCT rp.\"permission_name\" AS \"permission_name!\"\nFROM \"membership\".\"organization_role_grant\" AS og\nJOIN \"chain\" AS c ON c.\"id\" = og.\"group_id\"\nJOIN \"membership\".\"role_permission\" AS rp ON rp.\"role_id\" = og.\"role_id\"\nWHERE og.\"valid_until\" IS NULL OR og.\"valid_until\" > $2\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "permission_name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.role_permission",
+            "name": "permission_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8e796d51b4a667cd4ced0dcffcbc37103822b261e0d4afb2c414d2831b4aa8a8"
+}

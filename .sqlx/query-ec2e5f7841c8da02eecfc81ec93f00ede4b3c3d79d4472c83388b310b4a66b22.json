@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"membership\".\"subject\" AS s\nUSING \"membership\".\"member\" AS m\nWHERE m.\"id\" = s.\"id\"\n  AND m.\"deleted_at\" <= $1\nRETURNING s.\"id\" AS \"id!: SubjectId\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: SubjectId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.subject",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ec2e5f7841c8da02eecfc81ec93f00ede4b3c3d79d4472c83388b310b4a66b22"
+}

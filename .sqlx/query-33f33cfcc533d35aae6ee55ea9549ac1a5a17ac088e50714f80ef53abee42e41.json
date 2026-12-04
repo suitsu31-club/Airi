@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM \"auth\".\"service_account_secret\"\n            WHERE \"id\" = $1 AND \"service_account_id\" = $2\n            RETURNING \"secret_hash\" AS \"secret_hash: TokenHash\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "secret_hash: TokenHash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "auth.service_account_secret",
+            "name": "secret_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "33f33cfcc533d35aae6ee55ea9549ac1a5a17ac088e50714f80ef53abee42e41"
+}

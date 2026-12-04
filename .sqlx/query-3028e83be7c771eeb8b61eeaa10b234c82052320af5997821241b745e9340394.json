@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"mailer\".\"send_box\"\n            SET \"status\" = 'failed', \"failure_reply\" = $2\n            WHERE \"status\" = 'queued'\n              AND GREATEST(\"queued_at\", \"attempted_at\") < $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3028e83be7c771eeb8b61eeaa10b234c82052320af5997821241b745e9340394"
+}

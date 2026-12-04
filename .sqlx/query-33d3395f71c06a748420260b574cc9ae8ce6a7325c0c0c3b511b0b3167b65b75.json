@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"membership\".\"invitation\" SET \"revoked_at\" = $2\n            WHERE \"id\" = $1 AND \"kind\" = 'public' AND \"revoked_at\" IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33d3395f71c06a748420260b574cc9ae8ce6a7325c0c0c3b511b0b3167b65b75"
+}

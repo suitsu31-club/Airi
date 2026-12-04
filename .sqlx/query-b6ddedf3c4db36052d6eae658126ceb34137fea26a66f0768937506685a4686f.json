@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.\"id\" AS \"id!: MemberId\"\nFROM \"membership\".\"member\" AS m\nWHERE m.\"state\" = 'active' AND m.\"username\" = lower($1)\nUNION ALL\nSELECT m.\"id\"\nFROM \"membership\".\"contact_address\" AS ca\nJOIN \"membership\".\"member\" AS m ON m.\"id\" = ca.\"member_id\"\nWHERE m.\"state\" = 'active' AND ca.\"verified\" AND lower(ca.\"address\") = lower($1)\nLIMIT 1\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: MemberId",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b6ddedf3c4db36052d6eae658126ceb34137fea26a66f0768937506685a4686f"
+}

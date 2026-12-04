@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n    \"id\" AS \"id: ServiceAccountId\",\n    \"state\" AS \"state: ServiceAccountState\",\n    \"username\",\n    \"display_name\",\n    \"created_at\",\n    \"updated_at\",\n    \"deleted_at\"\nFROM \"membership\".\"service_account\"\nWHERE ($1::uuid IS NULL OR \"id\" < $1)\n  AND ($2::text IS NULL OR \"state\" = $2)\n  AND (\n      $3::text IS NULL\n      OR \"username\" LIKE ($3 || '%') ESCAPE '\\'\n      OR \"display_name\" ILIKE ('%' || $3 || '%') ESCAPE '\\'\n  )\nORDER BY \"id\" DESC\nLIMIT $4\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: ServiceAccountId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.service_account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "state: ServiceAccountState",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.service_account",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.service_account",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.service_account",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.service_account",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.service_account",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "deleted_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.service_account",
+            "name": "deleted_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "3349519e087931a967a6a96df0b64e0e564222c24cbf4c95f874e03ad6ba99db"
+}

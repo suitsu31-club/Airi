@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n    SELECT 1\n    FROM \"membership\".\"subject\" AS s\n    LEFT JOIN \"membership\".\"member\" AS m ON m.\"id\" = s.\"id\"\n    LEFT JOIN \"membership\".\"service_account\" AS a ON a.\"id\" = s.\"id\"\n    WHERE s.\"id\" = $1\n      AND s.\"kind\" = $2\n      AND coalesce(m.\"state\", a.\"state\") = 'active'\n) AS \"active!\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "active!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e8bdc8a33ce469e31fbb596e3e77eb1ce3356c4f5df6e1a17596ad2871fc84f9"
+}

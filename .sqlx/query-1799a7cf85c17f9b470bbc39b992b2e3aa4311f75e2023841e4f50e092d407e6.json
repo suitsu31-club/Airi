@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"id\", \"token_hash\" AS \"token_hash: TokenHash\", \"member_id\" AS \"member_id: MemberId\",\n                \"created_at\", \"last_seen_at\", \"expires_at\", \"authenticated_at\",\n                \"auth_methods\" AS \"auth_methods: AuthMethods\", \"ip\" AS \"ip: IpAddr\", \"user_agent\"\n            FROM \"auth\".\"session\"\n            WHERE \"token_hash\" = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "token_hash: TokenHash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "token_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "member_id: MemberId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_seen_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "last_seen_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "authenticated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "authenticated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "auth_methods: AuthMethods",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "auth_methods"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "ip: IpAddr",
+        "type_info": "Inet",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "ip"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "user_agent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth.session",
+            "name": "user_agent"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "1799a7cf85c17f9b470bbc39b992b2e3aa4311f75e2023841e4f50e092d407e6"
+}

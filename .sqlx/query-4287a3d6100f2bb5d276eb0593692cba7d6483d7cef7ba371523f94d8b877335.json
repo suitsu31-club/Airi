@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"notification\".\"delivery\" SET \"message\" = NULL\n            WHERE \"created_at\" < $1 AND \"message\" IS NOT NULL AND \"status\" <> 'pending'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4287a3d6100f2bb5d276eb0593692cba7d6483d7cef7ba371523f94d8b877335"
+}

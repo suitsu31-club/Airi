@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"membership\".\"group_membership\" SET \"valid_from\" = $3, \"valid_until\" = $4\n            WHERE \"group_id\" = $1 AND \"subject_id\" = $2\n            RETURNING \"group_id\" AS \"group_id: GroupId\", \"subject_id\" AS \"subject_id: SubjectId\",\n                \"valid_from\", \"valid_until\", \"created_at\", \"noticed_valid_until\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "group_id: GroupId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_membership",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "subject_id: SubjectId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.group_membership",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "valid_from",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.group_membership",
+            "name": "valid_from"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "valid_until",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.group_membership",
+            "name": "valid_until"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.group_membership",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "noticed_valid_until",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.group_membership",
+            "name": "noticed_valid_until"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamp",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "61c00f2c883a041dde73c122af87b744c8bd4360a811f4a841941c24dc305300"
+}

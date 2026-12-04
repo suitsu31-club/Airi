@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"membership\".\"group_membership\" AS gm\nSET \"noticed_valid_until\" = n.\"valid_until\"\nFROM unnest($1::uuid[], $2::uuid[], $3::timestamp[])\n    AS n (\"group_id\", \"subject_id\", \"valid_until\")\nWHERE gm.\"group_id\" = n.\"group_id\"\n  AND gm.\"subject_id\" = n.\"subject_id\"\n  AND gm.\"valid_until\" = n.\"valid_until\"\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "TimestampArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b4907b1b5878959fccdfaa42757772ffb35962a2cc752ac559d8c802fa2e40d"
+}

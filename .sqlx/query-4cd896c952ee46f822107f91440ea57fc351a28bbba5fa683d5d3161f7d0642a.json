@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"id\", \"role_id\" AS \"role_id: RoleId\", \"role_kind\" AS \"role_kind: RoleKind\",\n                   \"subject_id\" AS \"subject_id: SubjectId\",\n                   \"subject_kind\" AS \"subject_kind: SubjectKind\",\n                   \"group_id\" AS \"group_id: GroupId\", \"valid_from\", \"valid_until\", \"created_at\",\n                   \"noticed_valid_until\"\n               FROM \"membership\".\"organization_role_grant\" WHERE \"role_id\" = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role_id: RoleId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "role_kind: RoleKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "role_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subject_id: SubjectId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subject_kind: SubjectKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "subject_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "group_id: GroupId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "valid_from",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "valid_from"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "valid_until",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "valid_until"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "noticed_valid_until",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "noticed_valid_until"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "4cd896c952ee46f822107f91440ea57fc351a28bbba5fa683d5d3161f7d0642a"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"membership\".\"role_permission\" AS rp\nUSING unnest($1::text[], $2::text[]) AS d (\"name\", \"scope\")\nWHERE rp.\"permission_name\" = d.\"name\"\n  AND rp.\"scope\" <> d.\"scope\"\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4db388a9a8cf24dd05caeec914c50686b70ff604c61a5cd10abd3a021a88410b"
+}

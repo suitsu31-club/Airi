@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"notification\".\"delivery\"\n            SET \"status\" = $2, \"finished_at\" = (now() AT TIME ZONE 'UTC')\n            WHERE \"id\" = $1 AND \"status\" = 'pending'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "027290920c165e43d94a5a9e5dde5bf3b65b4e6d1ffd5536d38da3cf350c3c14"
+}

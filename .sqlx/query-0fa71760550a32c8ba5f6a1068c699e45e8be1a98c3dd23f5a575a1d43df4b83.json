@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"id\", \"service_account_id\" AS \"service_account_id: ServiceAccountId\", \"name\",\n                \"secret_hash\" AS \"secret_hash: TokenHash\", \"created_at\", \"expires_at\",\n                \"last_used_at\"\n            FROM \"auth\".\"service_account_secret\"\n            WHERE \"id\" = $1 AND \"service_account_id\" = $2\n            FOR UPDATE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "auth.service_account_secret",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "service_account_id: ServiceAccountId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "auth.service_account_secret",
+            "name": "service_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth.service_account_secret",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "secret_hash: TokenHash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "auth.service_account_secret",
+            "name": "secret_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.service_account_secret",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.service_account_secret",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "last_used_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.service_account_secret",
+            "name": "last_used_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "0fa71760550a32c8ba5f6a1068c699e45e8be1a98c3dd23f5a575a1d43df4b83"
+}
