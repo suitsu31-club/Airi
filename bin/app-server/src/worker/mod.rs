@@ -30,6 +30,8 @@ use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use clap::ValueEnum;
 use connection::services::application::ApplicationService;
+use connection::services::authorization::AuthorizationService;
+use connection::services::authorization_code::AuthorizationCodeService;
 use connection::services::client_secret::ClientSecretService;
 use connection::services::oidc_metadata::OidcMetadataService;
 use connection::services::signing_key::SigningKeyService;
@@ -114,6 +116,8 @@ pub type Services = registry![
     InboxChannel,
     EmailChannel,
     // connection
+    AuthorizationService,
+    AuthorizationCodeService,
     OidcMetadataService,
     SigningKeyService,
     ClientSecretService,
@@ -312,6 +316,19 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<ConfigLoader, _>().clone(),
             s.provide::<RedisDb<ReadWrite>, _>().clone(),
             s.provide::<SigningKeyService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        AuthorizationCodeService::new(s.provide::<RedisDb<ReadWrite>, _>().clone())
+    })
+    .compose_subservice(|s| {
+        AuthorizationService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<Authenticator, _>().clone(),
+            s.provide::<ResourceAccessService, _>().clone(),
+            s.provide::<AuthorizationCodeService, _>().clone(),
         )
     })
     // notification

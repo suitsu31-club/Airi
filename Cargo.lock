@@ -354,6 +354,7 @@ version = "0.1.0-alpha"
 dependencies = [
  "anyhow",
  "app_protobuf",
+ "axum",
  "base",
  "base64 0.22.1",
  "blake3",
@@ -968,6 +969,7 @@ version = "0.1.0-alpha"
 dependencies = [
  "anyhow",
  "app_protobuf",
+ "auth",
  "aws-lc-rs",
  "axum",
  "base",

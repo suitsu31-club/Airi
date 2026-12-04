@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package app.connection.edge;
+
+// The pages of an OIDC authorization request, for the web server only.
+// `/authorize` (on the public HTTP listener) sends the browser to one of
+// them with `?request=<id>`; the page answers through these calls and then
+// sends the browser to `NextStep.location`. The end user's session goes as
+// `authorization: Bearer <session token>`.
+//
+// Pages, on the web origin:
+//   /oauth/sign-in?request=<id>   sign in; return_to is /oauth/continue?request=<id>
+//   /oauth/continue?request=<id>  calls ContinueAuthorization
+//   /oauth/consent?request=<id>   DescribeAuthorization, then AnswerConsent
+//   /oauth/denied?request=<id>    the application does not admit the member
+//   /oauth/error?error=<code>     unknown_client, invalid_redirect_uri,
+//                                 invalid_request, request_expired
+//
+// Statuses, besides those of the request itself:
+//
+// NOT_FOUND: no request has the ID; it expired (10 minutes) or finished.
+// Show /oauth/error?error=request_expired.
+//
+// UNAUTHENTICATED: AnswerConsent without a session.
+service AuthorizationService {
+  // What the request asks for, for the consent page.
+  rpc DescribeAuthorization(DescribeAuthorizationRequest) returns (AuthorizationDescription);
+  // Go on after a sign-in, with the session if there is one.
+  rpc ContinueAuthorization(ContinueAuthorizationRequest) returns (NextStep);
+  // The member's answer on the consent page.
+  rpc AnswerConsent(AnswerConsentRequest) returns (NextStep);
+  // The member gave up; the client gets `access_denied`.
+  rpc CancelAuthorization(CancelAuthorizationRequest) returns (NextStep);
+}
+
+enum NextStepKind {
+  NEXT_STEP_KIND_UNSPECIFIED = 0;
+  // Back to the client, with a code or an error.
+  NEXT_STEP_KIND_CLIENT = 1;
+  NEXT_STEP_KIND_SIGN_IN = 2;
+  NEXT_STEP_KIND_CONSENT = 3;
+  NEXT_STEP_KIND_ACCESS_DENIED = 4;
+  NEXT_STEP_KIND_ERROR = 5;
+}
+
+message NextStep {
+  NextStepKind kind = 1;
+  // An absolute URL: the client's redirect URI or a page of the web origin.
+  string location = 2;
+}
+
+message AuthorizationDescription {
+  string application_id = 1;
+  string application_name = 2;
+  optional string icon_url = 3;
+  // Sorted; always includes `openid`.
+  repeated string scopes = 4;
+  optional string login_hint = 5;
+}
+
+message DescribeAuthorizationRequest { string request = 1; }
+message ContinueAuthorizationRequest { string request = 1; }
+message AnswerConsentRequest { string request = 1; bool approve = 2; }
+message CancelAuthorizationRequest { string request = 1; }

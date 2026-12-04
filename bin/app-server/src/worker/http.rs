@@ -6,6 +6,7 @@ use super::Services;
 use crate::settings::Settings;
 use anyhow::Context;
 use connection::rpc::http::OidcHttp;
+use connection::services::authorization::AuthorizationService;
 use connection::services::oidc_metadata::OidcMetadataService;
 use tokio_util::sync::CancellationToken;
 
@@ -33,5 +34,9 @@ pub async fn serve(
 
 /// Every module's public endpoints. Paths nobody serves are `404`.
 fn router(services: &Services) -> axum::Router {
-    OidcHttp::new(services.provide::<OidcMetadataService, _>().clone()).router()
+    OidcHttp::new(
+        services.provide::<OidcMetadataService, _>().clone(),
+        services.provide::<AuthorizationService, _>().clone(),
+    )
+    .router()
 }

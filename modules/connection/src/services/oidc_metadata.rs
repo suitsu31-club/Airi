@@ -11,6 +11,7 @@ use crate::entities::redis::document::{
     CachedDocument, DISCOVERY_DOCUMENT, DOCUMENTS, JWKS_DOCUMENT,
 };
 use crate::services::signing_key::{PublishedSigningKeys, SigningKeyService};
+use crate::services::spec::SUPPORTED_SCOPES;
 use crate::utils::signing_key::ALGORITHM;
 use base::Error;
 use base::entities::redis::RedisDb;
@@ -65,12 +66,21 @@ pub struct RenderJwks;
 pub struct RenderDiscovery;
 
 /// The discovery document of `issuer`. Every URL in it starts with the
-/// issuer.
+/// issuer. Only what is implemented is listed.
 pub fn discovery_document(issuer: &Issuer) -> serde_json::Value {
     json!({
         "issuer": issuer.as_str(),
+        "authorization_endpoint": issuer.endpoint("/authorize"),
         "jwks_uri": issuer.endpoint("/jwks"),
+        "response_types_supported": ["code"],
+        "response_modes_supported": ["query"],
+        "scopes_supported": SUPPORTED_SCOPES,
+        "code_challenge_methods_supported": ["S256"],
         "id_token_signing_alg_values_supported": [ALGORITHM],
+        "authorization_response_iss_parameter_supported": true,
+        "request_parameter_supported": false,
+        // The default is `true`, so it must be said.
+        "request_uri_parameter_supported": false,
     })
 }
 
@@ -116,9 +126,18 @@ mod tests {
         assert_eq!(document["issuer"], "https://id.example.com/oidc");
         assert_eq!(document["jwks_uri"], "https://id.example.com/oidc/jwks");
         assert_eq!(
+            document["authorization_endpoint"],
+            "https://id.example.com/oidc/authorize"
+        );
+        assert_eq!(
             document["id_token_signing_alg_values_supported"],
             json!(["RS256"])
         );
+        assert_eq!(
+            document["code_challenge_methods_supported"],
+            json!(["S256"])
+        );
+        assert_eq!(document["request_uri_parameter_supported"], false);
         for (name, value) in document.as_object().unwrap() {
             if let Some(url) = value
                 .as_str()

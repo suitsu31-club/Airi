@@ -1,9 +1,12 @@
 //! Business logic: the application registry ([`application`],
 //! [`client_secret`]) and the rules an application's settings follow
 //! ([`spec`]); the keys that sign tokens ([`signing_key`]) and the OIDC
-//! documents ([`oidc_metadata`]).
+//! documents ([`oidc_metadata`]); the authorization endpoint
+//! ([`authorization`]) and its codes ([`authorization_code`]).
 
 pub mod application;
+pub mod authorization;
+pub mod authorization_code;
 pub mod client_secret;
 pub mod oidc_metadata;
 pub mod signing_key;
