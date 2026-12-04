@@ -1,0 +1,1 @@
+Welcome to {{ cx.site_name }}, {{ kind.name }}.

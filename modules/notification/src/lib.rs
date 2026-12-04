@@ -16,8 +16,10 @@
 //!   rendered form per channel and locale (askama templates under
 //!   `templates/`).
 //! - A **channel** ([`Channel`](services::channel::Channel)) reaches a
-//!   person; email ([`EmailChannel`](services::email::EmailChannel)) ships
-//!   here, through `mailer`. `app-server` fixes the set at compile time.
+//!   person; email ([`EmailChannel`](services::email::EmailChannel)), through
+//!   `mailer`, and the in-app inbox
+//!   ([`InboxChannel`](services::inbox::InboxChannel)) ship here.
+//!   `app-server` fixes the set at compile time.
 //! - Recipients are `rebac::Subject`s, looked up in `membership` when the
 //!   notice is delivered. Each turns channels on or off per category of
 //!   kinds ([`PreferenceService`](services::preference::PreferenceService));
@@ -25,14 +27,14 @@
 //!
 //! ## Module layout
 //!
-//! - [`entities`] — the `notification.delivery` and
-//!   `notification.preference` tables.
-//! - [`services`] — kinds, channels, the email channel, `Deliver` and
-//!   preferences.
+//! - [`entities`] — the `notification.delivery`, `notification.preference`
+//!   and `notification.inbox_item` tables.
+//! - [`services`] — kinds, channels, the email and inbox channels,
+//!   `Deliver`, preferences and the inbox.
 //! - [`hooks`] — the hooks that turn other modules' events into notices,
-//!   and the retention job.
-//! - [`rpc`] — the `api` services: the caller's own preferences.
-//! - [`config`] — the email sender and the retention period.
+//!   and the retention jobs.
+//! - [`rpc`] — the `api` services: the caller's own preferences and inbox.
+//! - [`config`] — the email sender and the retention periods.
 //! - [`utils`] — locale selection and time conversion.
 //!
 //! See `README.md` for adding a kind, a channel or a locale.

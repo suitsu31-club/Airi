@@ -41,6 +41,7 @@ use membership::services::service_account::ServiceAccountService;
 use notification::services::channel::ChannelKeys;
 use notification::services::deliver::NotificationService;
 use notification::services::email::EmailChannel;
+use notification::services::inbox::{InboxChannel, InboxService};
 use notification::services::preference::PreferenceService;
 use std::sync::Arc;
 use tokio::task::JoinSet;
@@ -87,14 +88,16 @@ macro_rules! registry {
 
 /// The channels notices go out on. Add a channel here; every kind then needs
 /// `Render` for it.
-pub type Channels = (EmailChannel,);
+pub type Channels = (EmailChannel, InboxChannel);
 
 /// What [`services`] registers, most recent first. Keep it in step with the
 /// chain there; the compiler rejects any difference.
 pub type Services = registry![
     // notification
+    InboxService,
     PreferenceService,
     NotificationService<Channels>,
+    InboxChannel,
     EmailChannel,
     // auth
     SignInService,
@@ -261,12 +264,16 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<ConfigLoader, _>().clone(),
         )
     })
+    .compose_subservice(|s| InboxChannel::new(s.provide::<Db<PgSource, ReadWrite>, _>().clone()))
     .compose_subservice(|s| {
         NotificationService::new(
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
             s.provide::<MembershipQueryService, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
-            (s.provide::<EmailChannel, _>().clone(),),
+            (
+                s.provide::<EmailChannel, _>().clone(),
+                s.provide::<InboxChannel, _>().clone(),
+            ),
         )
     })
     .compose_subservice(|s| {
@@ -274,7 +281,8 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
             <Channels as ChannelKeys>::KEYS,
         )
-    });
+    })
+    .compose_subservice(|s| InboxService::new(s.provide::<Db<PgSource, ReadWrite>, _>().clone()));
     Ok(services)
 }
 

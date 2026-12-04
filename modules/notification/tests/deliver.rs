@@ -1,9 +1,10 @@
 //! `Deliver` sends each kind occurrence to each recipient on each channel
 //! once, records a recipient without an address as skipped, skips a
 //! subject that doesn't exist, and leaves out a channel the recipient turned
-//! off unless the kind is mandatory; the lockout hook delivers a notice
-//! exactly for the events that ask for one; and an invitation goes to the
-//! address its event names, unverified as it is.
+//! off unless the kind is mandatory; the inbox stores one item per delivery;
+//! the lockout hook delivers a notice exactly for the events that ask for
+//! one; and an invitation goes to the address its event names, unverified as
+//! it is.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database) and
 //! Redis (`REDIS_URL`, default `redis://127.0.0.1:6379`). No sender is
@@ -18,6 +19,8 @@ use kanau::processor::Processor;
 use mailer::services::mailer::MailerService;
 use membership::events::invitation::InvitationIssued;
 use membership::services::query::MembershipQueryService;
+use notification::entities::db::delivery::DeliveryId;
+use notification::entities::db::inbox_item::InsertInboxItem;
 use notification::entities::db::preference::{DeletePreference, UpsertPreference};
 use notification::hooks::invitation_issued::NotifyInvitationIssued;
 use notification::hooks::sign_in_locked::NotifySignInLocked;
@@ -26,6 +29,7 @@ use notification::services::deliver::{Deliver, NotificationService};
 use notification::services::email::{
     EMAIL, EmailChannel, EmailKind, EmailTemplates, RenderedEmail,
 };
+use notification::services::inbox::{INBOX, InboxChannel, InboxKind, InboxMessage, InboxTemplates};
 use notification::services::kind::{Category, Identity, NotificationKind, RenderContext};
 use rebac::Subject;
 use sqlx::PgPool;
@@ -77,6 +81,17 @@ impl EmailTemplates for Ping {
 
 impl EmailKind for Ping {}
 
+impl InboxTemplates for Ping {
+    fn render_inbox(&self, _: &RenderContext) -> askama::Result<InboxMessage> {
+        Ok(InboxMessage {
+            title: format!("Notice {}", self.id),
+            body: "Something happened.".to_owned(),
+        })
+    }
+}
+
+impl InboxKind for Ping {}
+
 /// A mandatory kind, one occurrence per `id`.
 struct Alarm {
     id: Uuid,
@@ -101,6 +116,14 @@ impl EmailTemplates for Alarm {
 
 impl EmailKind for Alarm {}
 
+impl InboxTemplates for Alarm {
+    fn render_inbox(&self, cx: &RenderContext) -> askama::Result<InboxMessage> {
+        Ping { id: self.id }.render_inbox(cx)
+    }
+}
+
+impl InboxKind for Alarm {}
+
 async fn redis() -> RedisDb<ReadWrite> {
     let connection = redis::Client::open(
         std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".into()),
@@ -118,15 +141,17 @@ fn publisher() -> Publisher {
     Publisher::new(Arc::new(client), "airi").unwrap()
 }
 
-async fn service(pool: &PgPool) -> NotificationService<(EmailChannel,)> {
+/// The channel set `app-server` delivers on.
+async fn service(pool: &PgPool) -> NotificationService<(EmailChannel, InboxChannel)> {
     let db: Db<PgSource, ReadWrite> = Db::new(PgSource::new(pool.clone()));
     let loader = ConfigLoader::new(Db::new(PgSource::new(pool.clone())), redis().await);
     let email = EmailChannel::new(MailerService::new(db.clone(), publisher()), loader.clone());
+    let inbox = InboxChannel::new(db.clone());
     NotificationService::new(
         db,
         MembershipQueryService::new(Db::new(PgSource::new(pool.clone()))),
         loader,
-        (email,),
+        (email, inbox),
     )
 }
 
@@ -339,6 +364,66 @@ async fn a_mandatory_kind_ignores_a_channel_turned_off(pool: PgPool) {
     assert_eq!(mail(&pool, "ann@example.com").await.len(), 1);
 }
 
+/// `(kind, title, body)` of each inbox item of `subject`, oldest first.
+async fn inbox(pool: &PgPool, subject: Subject) -> Vec<(String, String, String)> {
+    sqlx::query_as(
+        r#"SELECT "kind", "title", "body" FROM "notification"."inbox_item"
+           WHERE "subject_id" = $1 ORDER BY "id""#,
+    )
+    .bind(subject.id())
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_inbox_stores_one_item_per_delivery(pool: PgPool) {
+    let service = service(&pool).await;
+    let ann = member(&pool, "ann", true).await;
+    // `Ping` defaults to email only; Ann adds the inbox.
+    prefer(&pool, ann, Category::Membership, INBOX, true).await;
+    let id = Uuid::now_v7();
+
+    service
+        .process(Deliver {
+            kind: Ping { id },
+            recipients: vec![ann],
+        })
+        .await
+        .unwrap();
+    let item = (
+        "test.deliver".to_owned(),
+        format!("Notice {id}"),
+        "Something happened.".to_owned(),
+    );
+    assert_eq!(inbox(&pool, ann).await, std::slice::from_ref(&item));
+    assert_eq!(mail(&pool, "ann@example.com").await.len(), 1);
+
+    // The channel ran again for the same delivery, as after a crash before
+    // the delivery was marked done: nothing more is stored.
+    let delivery: Uuid = sqlx::query_scalar(
+        r#"SELECT "id" FROM "notification"."delivery" WHERE "subject_id" = $1 AND "channel" = 'inbox'"#,
+    )
+    .bind(ann.id())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let db: Db<PgSource, ReadWrite> = Db::new(PgSource::new(pool.clone()));
+    let stored = db
+        .process(InsertInboxItem {
+            id: Uuid::now_v7(),
+            delivery_id: DeliveryId(delivery),
+            subject: ann,
+            kind: "test.deliver",
+            title: "Again".to_owned(),
+            body: "Again".to_owned(),
+        })
+        .await
+        .unwrap();
+    assert!(!stored);
+    assert_eq!(inbox(&pool, ann).await, [item]);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_lockout_is_told_to_its_member_only_when_the_event_asks(pool: PgPool) {
     let hook = NotifySignInLocked::create_service(service(&pool).await);
@@ -363,18 +448,24 @@ async fn a_lockout_is_told_to_its_member_only_when_the_event_asks(pool: PgPool) 
             .await
             .unwrap();
     }
-    let kinds: Vec<(String, String)> = sqlx::query_as(
-        r#"SELECT "kind", "status" FROM "notification"."delivery" WHERE "subject_id" = $1"#,
+    let channels: Vec<(String, String, String)> = sqlx::query_as(
+        r#"SELECT "kind", "channel", "status" FROM "notification"."delivery"
+           WHERE "subject_id" = $1 ORDER BY "channel""#,
     )
     .bind(ann.id())
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(
-        kinds,
-        [("auth.sign_in_locked".to_owned(), "done".to_owned())]
-    );
+    let done = |channel: &str| {
+        (
+            "auth.sign_in_locked".to_owned(),
+            channel.to_owned(),
+            "done".to_owned(),
+        )
+    };
+    assert_eq!(channels, [done("email"), done("inbox")]);
     assert_eq!(mail(&pool, "ann@example.com").await.len(), 1);
+    assert_eq!(inbox(&pool, ann).await.len(), 1);
 }
 
 /// An invited member, without names, with one unverified address.

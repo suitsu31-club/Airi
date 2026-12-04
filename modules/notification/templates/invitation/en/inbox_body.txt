@@ -1,0 +1,1 @@
+{% if let Some(inviter) = kind.inviter_name %}{{ inviter }} invited you{% else %}You are invited{% endif %} to create your account on {{ cx.site_name }}. Accept the invitation from the email sent to your address before {{ kind.expires_at }}.

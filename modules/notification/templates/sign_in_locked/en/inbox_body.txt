@@ -1,0 +1,1 @@
+Too many attempts to sign in to your account failed in a row, so new attempts are refused until {{ kind.locked_until }}. The last attempt came from {{ kind.ip }}. None of these attempts signed in. If they were not yours, someone else may be trying to get into your account; the lock holds them off too.

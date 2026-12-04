@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package app.notification.api;
+
+import "google/protobuf/timestamp.proto";
+import "membership/api/common.proto";
+
+// The caller's own in-app inbox: the notices delivered to them on the
+// `inbox` channel, kept for the configured retention period. IDs are UUID
+// strings.
+service InboxService {
+  // The caller's items, newest first.
+  rpc ListInboxItems(ListInboxItemsRequest) returns (ListInboxItemsResponse);
+  rpc CountUnreadInboxItems(CountUnreadInboxItemsRequest) returns (CountUnreadInboxItemsResponse);
+  // Mark one of the caller's items read; marking a read item again changes
+  // nothing. NOT_FOUND if the caller has no item with this ID.
+  rpc MarkInboxItemRead(MarkInboxItemReadRequest) returns (MarkInboxItemReadResponse);
+  rpc MarkAllInboxItemsRead(MarkAllInboxItemsReadRequest) returns (MarkAllInboxItemsReadResponse);
+}
+
+message InboxItem {
+  string id = 1;
+  // The notice's kind, e.g. `membership.membership_expiring`.
+  string kind = 2;
+  // Plain text in the caller's locale; show it as text, not markup.
+  string title = 3;
+  string body = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // Unset while unread.
+  google.protobuf.Timestamp read_at = 6;
+}
+
+message ListInboxItemsRequest { app.membership.api.PageRequest page = 1; }
+message ListInboxItemsResponse {
+  repeated InboxItem items = 1;
+  string next_page_token = 2;
+}
+message CountUnreadInboxItemsRequest {}
+message CountUnreadInboxItemsResponse { uint32 unread = 1; }
+message MarkInboxItemReadRequest { string item_id = 1; }
+message MarkInboxItemReadResponse {}
+message MarkAllInboxItemsReadRequest {}
+// How many items were unread.
+message MarkAllInboxItemsReadResponse { uint32 marked = 1; }

@@ -58,6 +58,8 @@ pub trait Channel: Clone + Send + Sync + 'static {
 #[derive(Debug)]
 pub struct ChannelDelivery<M> {
     pub delivery_id: DeliveryId,
+    /// `NotificationKind::KEY` of the notice.
+    pub kind: &'static str,
     /// The delivery row's `created_at` (UTC).
     pub requested_at: PrimitiveDateTime,
     pub subject: rebac::Subject,
@@ -213,6 +215,7 @@ where
     let outcome = channel
         .process(ChannelDelivery {
             delivery_id: row.id,
+            kind: K::KEY,
             requested_at: row.created_at,
             subject: notice.subject,
             recipient: notice.recipient.clone(),
