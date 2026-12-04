@@ -2,7 +2,7 @@
 //! types of the services. Every malformed value is [`Error::InvalidInput`].
 
 use crate::entities::db::group::GroupId;
-use crate::entities::db::role::RoleKind;
+use crate::entities::db::role::{RoleId, RoleKind};
 use crate::services::access::HolderObject;
 use crate::services::group::{GroupMembershipView, GroupView};
 use crate::services::invitation::{
@@ -321,6 +321,11 @@ pub(crate) fn effective_permissions(view: EffectivePermissionsView) -> pb::Effec
 /// A group ID string.
 pub(crate) fn group_id(text: &str) -> Result<GroupId, Error> {
     uuid(text).map(GroupId)
+}
+
+/// A role ID string.
+pub(crate) fn role_id(text: &str) -> Result<RoleId, Error> {
+    uuid(text).map(RoleId)
 }
 
 /// The wire form of an invitation kind.

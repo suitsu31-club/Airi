@@ -1,6 +1,7 @@
 //! Invitations: both kinds created, inspected, redeemed and revoked, the
-//! invitation tree, activation under a fixed username, the creator's
-//! authority at redemption, the attempt limit, and the queries behind them.
+//! presets an individual one comes with, the invitation tree, activation
+//! under a fixed username, the creator's authority at redemption, the
+//! attempt limit, and the queries behind them.
 //!
 //! The query tests need PostgreSQL only (`DATABASE_URL`; each test gets a
 //! fresh database). The service tests also need Redis (`REDIS_URL`, default
@@ -22,19 +23,28 @@ use membership::entities::db::invitation::{
 };
 use membership::entities::db::invitation_tree::ListInvitationTreePage;
 use membership::entities::db::member::{MemberId, MemberState};
+use membership::entities::db::role::RoleId;
 use membership::entities::db::subject::{SubjectId, SubjectKind};
 use membership::entities::redis::authz::SUBJECT_AUTHZ;
-use membership::permissions::{PERMISSIONS, ReadMembers, WriteMembers};
-use membership::services::access::{Allowed, GroupObject};
+use membership::permissions::{
+    PERMISSIONS, ReadMembers, WriteGrants, WriteGroupGrants, WriteMembers,
+};
+use membership::services::access::{
+    Allowed, GroupObject, GroupSubjectObject, HolderObject, OrgOrGroup,
+};
 use membership::services::authz_cache::membership_db;
+use membership::services::group::{GroupMemberWrite, GroupService};
 use membership::services::invitation::{
     CreateIndividualInvitation, CreatePublicInvitation, CreatedInvitation, InspectInvitation,
     InvitationError, InvitationService, InvitationStatus, InvitationView, InviteToGroup,
-    ListInvitationTree, ListInvitations, RedeemInvitation, Redeemed, RevokeInvitation,
+    ListInvitationTree, ListInvitations, PresetGroupGrant, PresetMembership,
+    PresetOrganizationGrant, Presets, RedeemInvitation, Redeemed, RevokeInvitation,
 };
 use membership::services::member::{ActivateMember, MemberService};
 use membership::services::page::PageRequest;
 use membership::services::resolver::PermissionResolver;
+use membership::services::role::RoleService;
+use membership::services::window::Window;
 use membership::utils::text::{VALID_DISPLAY_NAME, VALID_USERNAME};
 use membership::utils::token;
 use rebac::{Access, Action, AuthMethod, Caller, Object, Organization, Scope, Subject};
@@ -52,6 +62,7 @@ use wakuwaku::entity::{Db, ReadWrite};
 use wakuwaku::iggy::Publisher;
 use wakuwaku::proof::{CheckOrder, Predicate, Proven, prove};
 
+const ROOT_ROLE: &str = "00000000-0000-7000-8000-000000000001";
 const IDENTITY_ADMIN_ROLE: &str = "00000000-0000-7000-8000-000000000002";
 const GROUP_MAINTAINER_ROLE: &str = "00000000-0000-7000-8000-000000000003";
 const DAY: Duration = Duration::from_secs(86_400);
@@ -528,6 +539,8 @@ async fn env(pool: PgPool) -> Env {
             publisher.clone(),
             config.clone(),
             resolver.clone(),
+            GroupService::new(membership.clone(), publisher.clone(), resolver.clone()),
+            RoleService::new(membership.clone(), publisher.clone(), resolver.clone()),
         ),
         members: MemberService::new(membership, publisher, config),
         redis,
@@ -633,12 +646,86 @@ impl Env {
             .process(CreateIndividualInvitation {
                 guard: guard::<_, Allowed<WriteMembers, Organization>>(self, admin, Organization)
                     .await,
+                member: MemberId::generate(),
                 email: email.map(|address| address.parse().unwrap()),
                 username: username.map(|name| text(&VALID_USERNAME, name)),
                 display_name: None,
+                presets: Presets::default(),
                 expires_at: in_days(7),
             })
             .await
+    }
+
+    /// An individual invitation without an address whose member gets the ID
+    /// `member` and starts with `presets`.
+    async fn preset(
+        &self,
+        admin: Uuid,
+        member: MemberId,
+        presets: Presets,
+    ) -> Result<CreatedInvitation, InvitationError> {
+        self.invitations
+            .process(CreateIndividualInvitation {
+                guard: guard::<_, Allowed<WriteMembers, Organization>>(self, admin, Organization)
+                    .await,
+                member,
+                email: None,
+                username: None,
+                display_name: None,
+                presets,
+                expires_at: in_days(7),
+            })
+            .await
+    }
+
+    /// `subject` joins `group` within `window`, proven for `admin`.
+    async fn joins(
+        &self,
+        admin: Uuid,
+        subject: Subject,
+        group: Uuid,
+        window: Window,
+    ) -> PresetMembership {
+        let object = GroupSubjectObject {
+            group: GroupId(group),
+            subject,
+        };
+        PresetMembership {
+            guard: guard::<_, GroupMemberWrite>(self, admin, object).await,
+            window,
+        }
+    }
+
+    /// `member` holds the group role `role` in `group`, proven for `admin`.
+    async fn holds_in(
+        &self,
+        admin: Uuid,
+        member: MemberId,
+        group: Uuid,
+        role: &str,
+    ) -> PresetGroupGrant {
+        let object = GroupSubjectObject {
+            group: GroupId(group),
+            subject: Subject::Member(member.0),
+        };
+        PresetGroupGrant {
+            guard: guard::<_, OrgOrGroup<WriteGrants, WriteGroupGrants, GroupSubjectObject>>(
+                self, admin, object,
+            )
+            .await,
+            role: RoleId(role.parse().unwrap()),
+            window: Window::default(),
+        }
+    }
+
+    /// `member` holds the organization role `role`, proven for `admin`.
+    async fn holds(&self, admin: Uuid, member: MemberId, role: &str) -> PresetOrganizationGrant {
+        let holder = HolderObject::Subject(Subject::Member(member.0));
+        PresetOrganizationGrant {
+            guard: guard::<_, Allowed<WriteGrants, HolderObject>>(self, admin, holder).await,
+            role: RoleId(role.parse().unwrap()),
+            window: Window::default(),
+        }
     }
 
     async fn public(
@@ -954,4 +1041,96 @@ async fn attempts_are_limited_per_client_address(pool: PgPool) {
         env.redeem(&token::generate()).await,
         Err(InvitationError::Unavailable)
     ));
+}
+
+/// The roles `member` holds, in its groups and over the organization.
+async fn roles_of(pool: &PgPool, member: MemberId) -> BTreeSet<String> {
+    sqlx::query_scalar(
+        r#"SELECT "role_id"::text FROM "membership"."group_role_grant" WHERE "subject_id" = $1
+           UNION ALL
+           SELECT "role_id"::text FROM "membership"."organization_role_grant"
+           WHERE "subject_id" = $1"#,
+    )
+    .bind(member.0)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn presets_come_with_an_individual_invitation_or_not_at_all(pool: PgPool) {
+    let env = env(pool).await;
+    let admin = identity_admin(&env.pool, "admin").await;
+    let club = group(&env.pool, "club").await;
+    let month = Window {
+        from: None,
+        until: Some(in_days(30)),
+    };
+
+    let member = MemberId::generate();
+    let presets = Presets {
+        memberships: vec![
+            env.joins(admin, Subject::Member(member.0), club, month)
+                .await,
+        ],
+        group_grants: vec![
+            env.holds_in(admin, member, club, GROUP_MAINTAINER_ROLE)
+                .await,
+        ],
+        organization_grants: vec![env.holds(admin, member, IDENTITY_ADMIN_ROLE).await],
+    };
+    let created = env.preset(admin, member, presets).await.unwrap();
+    assert_eq!(created.invitation.member_id, Some(member));
+    let windowed: bool = sqlx::query_scalar(
+        r#"SELECT "valid_until" IS NOT NULL FROM "membership"."group_membership"
+           WHERE "group_id" = $1 AND "subject_id" = $2"#,
+    )
+    .bind(club)
+    .bind(member.0)
+    .fetch_one(&env.pool)
+    .await
+    .unwrap();
+    assert!(windowed);
+    assert_eq!(
+        roles_of(&env.pool, member).await,
+        BTreeSet::from([
+            GROUP_MAINTAINER_ROLE.to_owned(),
+            IDENTITY_ADMIN_ROLE.to_owned()
+        ])
+    );
+
+    // Only root grants root: the membership already added goes back with
+    // the invitation and its member.
+    let refused = MemberId::generate();
+    let presets = Presets {
+        memberships: vec![
+            env.joins(admin, Subject::Member(refused.0), club, Window::default())
+                .await,
+        ],
+        organization_grants: vec![env.holds(admin, refused, ROOT_ROLE).await],
+        ..Presets::default()
+    };
+    assert!(matches!(
+        env.preset(admin, refused, presets).await,
+        Err(InvitationError::Internal(Error::PermissionsDenied))
+    ));
+    assert!(!exists(&env.pool, SUBJECT_EXISTS, refused.0).await);
+    assert!(!exists(&env.pool, INVITEE_HAS_ROW, refused.0).await);
+
+    // A preset for someone else is refused before anything is created.
+    let stray = MemberId::generate();
+    let presets = Presets {
+        memberships: vec![
+            env.joins(admin, Subject::Member(admin), club, Window::default())
+                .await,
+        ],
+        ..Presets::default()
+    };
+    assert!(matches!(
+        env.preset(admin, stray, presets).await,
+        Err(InvitationError::Internal(Error::InvalidInput))
+    ));
+    assert!(!exists(&env.pool, SUBJECT_EXISTS, stray.0).await);
 }

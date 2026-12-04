@@ -7,11 +7,11 @@
 //!
 //! - An **individual** invitation is for one person. Its member is created
 //!   with it, `invited`: with the username the inviter may fix (reserving
-//!   it), and the address the invitation is mailed to ([`InvitationIssued`])
-//!   as its unverified primary address. Groups and grants are given to that
-//!   member like to any other, through `GroupService` and `RoleService`; they
-//!   apply once it is active. Redeeming hands the member to the enrolment
-//!   path, again and again until it is active; revoking deletes it.
+//!   it), the address the invitation is mailed to ([`InvitationIssued`]) as
+//!   its unverified primary address, and the groups and grants the inviter
+//!   presets ([`Presets`]), all of it or nothing. The grants count once the
+//!   member is active. Redeeming hands the member to the enrolment path,
+//!   again and again until it is active; revoking deletes it.
 //! - A **public** invitation is a link to share. Each redemption creates an
 //!   `invited` member who joins the invitation's group, at most `max_uses`
 //!   times, and only while its creator could still let that member in
@@ -46,7 +46,7 @@ use crate::entities::db::invitation_tree::{
 use crate::entities::db::member::{
     FindMember, InsertMember, LockMember, MemberEntity, MemberId, MemberState,
 };
-use crate::entities::db::role::RolePermissionEntity;
+use crate::entities::db::role::{RoleId, RolePermissionEntity};
 use crate::entities::db::service_account::{FindServiceAccount, ServiceAccountId};
 use crate::entities::db::subject::{
     DeleteSubject, InsertSubject, SubjectEntity, SubjectId, SubjectKind, subject_id, subject_of,
@@ -59,12 +59,18 @@ use crate::events::invitation::InvitationIssued;
 use crate::events::member::{MemberCreated, MemberPurged};
 use crate::permissions::{ReadMembers, WriteGroupMembers, WriteGroups, WriteMembers};
 use crate::services::access::{
-    Allowed, GroupObject, Guard, OrgOrGroup, same_caller, via_organization,
+    Allowed, GroupObject, GroupSubjectObject, Guard, HolderObject, OrgOrGroup, same_caller,
+    via_organization,
 };
 use crate::services::authz_cache::{AuthzReport, MembershipDb, committed};
+use crate::services::group::{AddGroupMember, GroupMemberWrite, GroupService};
 use crate::services::member::{bail, conflict_is_invalid, now_utc, try_run};
 use crate::services::page::{Page, PageRequest};
 use crate::services::resolver::{PermissionResolver, decide};
+use crate::services::role::{
+    GrantGroupRole, GrantOrganizationRole, GroupGrantGuard, OrganizationGrantGuard, RoleService,
+};
+use crate::services::window::Window;
 use crate::utils::text::{ValidDisplayName, ValidUsername};
 use crate::utils::time::unix_ms;
 use crate::utils::token::{self, MAX_TOKEN_LEN, TokenHash};
@@ -74,7 +80,7 @@ use base::entities::redis::{RedisDb, address_name};
 use base::rpc::resource_exhausted;
 use base::services::config::{ConfigLoader, LoadConfig};
 use kanau::processor::Processor;
-use rebac::{Organization, PermissionSpec, Subject, Target};
+use rebac::{Caller, Organization, PermissionSpec, Subject, Target};
 use sqlx::Postgres;
 use std::net::IpAddr;
 use std::time::{Duration, SystemTime};
@@ -98,6 +104,8 @@ pub struct InvitationService {
     publisher: Publisher,
     config: ConfigLoader,
     resolver: PermissionResolver,
+    groups: GroupService,
+    roles: RoleService,
 }
 
 impl InvitationService {
@@ -107,6 +115,8 @@ impl InvitationService {
         publisher: Publisher,
         config: ConfigLoader,
         resolver: PermissionResolver,
+        groups: GroupService,
+        roles: RoleService,
     ) -> Self {
         Self {
             db,
@@ -114,6 +124,8 @@ impl InvitationService {
             publisher,
             config,
             resolver,
+            groups,
+            roles,
         }
     }
 }
@@ -454,12 +466,17 @@ pub type CreateGuard = Guard<Organization, Allowed<WriteMembers, Organization>>;
 /// `membership.group.members.write` there.
 pub type InviteToGroup = OrgOrGroup<WriteGroups, WriteGroupMembers, GroupObject>;
 
-/// Create an individual invitation and its `invited` member. A taken
-/// username or an `expires_at` that isn't in the future is `InvalidInput`;
+/// Create an individual invitation and its `invited` member, with the
+/// groups and grants of `presets`: all of it, or nothing. A taken username,
+/// an `expires_at` that isn't in the future, or a preset guard of another
+/// caller or for another subject is `InvalidInput`;
 /// [`InvitationError::NotAllowed`] under `RegisterMode::Close`.
 #[derive(Debug)]
 pub struct CreateIndividualInvitation {
     pub guard: CreateGuard,
+    /// The ID the member gets, fresh ([`MemberId::generate`]): the presets'
+    /// guards name it.
+    pub member: MemberId,
     /// Where the invitation is mailed; it becomes the member's unverified
     /// primary address.
     pub email: Option<EmailAddress>,
@@ -467,8 +484,77 @@ pub struct CreateIndividualInvitation {
     pub username: Option<Proven<String, ValidUsername>>,
     /// A display name the invitee may change.
     pub display_name: Option<Proven<String, ValidDisplayName>>,
+    /// The groups and grants the member starts with.
+    pub presets: Presets,
     /// UTC.
     pub expires_at: PrimitiveDateTime,
+}
+
+/// The groups and grants an individual invitation's member starts with.
+/// Each is checked and applied as the operation it stands for, in this
+/// order, so a group grant needs its group among `memberships`. The first
+/// that fails withdraws the invitation, and its error is returned.
+#[derive(Debug, Default)]
+pub struct Presets {
+    /// As [`AddGroupMember`] adds them.
+    pub memberships: Vec<PresetMembership>,
+    /// As [`GrantGroupRole`] grants them.
+    pub group_grants: Vec<PresetGroupGrant>,
+    /// As [`GrantOrganizationRole`] grants them.
+    pub organization_grants: Vec<PresetOrganizationGrant>,
+}
+
+impl Presets {
+    /// Every guard comes from `caller` and names the member `member`;
+    /// `InvalidInput` otherwise.
+    fn check(&self, caller: &Caller, member: MemberId) -> Result<(), Error> {
+        let member = Subject::Member(member.0);
+        let memberships = self.memberships.iter().map(|preset| {
+            let action = preset.guard.subject();
+            (&action.caller, action.object.subject == member)
+        });
+        let group_grants = self.group_grants.iter().map(|preset| {
+            let action = preset.guard.subject();
+            (&action.caller, action.object.subject == member)
+        });
+        let organization_grants = self.organization_grants.iter().map(|preset| {
+            let action = preset.guard.subject();
+            (
+                &action.caller,
+                action.object == HolderObject::Subject(member),
+            )
+        });
+        for (by, names_member) in memberships.chain(group_grants).chain(organization_grants) {
+            same_caller(caller, by)?;
+            if !names_member {
+                return Err(Error::InvalidInput);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A group the member joins, within `window`.
+#[derive(Debug)]
+pub struct PresetMembership {
+    pub guard: Guard<GroupSubjectObject, GroupMemberWrite>,
+    pub window: Window,
+}
+
+/// A group role the member gets in the guard's group, within `window`.
+#[derive(Debug)]
+pub struct PresetGroupGrant {
+    pub guard: GroupGrantGuard,
+    pub role: RoleId,
+    pub window: Window,
+}
+
+/// An organization role the member gets, within `window`.
+#[derive(Debug)]
+pub struct PresetOrganizationGrant {
+    pub guard: OrganizationGrantGuard,
+    pub role: RoleId,
+    pub window: Window,
 }
 
 /// Create a public invitation to a group. Both guards come from the same
@@ -689,6 +775,65 @@ impl InvitationService {
             display_name: None,
         })
     }
+
+    /// Apply an individual invitation's presets, in order, until one fails.
+    async fn apply(&self, presets: Presets) -> Result<(), Error> {
+        for PresetMembership { guard, window } in presets.memberships {
+            self.groups
+                .process(AddGroupMember { guard, window })
+                .await?;
+        }
+        for PresetGroupGrant {
+            guard,
+            role,
+            window,
+        } in presets.group_grants
+        {
+            self.roles
+                .process(GrantGroupRole {
+                    guard,
+                    role,
+                    window,
+                })
+                .await?;
+        }
+        for PresetOrganizationGrant {
+            guard,
+            role,
+            window,
+        } in presets.organization_grants
+        {
+            self.roles
+                .process(GrantOrganizationRole {
+                    guard,
+                    role,
+                    window,
+                })
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Revoke the invitation `id`, as [`RevokeInvitation`] does.
+    async fn revoke(&self, id: InvitationId) -> Result<(), InvitationError> {
+        let revoke = Revocation {
+            invitation: id,
+            at: now_utc()?,
+        };
+        let revoked = committed(
+            self.db
+                .process(Transaction(RevokeFlow::Start(revoke)))
+                .await,
+        )?;
+        if let Revoked::Member(member) = revoked {
+            self.publisher
+                .publish(MemberPurged {
+                    member_id: member.0,
+                })
+                .await?;
+        }
+        Ok(())
+    }
 }
 
 impl Processor<CreateIndividualInvitation> for InvitationService {
@@ -700,6 +845,10 @@ impl Processor<CreateIndividualInvitation> for InvitationService {
         &self,
         input: CreateIndividualInvitation,
     ) -> Result<CreatedInvitation, InvitationError> {
+        let creator = input.guard.subject().caller.subject();
+        input
+            .presets
+            .check(&input.guard.subject().caller, input.member)?;
         let now = now_utc()?;
         if input.expires_at <= now {
             return Err(Error::InvalidInput.into());
@@ -708,9 +857,8 @@ impl Processor<CreateIndividualInvitation> for InvitationService {
         if !kind_allowed(site.site_register_mode, InvitationKind::Individual) {
             return Err(InvitationError::NotAllowed);
         }
-        let creator = input.guard.subject().caller.subject();
         let token = token::generate();
-        let member = MemberId::generate();
+        let member = input.member;
         let new = NewIndividual {
             invitation: InvitationId::generate(),
             member,
@@ -726,13 +874,24 @@ impl Processor<CreateIndividualInvitation> for InvitationService {
                 .process(Transaction(IssueIndividualFlow::Start(new)))
                 .await,
         )?;
-        let link = invitation_link(&site.web_origin, &token);
         self.publisher
             .publish(MemberCreated {
                 member_id: member.0,
                 invited: true,
             })
             .await?;
+        if let Err(refusal) = self.apply(input.presets).await {
+            // Its token was never handed out: nobody can have used it.
+            if let Err(error) = self.revoke(invitation.id).await {
+                tracing::error!(
+                    %error,
+                    invitation = %invitation.id.0,
+                    "could not withdraw an invitation whose preset failed"
+                );
+            }
+            return Err(refusal.into());
+        }
+        let link = invitation_link(&site.web_origin, &token);
         if let Some(address) = input.email {
             self.publisher
                 .publish(InvitationIssued {
@@ -845,23 +1004,7 @@ impl Processor<RevokeInvitation> for InvitationService {
 
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, input: RevokeInvitation) -> Result<(), InvitationError> {
-        let revoke = Revocation {
-            invitation: input.invitation,
-            at: now_utc()?,
-        };
-        let revoked = committed(
-            self.db
-                .process(Transaction(RevokeFlow::Start(revoke)))
-                .await,
-        )?;
-        if let Revoked::Member(member) = revoked {
-            self.publisher
-                .publish(MemberPurged {
-                    member_id: member.0,
-                })
-                .await?;
-        }
-        Ok(())
+        self.revoke(input.invitation).await
     }
 }
 

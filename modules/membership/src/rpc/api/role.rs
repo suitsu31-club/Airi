@@ -1,6 +1,7 @@
 //! `app.membership.api.RoleService`.
 
 use super::convert;
+use super::convert::role_id;
 use crate::entities::db::group::GroupId;
 use crate::entities::db::role::RoleId;
 use crate::permissions::{ReadGroup, ReadRoles, WriteGrants, WriteGroupGrants, WriteRoles};
@@ -47,8 +48,8 @@ macro_rules! holder {
     }};
 }
 
-type OrganizationGrantPredicate = Allowed<WriteGrants, HolderObject>;
-type GroupGrantPredicate = OrgOrGroup<WriteGrants, WriteGroupGrants, GroupSubjectObject>;
+pub(super) type OrganizationGrantPredicate = Allowed<WriteGrants, HolderObject>;
+pub(super) type GroupGrantPredicate = OrgOrGroup<WriteGrants, WriteGroupGrants, GroupSubjectObject>;
 
 impl RoleRpc {
     pub const fn new(roles: RoleService, resolver: PermissionResolver) -> Self {
@@ -75,10 +76,6 @@ impl RoleRpc {
         };
         guard::<_, GroupGrantPredicate>(&self.resolver, caller, object).await
     }
-}
-
-fn role_id(text: &str) -> Result<RoleId, Error> {
-    base::rpc::convert::uuid(text).map(RoleId)
 }
 
 #[tonic::async_trait]
