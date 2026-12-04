@@ -1,10 +1,34 @@
-//! Module configuration.
-//!
-//! Put the strongly typed configuration for this module here. The convention in
-//! this stack is to store configuration as JSON in the database (one row per
-//! key in a shared application-config table) and cache it in Redis so services
-//! can load it cheaply and read-only at runtime. The management CLI seeds the
-//! defaults; a refresh step copies the database value into the Redis cache.
-//!
-//! Define a `serde`-(de)serializable struct that implements `Default` and bind
-//! it to a stable config key:
+//! Module configuration, stored in `base.module_config` and read through
+//! [`ConfigLoader`](base::services::config::ConfigLoader).
+
+use base::ModuleConfig;
+use base::services::config::ConfigEntry;
+use serde::{Deserialize, Serialize};
+
+/// Every setting of this module, seeded and edited by `manage-tool`.
+pub const CONFIGS: &[ConfigEntry] = &[ConfigEntry::of::<ApplicationConnectionConfig>()];
+
+/// `@connection/application_connection`: how applications connect.
+#[derive(Debug, Clone, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ApplicationConnectionConfig {
+    /// The longest lifetime, in seconds, of the access and ID tokens of
+    /// every client; a client asks for at most this much. Also how long a
+    /// retiring signing key stays published, so every token it signed can
+    /// still be verified.
+    pub max_token_lifetime_secs: u32,
+}
+
+impl Default for ApplicationConnectionConfig {
+    fn default() -> Self {
+        Self {
+            // 1 day.
+            max_token_lifetime_secs: 86_400,
+        }
+    }
+}
+
+impl ModuleConfig for ApplicationConnectionConfig {
+    const CONFIG_PREFIX: &'static str = "@connection";
+    const CONFIG_KEY: &'static str = "application_connection";
+}

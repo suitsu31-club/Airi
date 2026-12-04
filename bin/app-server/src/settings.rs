@@ -69,6 +69,13 @@ pub struct Settings {
     #[arg(long, env = "EDGE_SECRET", hide_env_values = true)]
     pub edge_secret: Option<String>,
 
+    /// Address of the public HTTP listener (modes `http` and `all`): the
+    /// endpoints an external specification defines, such as OIDC. Publish
+    /// it on the web origin's host, so it receives the `__Host-` session
+    /// cookie.
+    #[arg(long, env = "HTTP_LISTEN", default_value = "0.0.0.0:8000")]
+    pub http_listen: SocketAddr,
+
     /// Address of the HTTP liveness and readiness probes (every mode).
     #[arg(long, env = "HEALTH_LISTEN", default_value = "0.0.0.0:8080")]
     pub health_listen: SocketAddr,

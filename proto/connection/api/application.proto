@@ -1,0 +1,135 @@
+syntax = "proto3";
+
+package app.connection.api;
+
+import "google/protobuf/timestamp.proto";
+
+// The applications members sign in to, and their OIDC clients. Reads need
+// `connection.applications.read`; changes need
+// `connection.applications.write`. IDs are UUID strings; an application's
+// ID is also its OIDC `client_id`.
+//
+// A new application admits only the caller who created it; change who may
+// use it with `app.membership.api.AccessRuleService` (resource kind
+// `connection.application`, resource ID the application's ID).
+service ApplicationService {
+  rpc CreateApplication(CreateApplicationRequest) returns (CreateApplicationResponse);
+  rpc GetApplication(GetApplicationRequest) returns (Application);
+  rpc ListApplications(ListApplicationsRequest) returns (ListApplicationsResponse);
+  // Replace every setting; the client type never changes.
+  rpc UpdateApplication(UpdateApplicationRequest) returns (Application);
+  rpc DeleteApplication(DeleteApplicationRequest) returns (DeleteApplicationResponse);
+  // Issue a new secret to a confidential client. Its newest unexpired
+  // secret expires `overlap_secs` from now (0: at once, at most 7 days),
+  // never later than it already would; older secrets are deleted.
+  rpc RotateClientSecret(RotateClientSecretRequest) returns (RotateClientSecretResponse);
+}
+
+enum ClientType {
+  CLIENT_TYPE_UNSPECIFIED = 0;
+  // Authenticates with a client secret.
+  CLIENT_TYPE_CONFIDENTIAL = 1;
+  // A native or browser app, which cannot keep a secret.
+  CLIENT_TYPE_PUBLIC = 2;
+}
+
+enum ConsentPolicy {
+  // Read as CONSENT_POLICY_EXPLICIT.
+  CONSENT_POLICY_UNSPECIFIED = 0;
+  // Members consent to the scopes the client requests.
+  CONSENT_POLICY_EXPLICIT = 1;
+  // An application of the organization itself: consent is skipped.
+  CONSENT_POLICY_FIRST_PARTY = 2;
+}
+
+// The settings of an OIDC client an administrator gives.
+message OidcClientSettings {
+  // 1–20 distinct absolute URIs without a fragment: `https`, `http` on a
+  // loopback host, or (public clients only) a private-use scheme with a `.`.
+  // Matched byte for byte.
+  repeated string redirect_uris = 1;
+  // At most 20, with the same rules.
+  repeated string post_logout_redirect_uris = 2;
+  // Must include `openid`; out of `openid`, `profile`, `email`,
+  // `offline_access`.
+  repeated string allowed_scopes = 3;
+  // Unset: 3600. 60 to the configured maximum.
+  optional uint32 access_token_lifetime_secs = 4;
+  // Unset: 3600. 60 to the configured maximum.
+  optional uint32 id_token_lifetime_secs = 5;
+  // Unset: 2592000 (30 days). 60 to 31536000 (365 days).
+  optional uint32 refresh_token_lifetime_secs = 6;
+  ConsentPolicy consent_policy = 7;
+}
+
+// A client secret, without its value.
+message ClientSecret {
+  string id = 1;
+  google.protobuf.Timestamp created_at = 2;
+  // Unset: valid until a rotation sets an end.
+  optional google.protobuf.Timestamp expires_at = 3;
+}
+
+message OidcClient {
+  string client_id = 1;
+  ClientType client_type = 2;
+  repeated string redirect_uris = 3;
+  repeated string post_logout_redirect_uris = 4;
+  repeated string allowed_scopes = 5;
+  uint32 access_token_lifetime_secs = 6;
+  uint32 id_token_lifetime_secs = 7;
+  uint32 refresh_token_lifetime_secs = 8;
+  ConsentPolicy consent_policy = 9;
+  // The unexpired secrets, newest first; empty in lists and for public
+  // clients.
+  repeated ClientSecret secrets = 10;
+}
+
+message Application {
+  string id = 1;
+  // 1–100 characters.
+  string name = 2;
+  optional string icon_url = 3;
+  // Where a portal sends a member to open the application.
+  optional string launch_url = 4;
+  OidcClient oidc = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message CreateApplicationRequest {
+  string name = 1;
+  optional string icon_url = 2;
+  optional string launch_url = 3;
+  ClientType client_type = 4;
+  OidcClientSettings oidc = 5;
+}
+
+message CreateApplicationResponse {
+  Application application = 1;
+  // The first client secret, for confidential clients only. Shown only here.
+  optional string client_secret = 2;
+}
+
+message GetApplicationRequest { string id = 1; }
+message ListApplicationsRequest {}
+message ListApplicationsResponse { repeated Application applications = 1; }
+
+message UpdateApplicationRequest {
+  string id = 1;
+  string name = 2;
+  optional string icon_url = 3;
+  optional string launch_url = 4;
+  OidcClientSettings oidc = 5;
+}
+
+message DeleteApplicationRequest { string id = 1; }
+message DeleteApplicationResponse {}
+
+message RotateClientSecretRequest { string application_id = 1; uint32 overlap_secs = 2; }
+
+message RotateClientSecretResponse {
+  ClientSecret secret = 1;
+  // The new secret itself. Shown only here.
+  string client_secret = 2;
+}

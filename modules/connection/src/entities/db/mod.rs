@@ -1,60 +1,62 @@
-//! PostgreSQL entities and queries.
-//!
-//! Put your database row structs and queries here — one submodule per table or
-//! aggregate (e.g. `pub mod user_account;`).
-//!
-//! The convention (`wakuwaku::entity`):
-//!
-//! - declare the table as an [`Entity`](wakuwaku::entity::Entity) marker type;
-//! - define a `sqlx::FromRow` struct for the row;
-//! - model each read or write as an input struct implementing
-//!   [`Query`](wakuwaku::entity::Query) (its effect: `Read<T>` / `Write<T>`)
-//!   and [`Execute<PgSource>`](wakuwaku::entity::Execute) (how it runs on a
-//!   PostgreSQL connection, failing with `sqlx::Error`).
-//!
-//! A query is run by a capability-typed handle,
-//! `Db<PgSource, ReadOnly | ReadWrite>`, which implements `Processor<Q>` for
-//! every query its capability covers: `db.process(FindExampleById { id })`.
-//! Sending a write query to a `ReadOnly` handle does not compile. Prefer the
-//! `sqlx::query!`/`query_as!` macros so queries are checked against the
-//! database at compile time.
-//!
-//! ```ignore
-//! use sqlx::PgConnection;
-//! use wakuwaku::entity::sqlx::backend::PgSource;
-//! use wakuwaku::entity::{Entity, Execute, Query, Read};
-//!
-//! /// The `base.example` table.
-//! pub struct Example;
-//! impl Entity for Example {}
-//!
-//! #[derive(Debug, Clone, sqlx::FromRow)]
-//! pub struct ExampleRow {
-//!     pub id: uuid::Uuid,
-//!     pub name: String,
-//! }
-//!
-//! pub struct FindExampleById {
-//!     pub id: uuid::Uuid,
-//! }
-//!
-//! impl Query for FindExampleById {
-//!     type Effect = Read<Example>;
-//! }
-//!
-//! impl Execute<PgSource> for FindExampleById {
-//!     type Output = Option<ExampleRow>;
-//!     type Error = sqlx::Error;
-//!
-//!     #[tracing::instrument(skip_all, err)]
-//!     async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
-//!         sqlx::query_as!(
-//!             ExampleRow,
-//!             r#"SELECT id, name FROM "base"."example" WHERE id = $1"#,
-//!             self.id
-//!         )
-//!         .fetch_optional(conn)
-//!         .await
-//!     }
-//! }
-//! ```
+//! PostgreSQL entities and queries: one submodule per table of the
+//! `connection` schema.
+
+/// A Rust enum for a `text` column restricted by `CHECK (... IN ...)`, with
+/// `as_str()` and `Type` / `Encode` / `Decode` for `Postgres` delegating to
+/// `&str`. Decoding an unknown value fails with a message naming the column.
+macro_rules! text_enum {
+    (
+        $(#[$meta:meta])*
+        pub enum $name:ident ($column:literal) {
+            $($(#[$variant_meta:meta])* $variant:ident = $text:literal),+ $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum $name {
+            $($(#[$variant_meta])* $variant),+
+        }
+
+        impl $name {
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $text),+
+                }
+            }
+        }
+
+        impl sqlx::Type<sqlx::Postgres> for $name {
+            fn type_info() -> sqlx::postgres::PgTypeInfo {
+                <&str as sqlx::Type<sqlx::Postgres>>::type_info()
+            }
+
+            fn compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
+                <&str as sqlx::Type<sqlx::Postgres>>::compatible(ty)
+            }
+        }
+
+        impl sqlx::Encode<'_, sqlx::Postgres> for $name {
+            fn encode_by_ref(
+                &self,
+                buf: &mut sqlx::postgres::PgArgumentBuffer,
+            ) -> Result<sqlx::encode::IsNull, sqlx::error::BoxDynError> {
+                <&str as sqlx::Encode<sqlx::Postgres>>::encode(self.as_str(), buf)
+            }
+        }
+
+        impl<'r> sqlx::Decode<'r, sqlx::Postgres> for $name {
+            fn decode(
+                value: sqlx::postgres::PgValueRef<'r>,
+            ) -> Result<Self, sqlx::error::BoxDynError> {
+                match <&str as sqlx::Decode<sqlx::Postgres>>::decode(value)? {
+                    $($text => Ok(Self::$variant),)+
+                    other => Err(format!(concat!("unknown ", $column, " {:?}"), other).into()),
+                }
+            }
+        }
+    };
+}
+
+pub mod application;
+pub mod client_secret;
+pub mod oidc_client;

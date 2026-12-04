@@ -12,6 +12,7 @@ independently.
 | `APP_MODE`      | Responsibility                                              |
 | --------------- | ----------------------------------------------------------- |
 | `grpc`          | Serve each module's `rpc` services over HTTP/2 on two listeners, `api` and `edge` (see [gRPC listeners](#grpc-listeners)). |
+| `http`          | Serve the public HTTP endpoints an external specification defines (OIDC, …) on `HTTP_LISTEN` (see [HTTP listener](#http-listener)). |
 | `consumer`      | Drive each module's event `hooks` from Apache Iggy (one consumer per topic, explicit partition list). |
 | `cron`          | Run each module's `CronJob`s in-process.                    |
 | `all` (default) | All of the above in one process, for small deployments.    |
@@ -35,6 +36,7 @@ Every setting is a flag or an environment variable (`app-server --help`).
 | `GRPC_API_LISTEN` | `0.0.0.0:50051` | `api` gRPC listener. |
 | `GRPC_EDGE_LISTEN` | `127.0.0.1:50052` | `edge` gRPC listener. Loopback unless the web server runs elsewhere. |
 | `EDGE_SECRET` | required in `grpc` and `all` | Secret the web server presents on the `edge` listener: at least 32 printable ASCII characters, e.g. `openssl rand -base64 32`. |
+| `HTTP_LISTEN` | `0.0.0.0:8000` | Public HTTP listener (modes `http` and `all`). |
 | `HEALTH_LISTEN` | `0.0.0.0:8080` | HTTP probes, served in every mode. |
 | `SHUTDOWN_TIMEOUT_SECS` | `30` | Time the workers get to drain after SIGTERM. |
 | `LOG_FORMAT` | `text` | `text` or `json`; the filter is `RUST_LOG` (default `info`). |
@@ -73,6 +75,15 @@ On the edge listener the web server forwards the end user in metadata:
 forwards the end user's session token, when there is one, as
 `authorization: Bearer <token>`; a call without one has no caller.
 
+## HTTP listener
+
+Endpoints an external specification defines (OIDC discovery, JWKS,
+authorization, …) are plain HTTP handlers in a module's `rpc` layer, with no
+proto, served on `HTTP_LISTEN`. Publish it on the web origin's host through
+a reverse proxy, so the browser sends it the `__Host-` session cookie. Paths
+are relative to the listener root; a proxy may strip a path prefix the
+issuer URL carries.
+
 ## Health
 
 - `GET /livez` on `HEALTH_LISTEN`: 200 while the process answers.
@@ -94,8 +105,8 @@ forwards the end user's session token, when there is one, as
   (`grpc_service`), event handlers (`iggy_consumer`) and cron jobs
   (`cron_job`) from it, one file per worker under `src/worker/`; a missing
   dependency fails to compile.
-- Run the selected workers until SIGTERM or Ctrl-C, then stop the gRPC
-  server and `shutdown()` the consumer and cron runtimes, bounded by
+- Run the selected workers until SIGTERM or Ctrl-C, then stop the gRPC and
+  HTTP servers and `shutdown()` the consumer and cron runtimes, bounded by
   `SHUTDOWN_TIMEOUT_SECS`.
 - Set up logging (`src/observability.rs`) and health checks
   (`src/health_check.rs`).
@@ -109,6 +120,7 @@ forwards the end user's session token, when there is one, as
    `api_router` or `edge_router` by the service's class,
    an `iggy_consumer` chain per topic in `consumer.rs`, `.cron_job` /
    `.compose_cron_job` in `cron.rs`.
+   Public HTTP endpoints go into `router` in `http.rs`.
 
 ## What does *not* belong here
 
