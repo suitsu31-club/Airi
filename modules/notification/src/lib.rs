@@ -19,14 +19,19 @@
 //!   person; email ([`EmailChannel`](services::email::EmailChannel)) ships
 //!   here, through `mailer`. `app-server` fixes the set at compile time.
 //! - Recipients are `rebac::Subject`s, looked up in `membership` when the
-//!   notice is delivered.
+//!   notice is delivered. Each turns channels on or off per category of
+//!   kinds ([`PreferenceService`](services::preference::PreferenceService));
+//!   mandatory kinds ignore that.
 //!
 //! ## Module layout
 //!
-//! - [`entities`] — the `notification.delivery` table.
-//! - [`services`] — kinds, channels, the email channel and `Deliver`.
+//! - [`entities`] — the `notification.delivery` and
+//!   `notification.preference` tables.
+//! - [`services`] — kinds, channels, the email channel, `Deliver` and
+//!   preferences.
 //! - [`hooks`] — the hooks that turn other modules' events into notices,
 //!   and the retention job.
+//! - [`rpc`] — the `api` services: the caller's own preferences.
 //! - [`config`] — the email sender and the retention period.
 //! - [`utils`] — locale selection and time conversion.
 //!

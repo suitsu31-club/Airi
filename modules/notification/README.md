@@ -16,7 +16,10 @@ module publishes its event
   └─► notification hook: event → kind + recipients (rebac::Subject)
         └─► Deliver<K> on NotificationService<Channels>
               for each recipient (looked up in membership: locale, name, addresses)
-                for each of the kind's channels that app-server registers:
+                select channels: the kind's default channels, except where the
+                  recipient chose otherwise for the kind's category (mandatory
+                  kinds ignore the choices)
+                for each selected channel that app-server registers:
                   1. insert a notification.delivery row under the delivery key,
                      or get the existing one; stop if it is done or skipped
                   2. if the row has no message: render it and store it in the row
@@ -37,6 +40,21 @@ the delivery's `created_at`).
 A recipient that no longer exists, or is deleted, gets nothing. Email goes to
 the kind's own address if it names one, otherwise to the member's notification
 address, or to every verified address when none is chosen.
+
+## Preferences
+
+A recipient turns each channel on or off per category of kinds
+(`Category`: `security`, `membership`, `administration`), through the
+`app.notification.api.PreferenceService` RPC, on their own preferences only.
+A choice is a `notification.preference` row; without one, each kind of the
+category goes out on its own `DEFAULT_CHANNELS`. A choice can also turn on a
+channel a kind doesn't default to. Kinds marked `MANDATORY` ignore the
+choices.
+
+The categories are fixed in `notification`: a kind defined in a downstream
+module picks one of them. Adding a category is a variant of `Category` plus a
+migration widening the `notification.preference.category` check. There are
+no site-wide settings: every row belongs to one recipient.
 
 ## Adding a kind for a core module's event
 

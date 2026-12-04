@@ -3,11 +3,13 @@
 //! A hook (in `notification` for a core module's event, or in a downstream
 //! module for its own kind) builds a kind from its source event and the
 //! recipients, and processes [`Deliver`] on [`NotificationService`]. For each
-//! recipient it reads the locale and addresses from `membership`, then
-//! delivers the kind once on each of the kind's channels (see
+//! recipient it reads the locale and addresses from `membership` and, unless
+//! the kind is mandatory, the recipient's preferences for the kind's
+//! category; then it delivers the kind once on each selected channel (see
 //! [`channel`](crate::services::channel)).
 
-use crate::services::channel::{ChannelSet, Notice};
+use crate::entities::db::preference::ListCategoryPreferences;
+use crate::services::channel::{ChannelSelection, ChannelSet, Notice};
 use crate::services::kind::{Identity, NotificationKind, RenderContext};
 use crate::utils::locale::Locale;
 use base::Error;
@@ -92,6 +94,17 @@ impl<K: NotificationKind, S: ChannelSet<K>> Processor<Deliver<K>> for Notificati
                 );
                 continue;
             }
+            let choices = if K::MANDATORY {
+                Vec::new()
+            } else {
+                self.db
+                    .process(ListCategoryPreferences {
+                        subject,
+                        category: K::CATEGORY.as_str(),
+                    })
+                    .await?
+            };
+            let selection = ChannelSelection::new(K::MANDATORY, K::DEFAULT_CHANNELS, &choices);
             let cx = RenderContext {
                 locale: Locale::select(recipient.locale.as_deref(), &site.default_locale),
                 site_name: site.site_name.clone(),
@@ -105,7 +118,7 @@ impl<K: NotificationKind, S: ChannelSet<K>> Processor<Deliver<K>> for Notificati
                 recipient: &recipient,
                 cx: &cx,
             };
-            self.channels.deliver(&notice, K::DEFAULT_CHANNELS).await?;
+            self.channels.deliver(&notice, &selection).await?;
         }
         Ok(())
     }

@@ -60,3 +60,4 @@
 //! ```
 
 pub mod delivery;
+pub mod preference;

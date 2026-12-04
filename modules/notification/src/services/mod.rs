@@ -58,3 +58,4 @@ pub mod deliver;
 pub mod email;
 pub mod kind;
 pub mod kinds;
+pub mod preference;

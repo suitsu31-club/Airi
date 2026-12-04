@@ -5,6 +5,11 @@
 //! time as a tuple ([`ChannelSet`]); every kind delivered through the set
 //! implements [`Render`] for each channel in it.
 //!
+//! [`Deliver`](crate::services::deliver::Deliver) picks the channels of each
+//! recipient with a [`ChannelSelection`]: the kind's default channels,
+//! except where the recipient chose otherwise for the kind's category
+//! (`notification.preference`); a mandatory kind ignores those choices.
+//!
 //! For each recipient and selected channel, [`deliver_on`]:
 //!
 //! 1. inserts a `notification.delivery` row under the delivery key, or gets
@@ -20,6 +25,7 @@ use crate::entities::db::delivery::{
     DeliveryKey, DeliveryStatus, FinishDelivery, InsertDelivery, StoreDeliveryMessage,
     StoredMessage,
 };
+use crate::entities::db::preference::PreferenceEntity;
 use crate::services::kind::{NotificationKind, Render, RenderContext};
 use anyhow::anyhow;
 use base::Error;
@@ -78,20 +84,62 @@ pub struct Notice<'a, K> {
     pub(crate) cx: &'a RenderContext,
 }
 
+/// The channels one recipient gets one notice on.
+#[derive(Debug, Clone, Copy)]
+pub struct ChannelSelection<'a> {
+    defaults: &'static [ChannelKey],
+    choices: &'a [PreferenceEntity],
+}
+
+impl<'a> ChannelSelection<'a> {
+    /// For a kind with `defaults` as its default channels. `choices` are the
+    /// recipient's preferences for the kind's category; a `mandatory` kind
+    /// ignores them.
+    pub fn new(
+        mandatory: bool,
+        defaults: &'static [ChannelKey],
+        choices: &'a [PreferenceEntity],
+    ) -> Self {
+        Self {
+            defaults,
+            choices: if mandatory { &[] } else { choices },
+        }
+    }
+
+    /// Whether the notice goes out on `channel`: as the recipient chose for
+    /// it, otherwise as the kind's defaults say.
+    pub fn includes(&self, channel: ChannelKey) -> bool {
+        self.choices
+            .iter()
+            .find(|choice| choice.channel == channel.0)
+            .map_or_else(|| self.defaults.contains(&channel), |choice| choice.enabled)
+    }
+}
+
+/// The keys of a channel set, in tuple order: every channel a recipient can
+/// choose.
+pub trait ChannelKeys {
+    const KEYS: &'static [ChannelKey];
+}
+
 /// The channels `app-server` delivers on: a tuple of 1 to 4 channels, e.g.
 /// `(EmailChannel,)`.
-pub trait ChannelSet<K: NotificationKind>: Clone + Send + Sync + 'static {
-    /// Deliver on each channel whose key is in `selected`, in tuple order;
-    /// stops at the first error.
+pub trait ChannelSet<K: NotificationKind>: ChannelKeys + Clone + Send + Sync + 'static {
+    /// Deliver on each channel `selection` includes, in tuple order; stops
+    /// at the first error.
     fn deliver(
         &self,
         notice: &Notice<'_, K>,
-        selected: &[ChannelKey],
+        selection: &ChannelSelection<'_>,
     ) -> impl Future<Output = Result<(), Error>> + Send;
 }
 
 macro_rules! channel_set {
     ($($channel:ident $index:tt),+) => {
+        impl<$($channel: Channel),+> ChannelKeys for ($($channel,)+) {
+            const KEYS: &'static [ChannelKey] = &[$(<$channel as Channel>::KEY),+];
+        }
+
         impl<K, $($channel),+> ChannelSet<K> for ($($channel,)+)
         where
             K: NotificationKind $(+ Render<$channel>)+,
@@ -107,10 +155,10 @@ macro_rules! channel_set {
             async fn deliver(
                 &self,
                 notice: &Notice<'_, K>,
-                selected: &[ChannelKey],
+                selection: &ChannelSelection<'_>,
             ) -> Result<(), Error> {
                 $(
-                    if selected.contains(&<$channel as Channel>::KEY) {
+                    if selection.includes(<$channel as Channel>::KEY) {
                         deliver_on::<K, $channel>(notice, &self.$index).await?;
                     }
                 )+
@@ -185,4 +233,48 @@ where
 /// A message that doesn't (de)serialize can never be sent.
 fn serde_error(error: serde_json::Error) -> Error {
     Error::BusinessPanic(anyhow!("a stored notification message: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use membership::entities::db::subject::{SubjectId, SubjectKind};
+    use uuid::Uuid;
+
+    const EMAIL: ChannelKey = ChannelKey("email");
+    const INBOX: ChannelKey = ChannelKey("inbox");
+
+    fn choice(channel: ChannelKey, enabled: bool) -> PreferenceEntity {
+        PreferenceEntity {
+            subject_id: SubjectId(Uuid::from_u128(1)),
+            subject_kind: SubjectKind::Member,
+            category: "membership".to_owned(),
+            channel: channel.0.to_owned(),
+            enabled,
+            updated_at: PrimitiveDateTime::MIN,
+        }
+    }
+
+    #[test]
+    fn without_choices_the_defaults_apply() {
+        let selection = ChannelSelection::new(false, &[EMAIL], &[]);
+        assert!(selection.includes(EMAIL));
+        assert!(!selection.includes(INBOX));
+    }
+
+    #[test]
+    fn a_choice_turns_a_channel_off_or_on() {
+        let choices = [choice(EMAIL, false), choice(INBOX, true)];
+        let selection = ChannelSelection::new(false, &[EMAIL], &choices);
+        assert!(!selection.includes(EMAIL));
+        assert!(selection.includes(INBOX));
+    }
+
+    #[test]
+    fn a_mandatory_kind_ignores_choices() {
+        let choices = [choice(EMAIL, false), choice(INBOX, true)];
+        let selection = ChannelSelection::new(true, &[EMAIL], &choices);
+        assert!(selection.includes(EMAIL));
+        assert!(!selection.includes(INBOX));
+    }
 }

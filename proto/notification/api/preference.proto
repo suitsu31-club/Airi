@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package app.notification.api;
+
+// The caller's own choice of the channels each category of notices reaches
+// them on. Without a choice, each kind of the category goes out on its
+// default channels. Mandatory kinds (sign-in lockouts, invitations) ignore
+// the choices.
+service PreferenceService {
+  // Every category, each with every channel the server delivers on.
+  rpc GetPreferences(GetPreferencesRequest) returns (GetPreferencesResponse);
+  // Turn one channel of one category on or off, or back to each kind's
+  // default. INVALID_ARGUMENT for a channel the server doesn't deliver on.
+  rpc SetPreference(SetPreferenceRequest) returns (SetPreferenceResponse);
+}
+
+enum Category {
+  CATEGORY_UNSPECIFIED = 0;
+  // Sign-in codes, lockouts, credential changes.
+  CATEGORY_SECURITY = 1;
+  // Memberships, invitations, join requests.
+  CATEGORY_MEMBERSHIP = 2;
+  // Notices for administrators.
+  CATEGORY_ADMINISTRATION = 3;
+}
+
+message ChannelPreference {
+  // The channel's key, e.g. `email`.
+  string channel = 1;
+  // Unset: each kind of the category uses its default channels.
+  optional bool enabled = 2;
+}
+
+message CategoryPreferences {
+  Category category = 1;
+  repeated ChannelPreference channels = 2;
+}
+
+message GetPreferencesRequest {}
+message GetPreferencesResponse { repeated CategoryPreferences categories = 1; }
+// `enabled` unset: back to each kind's default.
+message SetPreferenceRequest { Category category = 1; string channel = 2; optional bool enabled = 3; }
+message SetPreferenceResponse {}

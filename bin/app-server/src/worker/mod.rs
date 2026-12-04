@@ -38,8 +38,10 @@ use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
 use membership::services::role::RoleService;
 use membership::services::service_account::ServiceAccountService;
+use notification::services::channel::ChannelKeys;
 use notification::services::deliver::NotificationService;
 use notification::services::email::EmailChannel;
+use notification::services::preference::PreferenceService;
 use std::sync::Arc;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -91,6 +93,7 @@ pub type Channels = (EmailChannel,);
 /// chain there; the compiler rejects any difference.
 pub type Services = registry![
     // notification
+    PreferenceService,
     NotificationService<Channels>,
     EmailChannel,
     // auth
@@ -264,6 +267,12 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<MembershipQueryService, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
             (s.provide::<EmailChannel, _>().clone(),),
+        )
+    })
+    .compose_subservice(|s| {
+        PreferenceService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            <Channels as ChannelKeys>::KEYS,
         )
     });
     Ok(services)

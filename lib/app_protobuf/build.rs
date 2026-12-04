@@ -12,6 +12,7 @@ const PROTOS: &[&str] = &[
     "../../proto/membership/api/role.proto",
     "../../proto/membership/api/invitation.proto",
     "../../proto/membership/edge/invitation.proto",
+    "../../proto/notification/api/preference.proto",
 ];
 
 fn main() -> std::io::Result<()> {
