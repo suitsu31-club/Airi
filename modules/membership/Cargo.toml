@@ -53,3 +53,8 @@ itertools = { workspace = true }
 # Text
 unicode-normalization = { workspace = true }
 unicode-segmentation = { workspace = true }
+
+# Tokens
+base64 = { workspace = true }
+blake3 = { workspace = true }
+rand = { workspace = true }

@@ -3,6 +3,8 @@
 
 use crate::entities::db::grant::{GroupRoleGrantEntity, OrganizationRoleGrantEntity};
 use crate::entities::db::group_membership::GroupMembershipEntity;
+use crate::entities::db::invitation::InvitationEntity;
+use crate::entities::db::invitation_tree::InvitationTreeEntity;
 use crate::entities::db::role::RolePermissionEntity;
 use crate::entities::db::subject::SubjectId;
 use sqlx::PgConnection;
@@ -269,8 +271,9 @@ impl Execute<PgSource> for SetGroupParent {
     }
 }
 
-/// Delete `group` with its memberships and the grants on it; `false` if it
-/// doesn't exist. A group with child groups is a foreign key violation.
+/// Delete `group` with its memberships, the grants on it and its public
+/// invitations; `false` if it doesn't exist. A group with child groups is a
+/// foreign key violation.
 #[derive(Debug)]
 pub struct DeleteGroupById {
     pub group: GroupId,
@@ -282,6 +285,8 @@ impl Query for DeleteGroupById {
         Write<GroupMembershipEntity>,
         Write<GroupRoleGrantEntity>,
         Write<OrganizationRoleGrantEntity>,
+        Write<InvitationEntity>,
+        Write<InvitationTreeEntity>,
     );
 }
 

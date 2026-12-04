@@ -2,15 +2,17 @@
 //!
 //! One topic per thing whose events must stay in order: a member
 //! ([`member`]), a service account ([`service_account`]), a group
-//! ([`group`]) and a grant ([`grant`]). Services publish after the
-//! transaction that made the change committed, so an event never announces
-//! a change that was rolled back. Times are Unix milliseconds.
+//! ([`group`]), a grant ([`grant`]) and an invitation ([`invitation`]).
+//! Services publish after the transaction that made the change committed,
+//! so an event never announces a change that was rolled back. Times are
+//! Unix milliseconds.
 //!
 //! wakuwaku does not create the stream or the main topic: list every topic in
 //! [`TOPICS`], and `manage-tool iggy provision` creates it.
 
 pub mod grant;
 pub mod group;
+pub mod invitation;
 pub mod member;
 pub mod service_account;
 
@@ -24,6 +26,7 @@ pub const TOPICS: &[TopicSpec] = &[
     TopicSpec::of::<service_account::ServiceAccountKey>(3),
     TopicSpec::of::<group::GroupKey>(3),
     TopicSpec::of::<grant::GrantKey>(3),
+    TopicSpec::of::<invitation::InvitationKey>(3),
 ];
 
 /// A member or a service account, in an event.

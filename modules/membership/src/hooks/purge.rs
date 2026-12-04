@@ -1,18 +1,28 @@
-//! `PurgeDeletedSubjects`: deletes members and service accounts whose
-//! restore delay has passed.
+//! The purge jobs.
 //!
-//! A deleted member or service account is a tombstone that root or an
-//! identity admin can restore for `purge_after_days`
-//! ([`MembershipConfig`]). After that, this job deletes its
-//! `membership.subject` row; its contact addresses, memberships and grants
-//! cascade, and so do the personal data other modules keep for it. It
-//! publishes [`MemberPurged`] and [`ServiceAccountPurged`].
+//! [`PurgeDeletedSubjects`] deletes members and service accounts whose
+//! restore delay has passed. A deleted member or service account is a
+//! tombstone that root or an identity admin can restore for
+//! `purge_after_days` ([`MembershipConfig`]). After that, this job deletes
+//! its `membership.subject` row; its contact addresses, memberships and
+//! grants cascade, and so do the personal data other modules keep for it.
+//! It publishes [`MemberPurged`] and [`ServiceAccountPurged`].
+//!
+//! [`PurgeUnenrolledMembers`] deletes the members invitations created that
+//! never finished enrolment: still `invited` after `enrolment_hours`
+//! ([`InvitationConfig`]), unless they are the member of an individual
+//! invitation that hasn't expired. Their row of the invitation tree goes
+//! with them. It publishes [`MemberPurged`].
 
-use crate::config::MembershipConfig;
+use crate::config::{InvitationConfig, MembershipConfig};
 use crate::entities::db::contact_address::ContactAddressEntity;
-use crate::entities::db::expiry::{PurgeDeletedMembers, PurgeDeletedServiceAccounts};
+use crate::entities::db::expiry::{
+    DeleteUnenrolledMembers, PurgeDeletedMembers, PurgeDeletedServiceAccounts,
+};
 use crate::entities::db::grant::{GroupRoleGrantEntity, OrganizationRoleGrantEntity};
 use crate::entities::db::group_membership::GroupMembershipEntity;
+use crate::entities::db::invitation::InvitationEntity;
+use crate::entities::db::invitation_tree::InvitationTreeEntity;
 use crate::entities::db::member::MemberEntity;
 use crate::entities::db::service_account::ServiceAccountEntity;
 use crate::entities::db::subject::{SubjectEntity, SubjectId};
@@ -33,6 +43,8 @@ use wakuwaku::{CronJob, CronJobInterval, CronTick};
 
 /// Seconds in a day.
 const DAY_SECS: u64 = 86_400;
+/// Seconds in an hour.
+const HOUR_SECS: u64 = 3_600;
 
 /// Every replica runs it without a lock: concurrent runs hand each row to
 /// exactly one `DELETE`, so each subject is purged and announced once.
@@ -126,6 +138,8 @@ tx_effect! {
         write GroupMembershipEntity,
         write OrganizationRoleGrantEntity,
         write GroupRoleGrantEntity,
+        write InvitationEntity,
+        write InvitationTreeEntity,
     }
 }
 
@@ -166,6 +180,128 @@ impl TxFlow for PurgeFlow {
                 members,
                 service_accounts,
             },
+        };
+        tx.end(Self::End(end)).await
+    }
+
+    fn finished(self) -> Either<Self, TxEnd<Self>> {
+        match self {
+            Self::End(end) => Either::Right(end),
+            state => Either::Left(state),
+        }
+    }
+}
+
+/// Every replica runs it without a lock: concurrent runs skip the members
+/// another one holds, so each member is purged and announced once.
+pub struct PurgeUnenrolledMembers {
+    db: MembershipDb,
+    config: ConfigLoader,
+    publisher: Publisher,
+}
+
+impl PurgeUnenrolledMembers {
+    pub const fn new(db: MembershipDb, config: ConfigLoader, publisher: Publisher) -> Self {
+        Self {
+            db,
+            config,
+            publisher,
+        }
+    }
+}
+
+impl Processor<CronTick> for PurgeUnenrolledMembers {
+    type Output = ();
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, tick: CronTick) -> Result<(), Error> {
+        let config = self
+            .config
+            .process(LoadConfig::<InvitationConfig>::new())
+            .await?;
+        let window =
+            Duration::from_secs(u64::from(config.enrolment_hours).saturating_mul(HOUR_SECS));
+        let (Some(now), Some(created_before)) = (
+            utc(tick.fired_at),
+            tick.fired_at.checked_sub(window).and_then(utc),
+        ) else {
+            return Ok(());
+        };
+        let purged = committed(
+            self.db
+                .process(Transaction(UnenrolledFlow::Start(
+                    DeleteUnenrolledMembers {
+                        created_before,
+                        now,
+                    },
+                )))
+                .await,
+        )?;
+        if purged.is_empty() {
+            return Ok(());
+        }
+        tracing::info!(
+            members = purged.len(),
+            "purged members who never finished enrolment"
+        );
+        self.publisher
+            .publish_batch(purged.iter().map(|id| MemberPurged { member_id: id.0 }))
+            .await?;
+        Ok(())
+    }
+}
+
+impl CronJob for PurgeUnenrolledMembers {
+    const INTERVAL: CronJobInterval = CronJobInterval::AtLeast(Duration::from_secs(3600));
+}
+
+enum UnenrolledFlow {
+    Start(DeleteUnenrolledMembers),
+    End(TxEnd<UnenrolledFlow>),
+}
+
+tx_effect! {
+    enum UnenrolledEffect {
+        write SubjectEntity,
+        write MemberEntity,
+        write ContactAddressEntity,
+        write GroupMembershipEntity,
+        write OrganizationRoleGrantEntity,
+        write GroupRoleGrantEntity,
+        write InvitationEntity,
+        write InvitationTreeEntity,
+    }
+}
+
+impl From<TxEnd<UnenrolledFlow>> for UnenrolledFlow {
+    fn from(end: TxEnd<UnenrolledFlow>) -> Self {
+        Self::End(end)
+    }
+}
+
+impl TxFlow for UnenrolledFlow {
+    type Capability = UnenrolledEffect;
+    type Database = Postgres;
+    type Commit = Vec<SubjectId>;
+    type Abort = Error;
+    type Report = AuthzReport;
+
+    async fn step(tx: Tx<'_, Self>, state: Self) -> TxState<'_, Self> {
+        let query = match state {
+            Self::Start(query) => query,
+            end @ Self::End(_) => return tx.end(end).await,
+        };
+        let (tx, members) = tx.run(query).await;
+        let end = match members {
+            Ok(members) => TxEnd::Commit {
+                report: AuthzReport {
+                    subjects: members.clone(),
+                    groups: Vec::new(),
+                },
+                output: members,
+            },
+            Err(error) => rollback(error.into()),
         };
         tx.end(Self::End(end)).await
     }

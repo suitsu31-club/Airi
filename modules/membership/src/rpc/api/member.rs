@@ -6,8 +6,8 @@ use crate::services::access::{Allowed, MemberObject, SelfOr};
 use crate::services::member::{
     AddContactAddress, ChangeMemberUsername, ContactAddressId, CreateMember, DeleteMember,
     GetMember, ListMembers, MemberDraft, MemberId, MemberService, ReinstateMember,
-    RemoveContactAddress, RestoreMember, RevokeInvitation, SetNotificationContactAddress,
-    SetPrimaryContactAddress, SuspendMember, UpdateMemberProfile,
+    RemoveContactAddress, RestoreMember, SetNotificationContactAddress, SetPrimaryContactAddress,
+    SuspendMember, UpdateMemberProfile,
 };
 use crate::services::resolver::PermissionResolver;
 use crate::utils::text::{VALID_DISPLAY_NAME, VALID_LOCALE, VALID_USERNAME};
@@ -18,7 +18,6 @@ use base::rpc::guard;
 use kanau::processor::Processor;
 use rebac::{Organization, Subject};
 use tonic::{Request, Response, Status};
-use type_safe_data::mail::EmailAddress;
 
 /// The member directory over gRPC.
 #[derive(Clone)]
@@ -37,10 +36,6 @@ fn member_id(text: &str) -> Result<MemberId, Error> {
     base::rpc::convert::uuid(text).map(MemberId)
 }
 
-fn email(text: String) -> Result<EmailAddress, Error> {
-    EmailAddress::new(text).ok_or(Error::InvalidInput)
-}
-
 type WriteGuard = Allowed<WriteMembers, MemberObject>;
 type SelfWriteGuard = SelfOr<WriteMembers, MemberObject>;
 
@@ -54,11 +49,11 @@ impl MemberApi for MemberRpc {
         let caller = base::rpc::caller(&request)?;
         let req = request.into_inner();
         let email = match req.email {
-            Some(address) => Some((email(address)?, req.email_verified)),
+            Some(address) => Some((convert::email(address)?, req.email_verified)),
             None if req.email_verified => return Err(Error::InvalidInput.into()),
             None => None,
         };
-        let draft = MemberDraft::Active {
+        let draft = MemberDraft {
             username: convert::verified(&VALID_USERNAME, req.username)?,
             display_name: convert::verified(&VALID_DISPLAY_NAME, req.display_name)?,
             locale: req
@@ -237,18 +232,6 @@ impl MemberApi for MemberRpc {
     }
 
     #[tracing::instrument(skip_all, err)]
-    async fn revoke_invitation(
-        &self,
-        request: Request<pb::MemberIdRequest>,
-    ) -> Result<Response<()>, Status> {
-        let caller = base::rpc::caller(&request)?;
-        let id = member_id(&request.get_ref().member_id)?;
-        let guard = guard::<_, WriteGuard>(&self.resolver, caller, MemberObject(id)).await?;
-        self.members.process(RevokeInvitation { guard }).await?;
-        Ok(Response::new(()))
-    }
-
-    #[tracing::instrument(skip_all, err)]
     async fn add_contact_address(
         &self,
         request: Request<pb::AddContactAddressRequest>,
@@ -256,7 +239,7 @@ impl MemberApi for MemberRpc {
         let caller = base::rpc::caller(&request)?;
         let req = request.into_inner();
         let id = member_id(&req.member_id)?;
-        let address = email(req.address)?;
+        let address = convert::email(req.address)?;
         let guard = guard::<_, SelfWriteGuard>(&self.resolver, caller, MemberObject(id)).await?;
         let member = self
             .members

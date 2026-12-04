@@ -1,0 +1,148 @@
+syntax = "proto3";
+
+package app.membership.api;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "membership/api/common.proto";
+
+// Invitations, and the tree of who invited whom. `@base/site_metadata`'s
+// `site_register_mode` decides which kinds exist: `public_available` both,
+// `only_invited` individual invitations only, `close` neither. The web server
+// accepts invitations through `app.membership.edge.InvitationService`.
+service InvitationService {
+  // Create an invitation. Its token is in this response only: it is never
+  // stored, so it can't be shown again. Needs `membership.members.write`; a
+  // public invitation also needs `membership.groups.write`, or
+  // `membership.group.members.write` on its group as a maintainer who holds
+  // every organization permission the group passes down. FAILED_PRECONDITION
+  // when the register mode doesn't allow the kind.
+  //
+  // An individual invitation creates its member, `invited`, at once: give it
+  // groups and grants through GroupService and RoleService, like any
+  // member's. They apply once it is active.
+  rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);
+  // Newest first. Needs `membership.members.read`.
+  rpc ListInvitations(ListInvitationsRequest) returns (ListInvitationsResponse);
+  // Needs `membership.members.write`. An individual invitation goes with its
+  // `invited` member; one already accepted is INVALID_ARGUMENT. A public
+  // invitation stops working and the members it created stay; revoking it
+  // again is INVALID_ARGUMENT.
+  rpc RevokeInvitation(RevokeInvitationRequest) returns (google.protobuf.Empty);
+  // Who invited whom, newest first. Needs `membership.members.read`.
+  rpc ListInvitationTree(ListInvitationTreeRequest) returns (ListInvitationTreeResponse);
+}
+
+enum InvitationKind {
+  INVITATION_KIND_UNSPECIFIED = 0;
+  // For one person, usually sent by email.
+  INVITATION_KIND_INDIVIDUAL = 1;
+  // A link to share publicly: each redemption creates a member who joins its
+  // group.
+  INVITATION_KIND_PUBLIC = 2;
+}
+
+enum InvitationStatus {
+  INVITATION_STATUS_UNSPECIFIED = 0;
+  // It can be redeemed, while the register mode allows its kind.
+  INVITATION_STATUS_PENDING = 1;
+  // An individual invitation whose member is active: it is used.
+  INVITATION_STATUS_ACCEPTED = 2;
+  INVITATION_STATUS_EXPIRED = 3;
+  // A public invitation that was revoked.
+  INVITATION_STATUS_REVOKED = 4;
+  // A public invitation that created `max_uses` members.
+  INVITATION_STATUS_USED_UP = 5;
+}
+
+message Invitation {
+  string id = 1;
+  InvitationKind kind = 2;
+  InvitationStatus status = 3;
+  // Unset once its creator is purged.
+  Subject created_by = 4;
+  // An individual invitation's member.
+  optional string member_id = 5;
+  // The group a public invitation's members join.
+  optional string group_id = 6;
+  // How many members a public invitation may create; unset for no limit.
+  optional uint32 max_uses = 7;
+  // How many members a public invitation created.
+  uint32 use_count = 8;
+  google.protobuf.Timestamp expires_at = 9;
+  google.protobuf.Timestamp revoked_at = 10;
+  google.protobuf.Timestamp created_at = 11;
+}
+
+message CreateInvitationRequest {
+  // When it stops working; must be in the future.
+  google.protobuf.Timestamp expires_at = 1;
+  oneof kind {
+    IndividualInvitation individual = 2;
+    PublicInvitation public = 3;
+  }
+}
+
+message IndividualInvitation {
+  // Where the invitation is mailed; it becomes the member's unverified
+  // primary address.
+  optional string email = 1;
+  // Fixes the member's username, which reserves it; unset lets the invitee
+  // pick one.
+  optional string username = 2;
+  // A display name the invitee may change.
+  optional string display_name = 3;
+}
+
+message PublicInvitation {
+  // The group its members join.
+  string group_id = 1;
+  // How many members it may create, at least 1; unset for no limit.
+  optional uint32 max_uses = 2;
+}
+
+message CreateInvitationResponse {
+  Invitation invitation = 1;
+  // The bearer token; shown this once.
+  string token = 2;
+  // The page of the web frontend that accepts it:
+  // `{web_origin}/invitations/{token}`.
+  string link = 3;
+}
+
+message ListInvitationsRequest {
+  PageRequest page = 1;
+}
+
+message ListInvitationsResponse {
+  repeated Invitation invitations = 1;
+  string next_page_token = 2;
+}
+
+message RevokeInvitationRequest {
+  string invitation_id = 1;
+}
+
+// A member an invitation created, and who created that invitation. A side
+// is unset once its account is purged.
+message InvitationTreeEdge {
+  string id = 1;
+  Subject inviter = 2;
+  optional string invitee_member_id = 3;
+  // Unset once the invitation is deleted.
+  optional string invitation_id = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message ListInvitationTreeRequest {
+  PageRequest page = 1;
+  // Only the members this subject invited.
+  Subject inviter = 2;
+  // Only the row of this member: who invited it.
+  optional string invitee_member_id = 3;
+}
+
+message ListInvitationTreeResponse {
+  repeated InvitationTreeEdge edges = 1;
+  string next_page_token = 2;
+}

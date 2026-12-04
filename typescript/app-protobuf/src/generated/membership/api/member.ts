@@ -7,7 +7,6 @@
 /* eslint-disable */
 import { BinaryReader, BinaryWriter } from "@bufbuild/protobuf/wire";
 import type { CallContext, CallOptions } from "nice-grpc-common";
-import { Empty } from "../../google/protobuf/empty.js";
 import { Timestamp } from "../../google/protobuf/timestamp.js";
 import { PageRequest } from "./common.js";
 
@@ -1555,15 +1554,6 @@ export const MemberServiceDefinition = {
       responseStream: false,
       options: {},
     },
-    /** Delete an `invited` member at once. */
-    revokeInvitation: {
-      name: "RevokeInvitation",
-      requestType: MemberIdRequest as typeof MemberIdRequest,
-      requestStream: false,
-      responseType: Empty as typeof Empty,
-      responseStream: false,
-      options: {},
-    },
     /**
      * Needs `membership.members.write`, or the caller is the member. Only the
      * former may add an address as verified.
@@ -1638,8 +1628,6 @@ export interface MemberServiceImplementation<CallContextExt = {}> {
    */
   deleteMember(request: MemberIdRequest, context: CallContext & CallContextExt): Promise<DeepPartial<Member>>;
   restoreMember(request: MemberIdRequest, context: CallContext & CallContextExt): Promise<DeepPartial<Member>>;
-  /** Delete an `invited` member at once. */
-  revokeInvitation(request: MemberIdRequest, context: CallContext & CallContextExt): Promise<DeepPartial<Empty>>;
   /**
    * Needs `membership.members.write`, or the caller is the member. Only the
    * former may add an address as verified.
@@ -1697,8 +1685,6 @@ export interface MemberServiceClient<CallOptionsExt = {}> {
    */
   deleteMember(request: DeepPartial<MemberIdRequest>, options?: CallOptions & CallOptionsExt): Promise<Member>;
   restoreMember(request: DeepPartial<MemberIdRequest>, options?: CallOptions & CallOptionsExt): Promise<Member>;
-  /** Delete an `invited` member at once. */
-  revokeInvitation(request: DeepPartial<MemberIdRequest>, options?: CallOptions & CallOptionsExt): Promise<Empty>;
   /**
    * Needs `membership.members.write`, or the caller is the member. Only the
    * former may add an address as verified.

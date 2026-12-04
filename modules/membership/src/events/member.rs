@@ -1,7 +1,8 @@
 //! Topic `membership_member`: a member's lifecycle.
 //!
 //! Every event is **public**, published by `membership` (`MemberService`,
-//! and the purge job for [`MemberPurged`]). `auth` consumes the topic.
+//! `InvitationService` for the members invitations create and withdraw, and
+//! the purge jobs for [`MemberPurged`]). `auth` consumes the topic.
 
 use super::event;
 use kanau::{RkyvMessageDe, RkyvMessageSer};
@@ -22,7 +23,8 @@ impl PartitionKey for MemberKey {
 
 /// **Public event**: a member was created, active or invited.
 ///
-/// Published by: `membership` (`CreateMember`)
+/// Published by: `membership` (`CreateMember`; `InvitationService` for an
+/// invited one)
 /// Consumed by: none yet
 /// Route: topic `membership_member`, type tag `1`, keyed by [`MemberKey`]
 #[derive(
@@ -44,7 +46,7 @@ pub struct MemberCreated {
 
 event!(MemberCreated, 1, MemberKey, member_id);
 
-/// **Public event**: an invited member redeemed the invitation.
+/// **Public event**: an invited member finished enrolment and is active.
 ///
 /// Published by: `membership` (`ActivateMember`)
 /// Consumed by: none yet
@@ -184,7 +186,8 @@ event!(MemberRestored, 7, MemberKey, member_id);
 /// **Public event**: the member's row is gone, with its contact addresses,
 /// memberships and grants. Consumers delete what they keep for the member.
 ///
-/// Published by: `membership` (the purge job, and `RevokeInvitation`)
+/// Published by: `membership` (the purge jobs, and `InvitationService`'s
+/// `RevokeInvitation`)
 /// Consumed by: none yet
 /// Route: topic `membership_member`, type tag `8`, keyed by [`MemberKey`]
 #[derive(

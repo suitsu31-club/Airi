@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package app.membership.edge;
+
+import "google/protobuf/timestamp.proto";
+import "membership/api/invitation.proto";
+
+// Accepting an invitation, for the web server only.
+//
+// The page of an invitation link shows what InspectInvitation returns. When
+// the visitor accepts, RedeemInvitation hands over the invited member, who
+// stays `invited` until `auth` enrols its first credential and activates it
+// with the names the visitor picks.
+//
+// Statuses, besides those of the request itself:
+//
+// NOT_FOUND: no invitation can be redeemed with the token: it is unknown,
+// revoked, expired, used up or accepted, the site's register mode doesn't
+// allow its kind, or its creator may no longer let new members in. The cases
+// look the same.
+//
+// RESOURCE_EXHAUSTED: too many attempts from the client address.
+// `retry-after` (metadata) is the whole seconds to wait, when waiting helps.
+service InvitationService {
+  // What the invitation page shows. Needs `x-client-ip`.
+  rpc InspectInvitation(InspectInvitationRequest) returns (InspectInvitationResponse);
+  // Accept an invitation. An individual one returns its member, every time
+  // until the member is active. A public one creates a new member in its
+  // group on every call, so call it when the visitor accepts, not to render
+  // the page. Needs `x-client-ip`.
+  rpc RedeemInvitation(RedeemInvitationRequest) returns (RedeemInvitationResponse);
+}
+
+message InspectInvitationRequest {
+  string token = 1;
+}
+
+message InspectInvitationResponse {
+  app.membership.api.InvitationKind kind = 1;
+  // The display name of whoever created it; unset once they are purged.
+  optional string inviter_name = 2;
+  // The name of a public invitation's group.
+  optional string group_name = 3;
+  // The username an individual invitation fixed; the visitor can't change
+  // it.
+  optional string username = 4;
+  // The display name an individual invitation set; the visitor may change
+  // it.
+  optional string display_name = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message RedeemInvitationRequest {
+  string token = 1;
+}
+
+message RedeemInvitationResponse {
+  // The invited member to enrol a credential for.
+  string member_id = 1;
+  // As in InspectInvitationResponse.
+  optional string username = 2;
+  optional string display_name = 3;
+}
