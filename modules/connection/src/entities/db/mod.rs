@@ -60,3 +60,4 @@ macro_rules! text_enum {
 pub mod application;
 pub mod client_secret;
 pub mod oidc_client;
+pub mod signing_key;

@@ -1,4 +1,9 @@
-//! Redis entities, keyed by [`TokenHash`] where a token names them.
+//! Redis entities: the rendered OIDC documents ([`document`]) and the
+//! signing key rotation lock ([`signing_key`]). Keys a token names are
+//! written as the hex of its [`TokenHash`].
+
+pub mod document;
+pub mod signing_key;
 
 use crate::utils::token::TokenHash;
 use std::io::Write;

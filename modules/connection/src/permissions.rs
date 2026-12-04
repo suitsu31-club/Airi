@@ -8,6 +8,8 @@ use rebac::{Access, BuiltinRole, Permission, PermissionSpec, Scope};
 pub const PERMISSIONS: &[PermissionSpec] = &[
     PermissionSpec::of::<ReadApplications>(),
     PermissionSpec::of::<WriteApplications>(),
+    PermissionSpec::of::<ReadSigningKeys>(),
+    PermissionSpec::of::<WriteSigningKeys>(),
 ];
 
 /// A unit type implementing [`Permission`], documented with its description.
@@ -42,4 +44,20 @@ permission!(
     Write,
     IdentityAdmin,
     "Register, change and delete applications, and rotate their client secrets."
+);
+permission!(
+    ReadSigningKeys,
+    "connection.signing_keys.read",
+    Organization,
+    Read,
+    IdentityAdmin,
+    "List the keys that sign tokens."
+);
+permission!(
+    WriteSigningKeys,
+    "connection.signing_keys.write",
+    Organization,
+    Write,
+    IdentityAdmin,
+    "Start a rotation of the keys that sign tokens."
 );
