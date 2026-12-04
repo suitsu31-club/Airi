@@ -91,5 +91,6 @@
 //! }
 //! ```
 
+pub mod invitation_issued;
 pub mod retention;
 pub mod sign_in_locked;

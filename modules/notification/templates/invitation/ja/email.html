@@ -1,0 +1,7 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}{{ name }} 様{% else %}こんにちは。{% endif %}</p>
+<p>{% if let Some(inviter) = kind.inviter_name %}{{ inviter }} さんから、{% endif %}{{ cx.site_name }} のアカウント作成への招待が届いています。</p>
+<p><a href="{{ kind.link }}" style="display: inline-block; padding: 10px 16px; background-color: #18181b; color: #ffffff; text-decoration: none; border-radius: 6px;">招待を受ける</a></p>
+<p>このリンクは <strong>{{ kind.expires_at }}</strong> まで、あなただけが使えます。このメールは転送しないでください。招待に心当たりがない場合は、このメールを無視してください。</p>
+{% endblock %}
