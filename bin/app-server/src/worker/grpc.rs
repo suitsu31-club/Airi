@@ -30,6 +30,7 @@ use app_protobuf::connection::edge::authorization_service_server::AuthorizationS
 use app_protobuf::membership::api::access_rule_service_server::AccessRuleServiceServer;
 use app_protobuf::membership::api::group_service_server::GroupServiceServer;
 use app_protobuf::membership::api::invitation_service_server::InvitationServiceServer;
+use app_protobuf::membership::api::join_request_service_server::JoinRequestServiceServer;
 use app_protobuf::membership::api::member_service_server::MemberServiceServer;
 use app_protobuf::membership::api::role_service_server::RoleServiceServer;
 use app_protobuf::membership::api::service_account_service_server::ServiceAccountServiceServer;
@@ -51,12 +52,13 @@ use connection::services::authorization::AuthorizationService;
 use connection::services::client_secret::ClientSecretService;
 use connection::services::signing_key::SigningKeyService;
 use membership::rpc::api::{
-    AccessRuleRpc, GroupRpc, InvitationRpc, MemberRpc, RoleRpc, ServiceAccountRpc,
+    AccessRuleRpc, GroupRpc, InvitationRpc, JoinRequestRpc, MemberRpc, RoleRpc, ServiceAccountRpc,
 };
 use membership::rpc::edge::InvitationEdgeRpc;
 use membership::services::access_rule::AccessRuleService;
 use membership::services::group::GroupService;
 use membership::services::invitation::InvitationService;
+use membership::services::join_request::JoinRequestService;
 use membership::services::member::MemberService;
 use membership::services::resolver::PermissionResolver;
 use membership::services::role::RoleService;
@@ -159,6 +161,12 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
         .compose_grpc_service(|s| {
             AccessRuleServiceServer::new(AccessRuleRpc::new(
                 s.provide::<AccessRuleService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            JoinRequestServiceServer::new(JoinRequestRpc::new(
+                s.provide::<JoinRequestService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })

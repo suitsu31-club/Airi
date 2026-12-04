@@ -23,6 +23,7 @@ use crate::entities::db::grant::{GroupRoleGrantEntity, OrganizationRoleGrantEnti
 use crate::entities::db::group_membership::GroupMembershipEntity;
 use crate::entities::db::invitation::InvitationEntity;
 use crate::entities::db::invitation_tree::InvitationTreeEntity;
+use crate::entities::db::join_request::JoinRequestEntity;
 use crate::entities::db::member::MemberEntity;
 use crate::entities::db::service_account::ServiceAccountEntity;
 use crate::entities::db::subject::{SubjectEntity, SubjectId};
@@ -140,6 +141,7 @@ tx_effect! {
         write GroupRoleGrantEntity,
         write InvitationEntity,
         write InvitationTreeEntity,
+        write JoinRequestEntity,
     }
 }
 

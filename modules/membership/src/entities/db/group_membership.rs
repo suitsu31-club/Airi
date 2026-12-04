@@ -117,6 +117,36 @@ impl Execute<PgSource> for InsertGroupMembership {
     }
 }
 
+/// `subject`'s direct membership in `group`, whatever its window.
+#[derive(Debug)]
+pub struct FindGroupMembership {
+    pub group: GroupId,
+    pub subject: SubjectId,
+}
+
+impl Query for FindGroupMembership {
+    type Effect = Read<GroupMembershipEntity>;
+}
+
+impl Execute<PgSource> for FindGroupMembership {
+    type Output = Option<GroupMembershipEntity>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        sqlx::query_as!(
+            GroupMembershipEntity,
+            r#"SELECT "group_id" AS "group_id: GroupId", "subject_id" AS "subject_id: SubjectId",
+                "valid_from", "valid_until", "created_at", "noticed_valid_until"
+            FROM "membership"."group_membership" WHERE "group_id" = $1 AND "subject_id" = $2"#,
+            self.group as GroupId,
+            self.subject as SubjectId,
+        )
+        .fetch_optional(conn)
+        .await
+    }
+}
+
 /// Replace the window of `subject`'s membership in `group`; `None` if there
 /// is no such membership.
 #[derive(Debug)]

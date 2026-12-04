@@ -13,6 +13,7 @@ use crate::entities::db::group::{GroupEntity, GroupId};
 use crate::entities::db::group_membership::GroupMembershipEntity;
 use crate::entities::db::invitation::InvitationEntity;
 use crate::entities::db::invitation_tree::InvitationTreeEntity;
+use crate::entities::db::join_request::JoinRequestEntity;
 use crate::entities::db::member::MemberEntity;
 use crate::entities::db::role::{RoleEntity, RoleId};
 use crate::entities::db::service_account::ServiceAccountEntity;
@@ -400,9 +401,10 @@ impl Execute<PgSource> for MarkGroupRoleGrantsNoticed {
 }
 
 /// Delete every member deleted at or before `deleted_before`, through its
-/// `membership.subject` row: its contact addresses, memberships, grants and
-/// invitation cascade, and the invitations it created and the invitation
-/// tree forget it. Returns their IDs.
+/// `membership.subject` row: its contact addresses, memberships, grants,
+/// invitation and join requests cascade, and the invitations it created,
+/// the join requests it decided and the invitation tree forget it. Returns
+/// their IDs.
 #[derive(Debug)]
 pub struct PurgeDeletedMembers {
     /// UTC.
@@ -419,6 +421,7 @@ impl Query for PurgeDeletedMembers {
         Write<GroupRoleGrantEntity>,
         Write<InvitationEntity>,
         Write<InvitationTreeEntity>,
+        Write<JoinRequestEntity>,
     );
 }
 
@@ -437,8 +440,8 @@ impl Execute<PgSource> for PurgeDeletedMembers {
 
 /// Delete every service account deleted at or before `deleted_before`,
 /// through its `membership.subject` row: its memberships and grants
-/// cascade, and the invitations it created and the invitation tree forget
-/// it. Returns their IDs.
+/// cascade, and the invitations it created, the join requests it decided
+/// and the invitation tree forget it. Returns their IDs.
 #[derive(Debug)]
 pub struct PurgeDeletedServiceAccounts {
     /// UTC.
@@ -454,6 +457,7 @@ impl Query for PurgeDeletedServiceAccounts {
         Write<GroupRoleGrantEntity>,
         Write<InvitationEntity>,
         Write<InvitationTreeEntity>,
+        Write<JoinRequestEntity>,
     );
 }
 

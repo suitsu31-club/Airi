@@ -6,6 +6,7 @@ use crate::entities::db::grant::{GroupRoleGrantEntity, OrganizationRoleGrantEnti
 use crate::entities::db::group_membership::GroupMembershipEntity;
 use crate::entities::db::invitation::InvitationEntity;
 use crate::entities::db::invitation_tree::InvitationTreeEntity;
+use crate::entities::db::join_request::JoinRequestEntity;
 use crate::entities::db::role::RolePermissionEntity;
 use crate::entities::db::subject::SubjectId;
 use sqlx::PgConnection;
@@ -48,6 +49,8 @@ pub struct GroupEntity {
     pub created_at: PrimitiveDateTime,
     /// UTC.
     pub updated_at: PrimitiveDateTime,
+    /// Whether members may ask to join it.
+    pub accepts_join_requests: bool,
 }
 
 impl Entity for GroupEntity {}
@@ -161,7 +164,8 @@ impl Execute<PgSource> for InsertGroup {
             r#"INSERT INTO "membership"."group" ("id", "slug", "name", "description", "parent_id")
             VALUES ($1, $2, $3, $4, $5)
             RETURNING "id" AS "id: GroupId", "slug", "name", "description",
-                "parent_id" AS "parent_id: GroupId", "created_at", "updated_at""#,
+                "parent_id" AS "parent_id: GroupId", "created_at", "updated_at",
+                "accepts_join_requests""#,
             self.id as GroupId,
             self.slug,
             self.name,
@@ -192,7 +196,8 @@ impl Execute<PgSource> for FindGroup {
         sqlx::query_as!(
             GroupEntity,
             r#"SELECT "id" AS "id: GroupId", "slug", "name", "description",
-                "parent_id" AS "parent_id: GroupId", "created_at", "updated_at"
+                "parent_id" AS "parent_id: GroupId", "created_at", "updated_at",
+                "accepts_join_requests"
             FROM "membership"."group" WHERE "id" = $1"#,
             self.group as GroupId,
         )
@@ -209,6 +214,7 @@ pub struct UpdateGroupProfile {
     pub slug: Option<String>,
     pub name: Option<String>,
     pub description: Option<String>,
+    pub accepts_join_requests: Option<bool>,
     /// UTC.
     pub now: PrimitiveDateTime,
 }
@@ -230,6 +236,7 @@ impl Execute<PgSource> for UpdateGroupProfile {
             self.slug,
             self.name,
             self.description,
+            self.accepts_join_requests,
             self.now,
         )
         .fetch_optional(conn)
@@ -262,7 +269,8 @@ impl Execute<PgSource> for SetGroupParent {
             GroupEntity,
             r#"UPDATE "membership"."group" SET "parent_id" = $2, "updated_at" = $3 WHERE "id" = $1
             RETURNING "id" AS "id: GroupId", "slug", "name", "description",
-                "parent_id" AS "parent_id: GroupId", "created_at", "updated_at""#,
+                "parent_id" AS "parent_id: GroupId", "created_at", "updated_at",
+                "accepts_join_requests""#,
             self.group as GroupId,
             self.parent.map(|parent| parent.0),
             self.now,
@@ -273,8 +281,9 @@ impl Execute<PgSource> for SetGroupParent {
 }
 
 /// Delete `group` with its memberships, the grants on it, its public
-/// invitations and the access rules' rows naming it; `false` if it doesn't
-/// exist. A group with child groups is a foreign key violation.
+/// invitations, its join requests and the access rules' rows naming it;
+/// `false` if it doesn't exist. A group with child groups is a foreign key
+/// violation.
 #[derive(Debug)]
 pub struct DeleteGroupById {
     pub group: GroupId,
@@ -289,6 +298,7 @@ impl Query for DeleteGroupById {
         Write<InvitationEntity>,
         Write<InvitationTreeEntity>,
         Write<AccessRuleGroupEntity>,
+        Write<JoinRequestEntity>,
     );
 }
 
@@ -331,6 +341,35 @@ impl Execute<PgSource> for ListGroupsPage {
             GroupEntity,
             "sql/list_groups_page.sql",
             self.parent.map(|parent| parent.0),
+            self.before.map(|before| before.0),
+            self.limit,
+        )
+        .fetch_all(conn)
+        .await
+    }
+}
+
+/// A page of the groups that accept join requests, newest first: those with
+/// an ID below `before` (all when `None`).
+#[derive(Debug)]
+pub struct ListJoinableGroupsPage {
+    pub before: Option<GroupId>,
+    pub limit: i64,
+}
+
+impl Query for ListJoinableGroupsPage {
+    type Effect = Read<GroupEntity>;
+}
+
+impl Execute<PgSource> for ListJoinableGroupsPage {
+    type Output = Vec<GroupEntity>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        sqlx::query_file_as!(
+            GroupEntity,
+            "sql/list_joinable_groups_page.sql",
             self.before.map(|before| before.0),
             self.limit,
         )

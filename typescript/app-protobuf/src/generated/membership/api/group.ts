@@ -20,7 +20,11 @@ export interface Group {
   description: string;
   parentId?: string | undefined;
   createdAt: Date | undefined;
-  updatedAt: Date | undefined;
+  updatedAt:
+    | Date
+    | undefined;
+  /** Whether members may ask to join it (app.membership.api.JoinRequestService). */
+  acceptsJoinRequests: boolean;
 }
 
 export interface GroupMembership {
@@ -55,7 +59,11 @@ export interface UpdateGroupRequest {
   groupId: string;
   slug?: string | undefined;
   name?: string | undefined;
-  description?: string | undefined;
+  description?:
+    | string
+    | undefined;
+  /** Turning it off leaves the pending requests to be decided. */
+  acceptsJoinRequests?: boolean | undefined;
 }
 
 export interface MoveGroupRequest {
@@ -108,6 +116,7 @@ function createBaseGroup(): Group {
     parentId: undefined,
     createdAt: undefined,
     updatedAt: undefined,
+    acceptsJoinRequests: false,
   };
 }
 
@@ -133,6 +142,9 @@ export const Group: MessageFns<Group> = {
     }
     if (message.updatedAt !== undefined) {
       Timestamp.encode(toTimestamp(message.updatedAt), writer.uint32(58).fork()).join();
+    }
+    if (message.acceptsJoinRequests !== false) {
+      writer.uint32(64).bool(message.acceptsJoinRequests);
     }
     return writer;
   },
@@ -200,6 +212,14 @@ export const Group: MessageFns<Group> = {
           message.updatedAt = fromTimestamp(Timestamp.decode(reader, reader.uint32()));
           continue;
         }
+        case 8: {
+          if (tag !== 64) {
+            break;
+          }
+
+          message.acceptsJoinRequests = reader.bool();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -230,6 +250,11 @@ export const Group: MessageFns<Group> = {
         : isSet(object.updated_at)
         ? fromJsonTimestamp(object.updated_at)
         : undefined,
+      acceptsJoinRequests: isSet(object.acceptsJoinRequests)
+        ? globalThis.Boolean(object.acceptsJoinRequests)
+        : isSet(object.accepts_join_requests)
+        ? globalThis.Boolean(object.accepts_join_requests)
+        : false,
     };
   },
 
@@ -256,6 +281,9 @@ export const Group: MessageFns<Group> = {
     if (message.updatedAt !== undefined) {
       obj.updatedAt = message.updatedAt.toISOString();
     }
+    if (message.acceptsJoinRequests !== false) {
+      obj.acceptsJoinRequests = message.acceptsJoinRequests;
+    }
     return obj;
   },
 
@@ -271,6 +299,7 @@ export const Group: MessageFns<Group> = {
     message.parentId = object.parentId ?? undefined;
     message.createdAt = object.createdAt ?? undefined;
     message.updatedAt = object.updatedAt ?? undefined;
+    message.acceptsJoinRequests = object.acceptsJoinRequests ?? false;
     return message;
   },
 };
@@ -734,7 +763,7 @@ export const ListGroupsResponse: MessageFns<ListGroupsResponse> = {
 };
 
 function createBaseUpdateGroupRequest(): UpdateGroupRequest {
-  return { groupId: "", slug: undefined, name: undefined, description: undefined };
+  return { groupId: "", slug: undefined, name: undefined, description: undefined, acceptsJoinRequests: undefined };
 }
 
 export const UpdateGroupRequest: MessageFns<UpdateGroupRequest> = {
@@ -750,6 +779,9 @@ export const UpdateGroupRequest: MessageFns<UpdateGroupRequest> = {
     }
     if (message.description !== undefined) {
       writer.uint32(34).string(message.description);
+    }
+    if (message.acceptsJoinRequests !== undefined) {
+      writer.uint32(40).bool(message.acceptsJoinRequests);
     }
     return writer;
   },
@@ -793,6 +825,14 @@ export const UpdateGroupRequest: MessageFns<UpdateGroupRequest> = {
           message.description = reader.string();
           continue;
         }
+        case 5: {
+          if (tag !== 40) {
+            break;
+          }
+
+          message.acceptsJoinRequests = reader.bool();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -812,6 +852,11 @@ export const UpdateGroupRequest: MessageFns<UpdateGroupRequest> = {
       slug: isSet(object.slug) ? globalThis.String(object.slug) : undefined,
       name: isSet(object.name) ? globalThis.String(object.name) : undefined,
       description: isSet(object.description) ? globalThis.String(object.description) : undefined,
+      acceptsJoinRequests: isSet(object.acceptsJoinRequests)
+        ? globalThis.Boolean(object.acceptsJoinRequests)
+        : isSet(object.accepts_join_requests)
+        ? globalThis.Boolean(object.accepts_join_requests)
+        : undefined,
     };
   },
 
@@ -829,6 +874,9 @@ export const UpdateGroupRequest: MessageFns<UpdateGroupRequest> = {
     if (message.description !== undefined) {
       obj.description = message.description;
     }
+    if (message.acceptsJoinRequests !== undefined) {
+      obj.acceptsJoinRequests = message.acceptsJoinRequests;
+    }
     return obj;
   },
 
@@ -841,6 +889,7 @@ export const UpdateGroupRequest: MessageFns<UpdateGroupRequest> = {
     message.slug = object.slug ?? undefined;
     message.name = object.name ?? undefined;
     message.description = object.description ?? undefined;
+    message.acceptsJoinRequests = object.acceptsJoinRequests ?? undefined;
     return message;
   },
 };

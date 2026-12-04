@@ -24,6 +24,7 @@ use crate::entities::db::group_membership::{
 };
 use crate::entities::db::invitation::InvitationEntity;
 use crate::entities::db::invitation_tree::InvitationTreeEntity;
+use crate::entities::db::join_request::JoinRequestEntity;
 use crate::entities::db::lock::{AdvisoryXactLock, GROUP_TREE_LOCK};
 use crate::entities::db::member::MemberEntity;
 use crate::entities::db::role::RolePermissionEntity;
@@ -121,6 +122,8 @@ pub struct GroupView {
     pub created_at: PrimitiveDateTime,
     /// UTC.
     pub updated_at: PrimitiveDateTime,
+    /// Whether members may ask to join it.
+    pub accepts_join_requests: bool,
 }
 
 impl From<GroupEntity> for GroupView {
@@ -133,6 +136,7 @@ impl From<GroupEntity> for GroupView {
             parent_id: group.parent_id,
             created_at: group.created_at,
             updated_at: group.updated_at,
+            accepts_join_requests: group.accepts_join_requests,
         }
     }
 }
@@ -198,13 +202,15 @@ pub struct CreateGroup {
     pub description: Proven<String, ValidGroupDescription>,
 }
 
-/// Change a group's slug, name or description (those that are set). A taken
-/// slug is `InvalidInput`.
+/// Change a group's slug, name, description, or whether it accepts join
+/// requests (those that are set). A taken slug is `InvalidInput`. Turning
+/// join requests off leaves the pending ones to be decided.
 pub struct UpdateGroup {
     pub guard: Guard<GroupObject, GroupWrite>,
     pub slug: Option<Proven<String, ValidUsername>>,
     pub name: Option<Proven<String, ValidDisplayName>>,
     pub description: Option<Proven<String, ValidGroupDescription>>,
+    pub accepts_join_requests: Option<bool>,
 }
 
 /// Move a group, with everything under it, to `to`. Both guards come from
@@ -306,6 +312,7 @@ impl Processor<UpdateGroup> for GroupService {
                 description: input
                     .description
                     .map(|description| description.subject().clone()),
+                accepts_join_requests: input.accepts_join_requests,
                 now: now()?,
             })
             .await
@@ -778,6 +785,7 @@ tx_effect! {
         write InvitationEntity,
         write InvitationTreeEntity,
         write AccessRuleGroupEntity,
+        write JoinRequestEntity,
     }
 }
 

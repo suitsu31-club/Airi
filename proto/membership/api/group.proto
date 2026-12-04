@@ -37,6 +37,8 @@ message Group {
   optional string parent_id = 5;
   google.protobuf.Timestamp created_at = 6;
   google.protobuf.Timestamp updated_at = 7;
+  // Whether members may ask to join it (app.membership.api.JoinRequestService).
+  bool accepts_join_requests = 8;
 }
 
 message GroupMembership {
@@ -72,6 +74,8 @@ message UpdateGroupRequest {
   optional string slug = 2;
   optional string name = 3;
   optional string description = 4;
+  // Turning it off leaves the pending requests to be decided.
+  optional bool accepts_join_requests = 5;
 }
 
 message MoveGroupRequest {

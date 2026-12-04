@@ -8,7 +8,8 @@
 //! - [`GroupRpc`] — `GroupService`;
 //! - [`RoleRpc`] — `RoleService`;
 //! - [`InvitationRpc`] — `InvitationService`;
-//! - [`AccessRuleRpc`] — `AccessRuleService`.
+//! - [`AccessRuleRpc`] — `AccessRuleService`;
+//! - [`JoinRequestRpc`] — `JoinRequestService`.
 //!
 //! `app-server` mounts them on its api listener as
 //! `MemberServiceServer::new(MemberRpc::new(members, resolver))`.
@@ -31,6 +32,7 @@ mod access_rule;
 pub(crate) mod convert;
 mod group;
 mod invitation;
+mod join_request;
 mod member;
 mod role;
 mod service_account;
@@ -38,6 +40,7 @@ mod service_account;
 pub use access_rule::AccessRuleRpc;
 pub use group::GroupRpc;
 pub use invitation::InvitationRpc;
+pub use join_request::JoinRequestRpc;
 pub use member::MemberRpc;
 pub use role::RoleRpc;
 pub use service_account::ServiceAccountRpc;

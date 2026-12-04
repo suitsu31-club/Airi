@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub const CONFIGS: &[ConfigEntry] = &[
     ConfigEntry::of::<MembershipConfig>(),
     ConfigEntry::of::<InvitationConfig>(),
+    ConfigEntry::of::<JoinRequestConfig>(),
 ];
 
 /// `@membership/lifecycle`.
@@ -73,4 +74,42 @@ impl Default for InvitationConfig {
 impl ModuleConfig for InvitationConfig {
     const CONFIG_PREFIX: &'static str = "@membership";
     const CONFIG_KEY: &'static str = "invitation";
+}
+
+/// `@membership/join_request`: how long a request to join a group waits,
+/// how long a closed one is kept, and how often a member may ask.
+///
+/// A pending request expires `expire_after_days` after it was submitted.
+/// The retention job deletes approved, rejected and expired requests
+/// `keep_closed_days` after they closed. One member may submit
+/// `max_submissions` requests, regained evenly over `find_time_secs`. A
+/// count or duration of `0` behaves as `1`.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct JoinRequestConfig {
+    /// Days a pending request waits for an approver.
+    pub expire_after_days: u32,
+    /// Days a closed request is kept.
+    pub keep_closed_days: u32,
+    /// Submissions one member may make.
+    pub max_submissions: u32,
+    /// Seconds over which a member regains its submissions.
+    pub find_time_secs: u64,
+}
+
+impl Default for JoinRequestConfig {
+    fn default() -> Self {
+        Self {
+            expire_after_days: 14,
+            keep_closed_days: 90,
+            max_submissions: 10,
+            // A day.
+            find_time_secs: 86_400,
+        }
+    }
+}
+
+impl ModuleConfig for JoinRequestConfig {
+    const CONFIG_PREFIX: &'static str = "@membership";
+    const CONFIG_KEY: &'static str = "join_request";
 }

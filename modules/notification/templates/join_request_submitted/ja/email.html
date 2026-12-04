@@ -1,0 +1,6 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}{{ name }} 様{% else %}こんにちは。{% endif %}</p>
+<p>{% if let Some(name) = kind.member_name %}<strong>{{ name }}</strong> さん{% else %}メンバー{% endif %}から、{{ cx.site_name }} の <strong>{{ kind.group_name }}</strong> への参加リクエストが届きました。このグループにメンバーを追加できるため、お知らせしています。</p>
+<p><strong>{{ kind.expires_at }}</strong> までに、グループの参加リクエストから承認または却下してください。期限を過ぎると、リクエストは失効します。</p>
+{% endblock %}

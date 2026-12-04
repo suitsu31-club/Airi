@@ -1,0 +1,1 @@
+{% if kind.approved() %}Your request to join {{ kind.group_name }} was approved. You are a member of the group now.{% else if kind.expired() %}Your request to join {{ kind.group_name }} expired before anyone decided on it. You may ask again.{% else %}Your request to join {{ kind.group_name }} was declined.{% endif %}

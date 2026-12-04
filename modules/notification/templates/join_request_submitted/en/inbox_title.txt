@@ -1,0 +1,1 @@
+{% if let Some(name) = kind.member_name %}{{ name }}{% else %}A member{% endif %} asks to join {{ kind.group_name }}

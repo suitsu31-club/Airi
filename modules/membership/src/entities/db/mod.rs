@@ -67,6 +67,7 @@ pub mod group;
 pub mod group_membership;
 pub mod invitation;
 pub mod invitation_tree;
+pub mod join_request;
 pub mod lock;
 pub mod member;
 pub mod permission;

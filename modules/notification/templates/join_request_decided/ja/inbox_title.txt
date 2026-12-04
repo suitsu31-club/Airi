@@ -1,0 +1,1 @@
+{% if kind.approved() %}{{ kind.group_name }} に参加しました{% else if kind.expired() %}{{ kind.group_name }} への参加リクエストが失効しました{% else %}{{ kind.group_name }} への参加リクエストが却下されました{% endif %}

@@ -1,0 +1,1 @@
+{% if let Some(name) = kind.member_name %}{{ name }}{% else %}A member{% endif %} asks to join {{ kind.group_name }}. You are told because you may add members to this group. Approve or reject the request among the group's join requests by {{ kind.expires_at }}. After that, it expires.

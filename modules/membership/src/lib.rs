@@ -11,6 +11,8 @@
 //!   tree of who invited whom;
 //! - **groups**, a forest at most 7 levels deep; a member of a group counts
 //!   as a member of every group above it;
+//! - **join requests**: a member asks to join a group that accepts them,
+//!   and someone who may add members to it approves or rejects;
 //! - **roles** (named sets of [`permissions`]) and **grants** of roles to
 //!   subjects and groups, each with an optional validity window;
 //! - **access rules**: who may use a resource another module owns (an
@@ -32,9 +34,9 @@
 //!   for the access rules of their resources.
 //! - [`rpc`] — the gRPC services.
 //! - [`events`] — what changed, for other modules.
-//! - [`hooks`] — the expiry and purge jobs.
-//! - [`config`] — the purge delay, and invitations' enrolment window and
-//!   attempt limit.
+//! - [`hooks`] — the expiry, purge and join-request jobs.
+//! - [`config`] — the purge delay, invitations' enrolment window and
+//!   attempt limit, and join requests' expiry, retention and limit.
 //! - [`permissions`] — the permissions this module checks.
 //! - [`utils`] — text rules (usernames, display names) and time conversion.
 //!

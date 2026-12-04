@@ -1,0 +1,1 @@
+{% if kind.approved() %}{{ kind.group_name }} への参加リクエストが承認されました。現在、このグループのメンバーです。{% else if kind.expired() %}{{ kind.group_name }} への参加リクエストは、判断されないまま失効しました。もう一度リクエストできます。{% else %}{{ kind.group_name }} への参加リクエストは却下されました。{% endif %}

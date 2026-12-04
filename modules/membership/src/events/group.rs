@@ -1,10 +1,12 @@
-//! Topic `membership_group`: a group's place in the tree, and its
-//! memberships.
+//! Topic `membership_group`: a group's place in the tree, its memberships,
+//! and the requests to join it.
 //!
 //! Every event is **public**, published by `membership` (`GroupService`,
-//! the expiry job for an expired [`GroupMemberRemoved`], and the
-//! expiry-notice job for [`MembershipExpiring`]). `notification` consumes
-//! [`MembershipExpiring`]; the others have no consumer yet.
+//! `JoinRequestService`, the expiry job for an expired
+//! [`GroupMemberRemoved`], the expiry-notice job for [`MembershipExpiring`],
+//! and the join-request job for an expired [`JoinRequestDecided`]).
+//! `notification` consumes [`MembershipExpiring`], [`JoinRequestSubmitted`]
+//! and [`JoinRequestDecided`]; the others have no consumer yet.
 
 use super::{EventSubject, RemovalReason, event};
 use kanau::{RkyvMessageDe, RkyvMessageSer};
@@ -119,7 +121,7 @@ event!(GroupDeleted, 4, GroupKey, group_id);
 
 /// **Public event**: a subject became a direct member of a group.
 ///
-/// Published by: `membership` (`AddGroupMember`)
+/// Published by: `membership` (`AddGroupMember`, `ApproveJoinRequest`)
 /// Consumed by: none yet
 /// Route: topic `membership_group`, type tag `5`, keyed by [`GroupKey`]
 #[derive(
@@ -227,3 +229,85 @@ pub struct MembershipExpiring {
 }
 
 event!(MembershipExpiring, 8, GroupKey, group_id);
+
+/// **Public event**: a member asked to join a group.
+///
+/// Published by: `membership` (`SubmitJoinRequest`)
+/// Consumed by: `notification` (`NotifyJoinRequestSubmitted`)
+/// Route: topic `membership_group`, type tag `9`, keyed by [`GroupKey`]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+    RkyvMessageSer,
+    RkyvMessageDe,
+)]
+pub struct JoinRequestSubmitted {
+    pub request_id: Uuid,
+    pub group_id: Uuid,
+    /// The group's name when the request was submitted.
+    pub group_name: String,
+    /// The member asking to join.
+    pub member_id: Uuid,
+    /// The member's display name when the request was submitted.
+    pub member_name: Option<String>,
+    /// Unix milliseconds from which it can't be decided.
+    pub expires_at_ms: i64,
+}
+
+event!(JoinRequestSubmitted, 9, GroupKey, group_id);
+
+/// How a join request closed.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+    RkyvMessageSer,
+    RkyvMessageDe,
+)]
+pub enum JoinRequestOutcome {
+    /// The member is a direct member of the group now.
+    Approved,
+    Rejected,
+    /// Nobody decided before it expired.
+    Expired,
+}
+
+/// **Public event**: a join request closed: approved, rejected, or expired.
+/// Published once per request.
+///
+/// Published by: `membership` (`ApproveJoinRequest`, `RejectJoinRequest`,
+/// the join-request job `ExpireJoinRequests`)
+/// Consumed by: `notification` (`NotifyJoinRequestDecided`)
+/// Route: topic `membership_group`, type tag `10`, keyed by [`GroupKey`]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+    RkyvMessageSer,
+    RkyvMessageDe,
+)]
+pub struct JoinRequestDecided {
+    pub request_id: Uuid,
+    pub group_id: Uuid,
+    /// The group's name when the request closed.
+    pub group_name: String,
+    /// The member who asked to join.
+    pub member_id: Uuid,
+    pub outcome: JoinRequestOutcome,
+}
+
+event!(JoinRequestDecided, 10, GroupKey, group_id);

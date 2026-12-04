@@ -42,6 +42,7 @@ use membership::services::access_rule::{AccessRuleService, ResourceAccessService
 use membership::services::authz_cache::{MembershipDb, membership_db};
 use membership::services::group::GroupService;
 use membership::services::invitation::InvitationService;
+use membership::services::join_request::JoinRequestService;
 use membership::services::member::MemberService;
 use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
@@ -128,6 +129,7 @@ pub type Services = registry![
     ServiceAccountSecretService,
     SessionService,
     // membership
+    JoinRequestService,
     ResourceAccessService,
     AccessRuleService,
     MembershipQueryService,
@@ -253,6 +255,15 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
     .compose_subservice(|s| {
         ResourceAccessService::new(
             s.provide::<MembershipDb, _>().clone(),
+            s.provide::<PermissionResolver, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        JoinRequestService::new(
+            s.provide::<MembershipDb, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
             s.provide::<PermissionResolver, _>().clone(),
         )
     })

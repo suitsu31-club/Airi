@@ -223,11 +223,15 @@ manage-tool config set @notification/email '{"sender": "noreply"}'
 | `membership.invitation`           | `membership`'s `InvitationIssued`   | the invited member, at the invitation's address  | yes       | email            |
 | `membership.membership_expiring`  | `membership`'s `MembershipExpiring` | the member whose membership ends                 | no        | email, inbox     |
 | `membership.grant_expiring`       | `membership`'s `GrantExpiring`      | the member holding the grant; none for a group   | no        | email, inbox     |
+| `membership.join_request_submitted` | `membership`'s `JoinRequestSubmitted` | the active members who may approve it, except the member asking | no | email, inbox |
+| `membership.join_request_decided` | `membership`'s `JoinRequestDecided` | the member who asked to join                     | no        | email, inbox     |
 
 Whether a lockout tells the member at all, and how often, is `auth`'s
 setting (`@auth/fail_to_ban`: `notify_member`, `notify_interval_secs`).
 How many days before a membership or grant ends its holder is told is
 `membership`'s (`@membership/lifecycle`: `expiry_notice_days`, `0` for
-never).
+never). How long a join request waits before it expires is `membership`'s
+too (`@membership/join_request`: `expire_after_days`); an expired request
+is told to the member as `membership.join_request_decided`.
 
 `templates/test_notice/` is a fixture of the unit tests, not a kind.

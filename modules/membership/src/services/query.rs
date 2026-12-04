@@ -8,6 +8,8 @@
 
 use crate::entities::db::contact_address::{ContactAddressEntity, ListContactAddresses};
 use crate::entities::db::grant::SubjectHoldsAnyRole;
+use crate::entities::db::group::GroupId;
+use crate::entities::db::join_request::JoinRequestApprovers;
 use crate::entities::db::member::{
     FindActiveMemberByIdentifier, FindMember, MemberId, MemberState,
 };
@@ -16,11 +18,12 @@ use crate::entities::db::service_account::{
     FindServiceAccount, ServiceAccountId, ServiceAccountState,
 };
 use crate::entities::db::subject::subject_id;
+use crate::permissions::{WriteGroupMembers, WriteGroups};
 use crate::utils::time::utc;
 use anyhow::anyhow;
 use base::Error;
 use kanau::processor::Processor;
-use rebac::Subject;
+use rebac::{PermissionSpec, Subject};
 use std::time::SystemTime;
 use type_safe_data::mail::EmailAddress;
 use wakuwaku::entity::sqlx::backend::PgSource;
@@ -178,6 +181,37 @@ impl Processor<HoldsAnyRole> for MembershipQueryService {
                 subject: subject_id(input.subject),
                 roles: input.roles,
                 now,
+            })
+            .await?)
+    }
+}
+
+/// The active members who may approve a request to join `group` at `now`:
+/// root holders, and holders of `membership.groups.write` or of
+/// `membership.group.members.write` on the group or a group above it, each
+/// once, by ID. A maintainer among them may still be refused when it lacks
+/// an organization permission the group passes down. Service accounts are
+/// left out: a notice can't reach them.
+#[derive(Debug)]
+pub struct FindJoinRequestApprovers {
+    pub group: GroupId,
+    pub now: SystemTime,
+}
+
+impl Processor<FindJoinRequestApprovers> for MembershipQueryService {
+    type Output = Vec<MemberId>;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: FindJoinRequestApprovers) -> Result<Vec<MemberId>, Error> {
+        let now = utc(input.now).ok_or_else(|| Error::Io(anyhow!("time out of range")))?;
+        Ok(self
+            .db
+            .process(JoinRequestApprovers {
+                group: input.group,
+                now,
+                groups_write: PermissionSpec::of::<WriteGroups>().name,
+                members_write: PermissionSpec::of::<WriteGroupMembers>().name,
             })
             .await?)
     }

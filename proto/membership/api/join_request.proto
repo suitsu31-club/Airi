@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package app.membership.api;
+
+import "google/protobuf/timestamp.proto";
+import "membership/api/common.proto";
+import "membership/api/group.proto";
+
+// Members asking to become direct members of groups. A group accepts
+// requests while its `accepts_join_requests` is on (UpdateGroup). A pending
+// request expires after `@membership/join_request` `expire_after_days`.
+service JoinRequestService {
+  // The groups that accept join requests, newest first. Needs a member
+  // caller.
+  rpc ListJoinableGroups(ListJoinableGroupsRequest) returns (ListJoinableGroupsResponse);
+  // Ask to join a group as the calling member. NOT_FOUND when the group
+  // doesn't exist or doesn't accept requests; INVALID_ARGUMENT when the
+  // caller is a direct member already or has a pending request for it.
+  //
+  // RESOURCE_EXHAUSTED: too many requests from the member. `retry-after`
+  // (metadata) is the whole seconds to wait, when waiting helps.
+  rpc SubmitJoinRequest(SubmitJoinRequestRequest) returns (JoinRequest);
+  // A member's requests in every state, newest first. Needs
+  // `membership.groups.read`, or the caller is the member.
+  rpc ListMemberJoinRequests(ListMemberJoinRequestsRequest) returns (ListJoinRequestsResponse);
+  // A group's pending requests that can still be decided, newest first.
+  // Needs `membership.groups.write`, or `membership.group.members.write` on
+  // the group or a group above it.
+  rpc ListGroupJoinRequests(ListGroupJoinRequestsRequest) returns (ListJoinRequestsResponse);
+  // Approve a member's pending request: it becomes a direct member of the
+  // group within `window` (a member already stays as it is). Needs what
+  // AddGroupMember needs for that member. NOT_FOUND without a pending
+  // request that can still be decided.
+  rpc ApproveJoinRequest(ApproveJoinRequestRequest) returns (JoinRequest);
+  // Reject a member's pending request. Needs what ListGroupJoinRequests
+  // needs. NOT_FOUND without a pending request that can still be decided.
+  rpc RejectJoinRequest(RejectJoinRequestRequest) returns (JoinRequest);
+}
+
+enum JoinRequestState {
+  JOIN_REQUEST_STATE_UNSPECIFIED = 0;
+  // Waiting for an approver, until it expires.
+  JOIN_REQUEST_STATE_PENDING = 1;
+  JOIN_REQUEST_STATE_APPROVED = 2;
+  JOIN_REQUEST_STATE_REJECTED = 3;
+  // Nobody decided before it expired.
+  JOIN_REQUEST_STATE_EXPIRED = 4;
+}
+
+message JoinRequest {
+  string id = 1;
+  string group_id = 2;
+  string group_name = 3;
+  // The member asking to join.
+  string member_id = 4;
+  // The member's names; unset while it hasn't picked them.
+  optional string username = 5;
+  optional string display_name = 6;
+  JoinRequestState state = 7;
+  // A pending request can't be decided from then on.
+  google.protobuf.Timestamp expires_at = 8;
+  // Who approved or rejected it; unset otherwise, and once purged.
+  Subject decided_by = 9;
+  // When it stopped being pending.
+  google.protobuf.Timestamp closed_at = 10;
+  google.protobuf.Timestamp created_at = 11;
+}
+
+message ListJoinableGroupsRequest {
+  PageRequest page = 1;
+}
+
+message ListJoinableGroupsResponse {
+  repeated Group groups = 1;
+  string next_page_token = 2;
+}
+
+message SubmitJoinRequestRequest {
+  string group_id = 1;
+}
+
+message ListMemberJoinRequestsRequest {
+  string member_id = 1;
+  PageRequest page = 2;
+}
+
+message ListGroupJoinRequestsRequest {
+  string group_id = 1;
+  PageRequest page = 2;
+}
+
+message ListJoinRequestsResponse {
+  repeated JoinRequest requests = 1;
+  string next_page_token = 2;
+}
+
+message ApproveJoinRequestRequest {
+  string group_id = 1;
+  string member_id = 2;
+  // The membership's window; unset is open.
+  Window window = 3;
+}
+
+message RejectJoinRequestRequest {
+  string group_id = 1;
+  string member_id = 2;
+}

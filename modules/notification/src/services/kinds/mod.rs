@@ -4,5 +4,7 @@
 
 pub mod grant_expiring;
 pub mod invitation;
+pub mod join_request_decided;
+pub mod join_request_submitted;
 pub mod membership_expiring;
 pub mod sign_in_locked;

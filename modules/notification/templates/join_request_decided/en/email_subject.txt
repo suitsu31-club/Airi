@@ -1,0 +1,1 @@
+{% if kind.approved() %}You joined {{ kind.group_name }} on {{ cx.site_name }}{% else if kind.expired() %}Your request to join {{ kind.group_name }} on {{ cx.site_name }} expired{% else %}Your request to join {{ kind.group_name }} on {{ cx.site_name }} was declined{% endif %}

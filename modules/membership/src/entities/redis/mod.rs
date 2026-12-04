@@ -53,3 +53,4 @@
 pub mod access;
 pub mod authz;
 pub mod invitation;
+pub mod join_request;

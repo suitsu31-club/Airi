@@ -10,7 +10,8 @@ use crate::services::group::{GroupMembershipView, GroupView};
 use crate::services::invitation::{
     InvitationEdgeView, InvitationKind, InvitationStatus, InvitationView,
 };
-use crate::services::member::{ContactAddressView, MemberState, MemberView};
+use crate::services::join_request::{JoinRequestState, JoinRequestView};
+use crate::services::member::{ContactAddressView, MemberId, MemberState, MemberView};
 use crate::services::page::{Page, PageRequest};
 use crate::services::role::{
     EffectivePermissionsView, GroupGrantView, OrganizationGrantView, PermissionView, RoleView,
@@ -236,6 +237,7 @@ pub(crate) fn group(group: GroupView) -> pb::Group {
         parent_id: group.parent_id.map(|parent| parent.0.to_string()),
         created_at: Some(timestamp(group.created_at)),
         updated_at: Some(timestamp(group.updated_at)),
+        accepts_join_requests: group.accepts_join_requests,
     }
 }
 
@@ -403,6 +405,37 @@ pub(crate) fn invitation_edge(edge: InvitationEdgeView) -> pb::InvitationTreeEdg
         invitation_id: edge.invitation_id.map(|id| id.0.to_string()),
         created_at: Some(timestamp(edge.created_at)),
     }
+}
+
+fn join_request_state_proto(state: JoinRequestState) -> pb::JoinRequestState {
+    match state {
+        JoinRequestState::Pending => pb::JoinRequestState::Pending,
+        JoinRequestState::Approved => pb::JoinRequestState::Approved,
+        JoinRequestState::Rejected => pb::JoinRequestState::Rejected,
+        JoinRequestState::Expired => pb::JoinRequestState::Expired,
+    }
+}
+
+/// The wire form of a join request.
+pub(crate) fn join_request(request: JoinRequestView) -> pb::JoinRequest {
+    pb::JoinRequest {
+        id: request.id.to_string(),
+        group_id: request.group_id.0.to_string(),
+        group_name: request.group_name,
+        member_id: request.member_id.0.to_string(),
+        username: request.username,
+        display_name: request.display_name,
+        state: join_request_state_proto(request.state).into(),
+        expires_at: Some(timestamp(request.expires_at)),
+        decided_by: request.decided_by.map(subject_proto),
+        closed_at: request.closed_at.map(timestamp),
+        created_at: Some(timestamp(request.created_at)),
+    }
+}
+
+/// A member ID string.
+pub(crate) fn member_id(text: &str) -> Result<MemberId, Error> {
+    uuid(text).map(MemberId)
 }
 
 #[cfg(test)]

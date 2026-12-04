@@ -18,17 +18,21 @@ use mailer::hooks::delivery::DeliverQueuedMail;
 use membership::events::grant::{GrantAdded, GrantChanged, GrantExpiring, GrantRemoved};
 use membership::events::group::{
     GroupCreated, GroupDeleted, GroupMemberAdded, GroupMemberRemoved, GroupMembershipChanged,
-    GroupMoved, GroupUpdated, MembershipExpiring,
+    GroupMoved, GroupUpdated, JoinRequestDecided, JoinRequestSubmitted, MembershipExpiring,
 };
 use membership::events::invitation::InvitationIssued;
 use membership::events::member::{
     MemberActivated, MemberCreated, MemberDeleted, MemberPurged, MemberReinstated, MemberRestored,
     MemberSuspended, MemberUpdated,
 };
+use membership::services::query::MembershipQueryService;
 use notification::hooks::grant_expiring::NotifyGrantExpiring;
 use notification::hooks::invitation_issued::NotifyInvitationIssued;
+use notification::hooks::join_request_decided::NotifyJoinRequestDecided;
+use notification::hooks::join_request_submitted::NotifyJoinRequestSubmitted;
 use notification::hooks::membership_expiring::NotifyMembershipExpiring;
 use notification::hooks::sign_in_locked::NotifySignInLocked;
+use notification::services::deliver::NotificationService;
 use std::sync::Arc;
 use wakuwaku::deps::iggy::prelude::{Identifier, IggyClient, TopicClient};
 use wakuwaku::iggy::{ConsumerConfig, ConsumerRuntime, Event, PartitionKey};
@@ -86,11 +90,18 @@ pub async fn start(
     }
 
     // membership_group: `notification` tells a member whose membership ends
-    // soon.
+    // soon, the approvers of a join request, and the member how it closed.
     if let Some(config) = topics.config::<MembershipExpiring>().await? {
         let (_, runtime) = services
             .clone()
             .iggy_consumer::<NotifyMembershipExpiring<Channels>, MembershipExpiring, _>()
+            .iggy_consumer::<NotifyJoinRequestDecided<Channels>, JoinRequestDecided, _>()
+            .compose_iggy_consumer::<_, JoinRequestSubmitted>(|s| {
+                Arc::new(NotifyJoinRequestSubmitted::new(
+                    s.provide::<NotificationService<Channels>, _>().clone(),
+                    s.provide::<MembershipQueryService, _>().clone(),
+                ))
+            })
             .compose_iggy_consumer::<_, GroupCreated>(|_| Arc::new(Ignore))
             .compose_iggy_consumer::<_, GroupUpdated>(|_| Arc::new(Ignore))
             .compose_iggy_consumer::<_, GroupMoved>(|_| Arc::new(Ignore))

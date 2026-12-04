@@ -92,4 +92,5 @@
 //! ```
 
 pub mod expiry;
+pub mod join_request;
 pub mod purge;

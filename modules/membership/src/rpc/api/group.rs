@@ -157,6 +157,7 @@ impl GroupApi for GroupRpc {
                 slug,
                 name,
                 description,
+                accepts_join_requests: req.accepts_join_requests,
             })
             .await?;
         Ok(Response::new(convert::group(group)))

@@ -13,6 +13,7 @@ use connection::services::signing_key::SigningKeyService;
 use mailer::hooks::mail_retention::DeleteOldMailContent;
 use mailer::hooks::stale_mail::FailStaleMail;
 use membership::hooks::expiry::{AnnounceExpiringWindows, ExpireWindows};
+use membership::hooks::join_request::ExpireJoinRequestsJob;
 use membership::hooks::purge::{PurgeDeletedSubjects, PurgeUnenrolledMembers};
 use membership::services::authz_cache::MembershipDb;
 use notification::hooks::inbox_retention::DeleteOldInboxItems;
@@ -74,6 +75,13 @@ pub fn start(services: &Services) -> CronRuntime {
         .compose_cron_job(|s| {
             PurgeUnenrolledMembers::new(
                 s.provide::<MembershipDb, _>().clone(),
+                s.provide::<ConfigLoader, _>().clone(),
+                s.provide::<Publisher, _>().clone(),
+            )
+        })
+        .compose_cron_job(|s| {
+            ExpireJoinRequestsJob::new(
+                s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
                 s.provide::<ConfigLoader, _>().clone(),
                 s.provide::<Publisher, _>().clone(),
             )

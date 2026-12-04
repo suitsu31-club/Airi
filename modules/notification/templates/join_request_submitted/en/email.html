@@ -1,0 +1,6 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}Hello {{ name }},{% else %}Hello,{% endif %}</p>
+<p>{% if let Some(name) = kind.member_name %}<strong>{{ name }}</strong>{% else %}A member{% endif %} asks to join <strong>{{ kind.group_name }}</strong> on {{ cx.site_name }}. You are told because you may add members to this group.</p>
+<p>Approve or reject the request among the group's join requests by <strong>{{ kind.expires_at }}</strong>. After that, it expires.</p>
+{% endblock %}
