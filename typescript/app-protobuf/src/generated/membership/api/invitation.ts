@@ -9,7 +9,7 @@ import { BinaryReader, BinaryWriter } from "@bufbuild/protobuf/wire";
 import type { CallContext, CallOptions } from "nice-grpc-common";
 import { Empty } from "../../google/protobuf/empty.js";
 import { Timestamp } from "../../google/protobuf/timestamp.js";
-import { PageRequest, Subject } from "./common.js";
+import { PageRequest, Subject, Window } from "./common.js";
 
 export const protobufPackage = "app.membership.api";
 
@@ -168,7 +168,31 @@ export interface IndividualInvitation {
     | string
     | undefined;
   /** A display name the invitee may change. */
-  displayName?: string | undefined;
+  displayName?:
+    | string
+    | undefined;
+  /** Groups the member joins. */
+  memberships: PresetMembership[];
+  /** Group roles the member gets; each group must be among `memberships`. */
+  groupGrants: PresetGroupGrant[];
+  /** Organization roles the member gets. */
+  organizationGrants: PresetOrganizationGrant[];
+}
+
+export interface PresetMembership {
+  groupId: string;
+  window: Window | undefined;
+}
+
+export interface PresetGroupGrant {
+  groupId: string;
+  roleId: string;
+  window: Window | undefined;
+}
+
+export interface PresetOrganizationGrant {
+  roleId: string;
+  window: Window | undefined;
 }
 
 export interface PublicInvitation {
@@ -603,7 +627,14 @@ export const CreateInvitationRequest: MessageFns<CreateInvitationRequest> = {
 };
 
 function createBaseIndividualInvitation(): IndividualInvitation {
-  return { email: undefined, username: undefined, displayName: undefined };
+  return {
+    email: undefined,
+    username: undefined,
+    displayName: undefined,
+    memberships: [],
+    groupGrants: [],
+    organizationGrants: [],
+  };
 }
 
 export const IndividualInvitation: MessageFns<IndividualInvitation> = {
@@ -616,6 +647,15 @@ export const IndividualInvitation: MessageFns<IndividualInvitation> = {
     }
     if (message.displayName !== undefined) {
       writer.uint32(26).string(message.displayName);
+    }
+    for (const v of message.memberships) {
+      PresetMembership.encode(v!, writer.uint32(34).fork()).join();
+    }
+    for (const v of message.groupGrants) {
+      PresetGroupGrant.encode(v!, writer.uint32(42).fork()).join();
+    }
+    for (const v of message.organizationGrants) {
+      PresetOrganizationGrant.encode(v!, writer.uint32(50).fork()).join();
     }
     return writer;
   },
@@ -651,6 +691,30 @@ export const IndividualInvitation: MessageFns<IndividualInvitation> = {
           message.displayName = reader.string();
           continue;
         }
+        case 4: {
+          if (tag !== 34) {
+            break;
+          }
+
+          message.memberships.push(PresetMembership.decode(reader, reader.uint32()));
+          continue;
+        }
+        case 5: {
+          if (tag !== 42) {
+            break;
+          }
+
+          message.groupGrants.push(PresetGroupGrant.decode(reader, reader.uint32()));
+          continue;
+        }
+        case 6: {
+          if (tag !== 50) {
+            break;
+          }
+
+          message.organizationGrants.push(PresetOrganizationGrant.decode(reader, reader.uint32()));
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -669,6 +733,19 @@ export const IndividualInvitation: MessageFns<IndividualInvitation> = {
         : isSet(object.display_name)
         ? globalThis.String(object.display_name)
         : undefined,
+      memberships: globalThis.Array.isArray(object?.memberships)
+        ? object.memberships.map((e: any) => PresetMembership.fromJSON(e))
+        : [],
+      groupGrants: globalThis.Array.isArray(object?.groupGrants)
+        ? object.groupGrants.map((e: any) => PresetGroupGrant.fromJSON(e))
+        : globalThis.Array.isArray(object?.group_grants)
+        ? object.group_grants.map((e: any) => PresetGroupGrant.fromJSON(e))
+        : [],
+      organizationGrants: globalThis.Array.isArray(object?.organizationGrants)
+        ? object.organizationGrants.map((e: any) => PresetOrganizationGrant.fromJSON(e))
+        : globalThis.Array.isArray(object?.organization_grants)
+        ? object.organization_grants.map((e: any) => PresetOrganizationGrant.fromJSON(e))
+        : [],
     };
   },
 
@@ -683,6 +760,15 @@ export const IndividualInvitation: MessageFns<IndividualInvitation> = {
     if (message.displayName !== undefined) {
       obj.displayName = message.displayName;
     }
+    if (message.memberships?.length) {
+      obj.memberships = message.memberships.map((e) => PresetMembership.toJSON(e));
+    }
+    if (message.groupGrants?.length) {
+      obj.groupGrants = message.groupGrants.map((e) => PresetGroupGrant.toJSON(e));
+    }
+    if (message.organizationGrants?.length) {
+      obj.organizationGrants = message.organizationGrants.map((e) => PresetOrganizationGrant.toJSON(e));
+    }
     return obj;
   },
 
@@ -694,6 +780,275 @@ export const IndividualInvitation: MessageFns<IndividualInvitation> = {
     message.email = object.email ?? undefined;
     message.username = object.username ?? undefined;
     message.displayName = object.displayName ?? undefined;
+    message.memberships = object.memberships?.map((e) => PresetMembership.fromPartial(e)) || [];
+    message.groupGrants = object.groupGrants?.map((e) => PresetGroupGrant.fromPartial(e)) || [];
+    message.organizationGrants = object.organizationGrants?.map((e) => PresetOrganizationGrant.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBasePresetMembership(): PresetMembership {
+  return { groupId: "", window: undefined };
+}
+
+export const PresetMembership: MessageFns<PresetMembership> = {
+  encode(message: PresetMembership, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.groupId !== "") {
+      writer.uint32(10).string(message.groupId);
+    }
+    if (message.window !== undefined) {
+      Window.encode(message.window, writer.uint32(18).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PresetMembership {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBasePresetMembership();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.groupId = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.window = Window.decode(reader, reader.uint32());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): PresetMembership {
+    return {
+      groupId: isSet(object.groupId)
+        ? globalThis.String(object.groupId)
+        : isSet(object.group_id)
+        ? globalThis.String(object.group_id)
+        : "",
+      window: isSet(object.window) ? Window.fromJSON(object.window) : undefined,
+    };
+  },
+
+  toJSON(message: PresetMembership): unknown {
+    const obj: any = {};
+    if (message.groupId !== "") {
+      obj.groupId = message.groupId;
+    }
+    if (message.window !== undefined) {
+      obj.window = Window.toJSON(message.window);
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<PresetMembership>): PresetMembership {
+    return PresetMembership.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<PresetMembership>): PresetMembership {
+    const message = createBasePresetMembership();
+    message.groupId = object.groupId ?? "";
+    message.window = (object.window !== undefined && object.window !== null)
+      ? Window.fromPartial(object.window)
+      : undefined;
+    return message;
+  },
+};
+
+function createBasePresetGroupGrant(): PresetGroupGrant {
+  return { groupId: "", roleId: "", window: undefined };
+}
+
+export const PresetGroupGrant: MessageFns<PresetGroupGrant> = {
+  encode(message: PresetGroupGrant, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.groupId !== "") {
+      writer.uint32(10).string(message.groupId);
+    }
+    if (message.roleId !== "") {
+      writer.uint32(18).string(message.roleId);
+    }
+    if (message.window !== undefined) {
+      Window.encode(message.window, writer.uint32(26).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PresetGroupGrant {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBasePresetGroupGrant();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.groupId = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.roleId = reader.string();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.window = Window.decode(reader, reader.uint32());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): PresetGroupGrant {
+    return {
+      groupId: isSet(object.groupId)
+        ? globalThis.String(object.groupId)
+        : isSet(object.group_id)
+        ? globalThis.String(object.group_id)
+        : "",
+      roleId: isSet(object.roleId)
+        ? globalThis.String(object.roleId)
+        : isSet(object.role_id)
+        ? globalThis.String(object.role_id)
+        : "",
+      window: isSet(object.window) ? Window.fromJSON(object.window) : undefined,
+    };
+  },
+
+  toJSON(message: PresetGroupGrant): unknown {
+    const obj: any = {};
+    if (message.groupId !== "") {
+      obj.groupId = message.groupId;
+    }
+    if (message.roleId !== "") {
+      obj.roleId = message.roleId;
+    }
+    if (message.window !== undefined) {
+      obj.window = Window.toJSON(message.window);
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<PresetGroupGrant>): PresetGroupGrant {
+    return PresetGroupGrant.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<PresetGroupGrant>): PresetGroupGrant {
+    const message = createBasePresetGroupGrant();
+    message.groupId = object.groupId ?? "";
+    message.roleId = object.roleId ?? "";
+    message.window = (object.window !== undefined && object.window !== null)
+      ? Window.fromPartial(object.window)
+      : undefined;
+    return message;
+  },
+};
+
+function createBasePresetOrganizationGrant(): PresetOrganizationGrant {
+  return { roleId: "", window: undefined };
+}
+
+export const PresetOrganizationGrant: MessageFns<PresetOrganizationGrant> = {
+  encode(message: PresetOrganizationGrant, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.roleId !== "") {
+      writer.uint32(10).string(message.roleId);
+    }
+    if (message.window !== undefined) {
+      Window.encode(message.window, writer.uint32(18).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PresetOrganizationGrant {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBasePresetOrganizationGrant();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.roleId = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.window = Window.decode(reader, reader.uint32());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): PresetOrganizationGrant {
+    return {
+      roleId: isSet(object.roleId)
+        ? globalThis.String(object.roleId)
+        : isSet(object.role_id)
+        ? globalThis.String(object.role_id)
+        : "",
+      window: isSet(object.window) ? Window.fromJSON(object.window) : undefined,
+    };
+  },
+
+  toJSON(message: PresetOrganizationGrant): unknown {
+    const obj: any = {};
+    if (message.roleId !== "") {
+      obj.roleId = message.roleId;
+    }
+    if (message.window !== undefined) {
+      obj.window = Window.toJSON(message.window);
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<PresetOrganizationGrant>): PresetOrganizationGrant {
+    return PresetOrganizationGrant.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<PresetOrganizationGrant>): PresetOrganizationGrant {
+    const message = createBasePresetOrganizationGrant();
+    message.roleId = object.roleId ?? "";
+    message.window = (object.window !== undefined && object.window !== null)
+      ? Window.fromPartial(object.window)
+      : undefined;
     return message;
   },
 };
@@ -1421,9 +1776,11 @@ export const InvitationServiceDefinition = {
      * every organization permission the group passes down. FAILED_PRECONDITION
      * when the register mode doesn't allow the kind.
      *
-     * An individual invitation creates its member, `invited`, at once: give it
-     * groups and grants through GroupService and RoleService, like any
-     * member's. They apply once it is active.
+     * An individual invitation creates its member, `invited`, at once, with
+     * its preset groups and grants. Each preset is checked as the call it
+     * stands for (AddGroupMember, GrantGroupRole, GrantOrganizationRole); the
+     * first refusal fails the whole call and leaves nothing behind. The grants
+     * count once the member is active.
      */
     createInvitation: {
       name: "CreateInvitation",
@@ -1477,9 +1834,11 @@ export interface InvitationServiceImplementation<CallContextExt = {}> {
    * every organization permission the group passes down. FAILED_PRECONDITION
    * when the register mode doesn't allow the kind.
    *
-   * An individual invitation creates its member, `invited`, at once: give it
-   * groups and grants through GroupService and RoleService, like any
-   * member's. They apply once it is active.
+   * An individual invitation creates its member, `invited`, at once, with
+   * its preset groups and grants. Each preset is checked as the call it
+   * stands for (AddGroupMember, GrantGroupRole, GrantOrganizationRole); the
+   * first refusal fails the whole call and leaves nothing behind. The grants
+   * count once the member is active.
    */
   createInvitation(
     request: CreateInvitationRequest,
@@ -1516,9 +1875,11 @@ export interface InvitationServiceClient<CallOptionsExt = {}> {
    * every organization permission the group passes down. FAILED_PRECONDITION
    * when the register mode doesn't allow the kind.
    *
-   * An individual invitation creates its member, `invited`, at once: give it
-   * groups and grants through GroupService and RoleService, like any
-   * member's. They apply once it is active.
+   * An individual invitation creates its member, `invited`, at once, with
+   * its preset groups and grants. Each preset is checked as the call it
+   * stands for (AddGroupMember, GrantGroupRole, GrantOrganizationRole); the
+   * first refusal fails the whole call and leaves nothing behind. The grants
+   * count once the member is active.
    */
   createInvitation(
     request: DeepPartial<CreateInvitationRequest>,

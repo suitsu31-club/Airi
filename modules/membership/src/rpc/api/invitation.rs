@@ -1,12 +1,15 @@
 //! `app.membership.api.InvitationService`.
 
 use super::convert;
+use super::role::{GroupGrantPredicate, OrganizationGrantPredicate};
 use crate::entities::db::group::GroupId;
 use crate::permissions::{ReadMembers, WriteMembers};
-use crate::services::access::{Allowed, GroupObject};
+use crate::services::access::{Allowed, GroupObject, GroupSubjectObject, HolderObject};
+use crate::services::group::GroupMemberWrite;
 use crate::services::invitation::{
     CreateIndividualInvitation, CreatePublicInvitation, CreatedInvitation, InvitationId,
-    InvitationService, InviteToGroup, ListInvitationTree, ListInvitations, RevokeInvitation,
+    InvitationService, InviteToGroup, ListInvitationTree, ListInvitations, PresetGroupGrant,
+    PresetMembership, PresetOrganizationGrant, Presets, RevokeInvitation,
 };
 use crate::services::member::MemberId;
 use crate::services::resolver::PermissionResolver;
@@ -18,7 +21,7 @@ use base::Error;
 use base::rpc::convert::{primitive, uuid};
 use base::rpc::guard;
 use kanau::processor::Processor;
-use rebac::Organization;
+use rebac::{Caller, Organization, Subject};
 use tonic::{Request, Response, Status};
 
 /// Invitations and the invitation tree over gRPC.
@@ -34,6 +37,54 @@ impl InvitationRpc {
             invitations,
             resolver,
         }
+    }
+
+    /// The presets of an individual invitation whose member gets the ID
+    /// `member`, each proven as the call it stands for.
+    async fn presets(
+        &self,
+        caller: &Caller,
+        member: MemberId,
+        individual: &pb::IndividualInvitation,
+    ) -> Result<Presets, Error> {
+        let invitee = Subject::Member(member.0);
+        let mut presets = Presets::default();
+        for preset in &individual.memberships {
+            let object = GroupSubjectObject {
+                group: convert::group_id(&preset.group_id)?,
+                subject: invitee,
+            };
+            presets.memberships.push(PresetMembership {
+                guard: guard::<_, GroupMemberWrite>(&self.resolver, caller.clone(), object).await?,
+                window: convert::window(preset.window.as_ref())?,
+            });
+        }
+        for preset in &individual.group_grants {
+            let object = GroupSubjectObject {
+                group: convert::group_id(&preset.group_id)?,
+                subject: invitee,
+            };
+            presets.group_grants.push(PresetGroupGrant {
+                guard: guard::<_, GroupGrantPredicate>(&self.resolver, caller.clone(), object)
+                    .await?,
+                role: convert::role_id(&preset.role_id)?,
+                window: convert::window(preset.window.as_ref())?,
+            });
+        }
+        for preset in &individual.organization_grants {
+            let holder = HolderObject::Subject(invitee);
+            presets.organization_grants.push(PresetOrganizationGrant {
+                guard: guard::<_, OrganizationGrantPredicate>(
+                    &self.resolver,
+                    caller.clone(),
+                    holder,
+                )
+                .await?,
+                role: convert::role_id(&preset.role_id)?,
+                window: convert::window(preset.window.as_ref())?,
+            });
+        }
+        Ok(presets)
     }
 }
 
@@ -57,6 +108,8 @@ impl InvitationApi for InvitationRpc {
         let expires_at = primitive(req.expires_at.as_ref().ok_or(Error::InvalidInput)?)?;
         let invitation = match req.kind.ok_or(Error::InvalidInput)? {
             Kind::Individual(individual) => {
+                let member = MemberId::generate();
+                let presets = self.presets(&caller, member, &individual).await?;
                 let email = individual.email.map(convert::email).transpose()?;
                 let username = individual
                     .username
@@ -75,9 +128,11 @@ impl InvitationApi for InvitationRpc {
                 self.invitations
                     .process(CreateIndividualInvitation {
                         guard,
+                        member,
                         email,
                         username,
                         display_name,
+                        presets,
                         expires_at,
                     })
                     .await?

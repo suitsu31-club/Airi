@@ -207,6 +207,8 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<Publisher, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
             s.provide::<PermissionResolver, _>().clone(),
+            s.provide::<GroupService, _>().clone(),
+            s.provide::<RoleService, _>().clone(),
         )
     })
     // Reads the primary: hooks look recipients up right after the write

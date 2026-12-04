@@ -18,9 +18,11 @@ service InvitationService {
   // every organization permission the group passes down. FAILED_PRECONDITION
   // when the register mode doesn't allow the kind.
   //
-  // An individual invitation creates its member, `invited`, at once: give it
-  // groups and grants through GroupService and RoleService, like any
-  // member's. They apply once it is active.
+  // An individual invitation creates its member, `invited`, at once, with
+  // its preset groups and grants. Each preset is checked as the call it
+  // stands for (AddGroupMember, GrantGroupRole, GrantOrganizationRole); the
+  // first refusal fails the whole call and leaves nothing behind. The grants
+  // count once the member is active.
   rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);
   // Newest first. Needs `membership.members.read`.
   rpc ListInvitations(ListInvitationsRequest) returns (ListInvitationsResponse);
@@ -92,6 +94,28 @@ message IndividualInvitation {
   optional string username = 2;
   // A display name the invitee may change.
   optional string display_name = 3;
+  // Groups the member joins.
+  repeated PresetMembership memberships = 4;
+  // Group roles the member gets; each group must be among `memberships`.
+  repeated PresetGroupGrant group_grants = 5;
+  // Organization roles the member gets.
+  repeated PresetOrganizationGrant organization_grants = 6;
+}
+
+message PresetMembership {
+  string group_id = 1;
+  Window window = 2;
+}
+
+message PresetGroupGrant {
+  string group_id = 1;
+  string role_id = 2;
+  Window window = 3;
+}
+
+message PresetOrganizationGrant {
+  string role_id = 1;
+  Window window = 2;
 }
 
 message PublicInvitation {
