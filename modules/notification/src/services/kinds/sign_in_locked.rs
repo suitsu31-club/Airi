@@ -4,6 +4,7 @@
 
 use crate::services::channel::ChannelKey;
 use crate::services::email::{EMAIL, EmailKind};
+use crate::services::inbox::{INBOX, InboxKind};
 use crate::services::kind::{Category, Identity, NotificationKind};
 use crate::utils::time::utc_minute;
 use uuid::Uuid;
@@ -43,7 +44,7 @@ impl NotificationKind for SignInLocked {
     const KEY: &'static str = "auth.sign_in_locked";
     const CATEGORY: Category = Category::Security;
     const MANDATORY: bool = true;
-    const DEFAULT_CHANNELS: &'static [ChannelKey] = &[EMAIL];
+    const DEFAULT_CHANNELS: &'static [ChannelKey] = &[EMAIL, INBOX];
 
     fn identity(&self, identity: &mut Identity) {
         // One notice per lockout: a later one is another occurrence.
@@ -59,3 +60,10 @@ crate::email_templates!(SignInLocked {
 });
 
 impl EmailKind for SignInLocked {}
+
+crate::inbox_templates!(SignInLocked {
+    En => ("sign_in_locked/en/inbox_title.txt", "sign_in_locked/en/inbox_body.txt"),
+    Ja => ("sign_in_locked/ja/inbox_title.txt", "sign_in_locked/ja/inbox_body.txt"),
+});
+
+impl InboxKind for SignInLocked {}

@@ -1,0 +1,1 @@
+{% if let Some(inviter) = kind.inviter_name %}{{ inviter }} さんから、{% endif %}{{ cx.site_name }} のアカウント作成への招待が届いています。{{ kind.expires_at }} までに、お送りしたメールから招待を受けてください。

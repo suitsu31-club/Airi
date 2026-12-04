@@ -3,6 +3,7 @@
 
 use crate::services::channel::ChannelKey;
 use crate::services::email::{EMAIL, EmailKind};
+use crate::services::inbox::{INBOX, InboxKind};
 use crate::services::kind::{Category, Identity, NotificationKind};
 use crate::utils::time::utc_minute_before;
 use uuid::Uuid;
@@ -41,7 +42,7 @@ impl NotificationKind for GrantExpiring {
     const KEY: &'static str = "membership.grant_expiring";
     const CATEGORY: Category = Category::Membership;
     const MANDATORY: bool = false;
-    const DEFAULT_CHANNELS: &'static [ChannelKey] = &[EMAIL];
+    const DEFAULT_CHANNELS: &'static [ChannelKey] = &[EMAIL, INBOX];
 
     fn identity(&self, identity: &mut Identity) {
         // An extended window ends at another time: a new notice.
@@ -57,3 +58,10 @@ crate::email_templates!(GrantExpiring {
 });
 
 impl EmailKind for GrantExpiring {}
+
+crate::inbox_templates!(GrantExpiring {
+    En => ("grant_expiring/en/inbox_title.txt", "grant_expiring/en/inbox_body.txt"),
+    Ja => ("grant_expiring/ja/inbox_title.txt", "grant_expiring/ja/inbox_body.txt"),
+});
+
+impl InboxKind for GrantExpiring {}

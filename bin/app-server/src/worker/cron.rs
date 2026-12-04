@@ -13,6 +13,7 @@ use mailer::hooks::stale_mail::FailStaleMail;
 use membership::hooks::expiry::{AnnounceExpiringWindows, ExpireWindows};
 use membership::hooks::purge::{PurgeDeletedSubjects, PurgeUnenrolledMembers};
 use membership::services::authz_cache::MembershipDb;
+use notification::hooks::inbox_retention::DeleteOldInboxItems;
 use notification::hooks::retention::DeleteOldDeliveryMessages;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadWrite};
@@ -71,6 +72,12 @@ pub fn start(services: &Services) -> CronRuntime {
         // notification
         .compose_cron_job(|s| {
             DeleteOldDeliveryMessages::new(
+                s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+                s.provide::<ConfigLoader, _>().clone(),
+            )
+        })
+        .compose_cron_job(|s| {
+            DeleteOldInboxItems::new(
                 s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
                 s.provide::<ConfigLoader, _>().clone(),
             )

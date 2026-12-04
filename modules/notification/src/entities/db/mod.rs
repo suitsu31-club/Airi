@@ -60,4 +60,5 @@
 //! ```
 
 pub mod delivery;
+pub mod inbox_item;
 pub mod preference;

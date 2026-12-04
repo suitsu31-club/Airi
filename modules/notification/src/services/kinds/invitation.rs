@@ -3,6 +3,7 @@
 
 use crate::services::channel::ChannelKey;
 use crate::services::email::{EMAIL, EmailKind};
+use crate::services::inbox::InboxKind;
 use crate::services::kind::{Category, Identity, NotificationKind};
 use crate::utils::time::utc_minute_before;
 use std::fmt::{self, Debug, Formatter};
@@ -11,7 +12,8 @@ use uuid::Uuid;
 
 /// Invites someone to create their account, by the link that accepts the
 /// invitation. Mandatory: an invitee has no preferences yet, and the
-/// invitation is the whole message.
+/// invitation is the whole message. Email only: the invitee can't read an
+/// inbox before accepting, and the link must not sit in one.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Invitation {
     pub invitation_id: Uuid,
@@ -75,3 +77,12 @@ impl EmailKind for Invitation {
         Some(&self.address)
     }
 }
+
+// Never selected (mandatory, email only); the channel set needs it. Leaves
+// out the link.
+crate::inbox_templates!(Invitation {
+    En => ("invitation/en/inbox_title.txt", "invitation/en/inbox_body.txt"),
+    Ja => ("invitation/ja/inbox_title.txt", "invitation/ja/inbox_body.txt"),
+});
+
+impl InboxKind for Invitation {}

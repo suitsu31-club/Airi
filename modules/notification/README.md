@@ -3,7 +3,7 @@
 Modules that have something to tell someone don't call `notification`. They
 publish their own events, as they do for every state change, and
 `notification`'s hooks decide which events become notices, for whom, and on
-which channels. Email is the only channel today.
+which channels. Two channels ship: email and the in-app inbox.
 
 `notification` is an Airi module, not a common one: it depends on `base`,
 `mailer` and `membership`, and on every module whose events it turns into
@@ -35,11 +35,25 @@ covers the rendered content: the recipient's locale, name and addresses and the
 templates may change between retries. Because the message is stored before
 it is sent, a retry after the channel succeeded resends the same bytes and the
 channel's own deduplication holds (`mailer` keys a message on its content and
-the delivery's `created_at`).
+the delivery's `created_at`; the inbox stores one item per delivery).
 
 A recipient that no longer exists, or is deleted, gets nothing. Email goes to
 the kind's own address if it names one, otherwise to the member's notification
 address, or to every verified address when none is chosen.
+
+## The inbox
+
+The `inbox` channel stores each notice as a `notification.inbox_item` row:
+a plain-text title and body in the recipient's locale, unique on its
+delivery. The recipient reads their own items through the
+`app.notification.api.InboxService` RPC: list (newest first, keyset pages),
+unread count, mark one read, mark all read. The retention job deletes items
+`@notification/inbox` `delete_items_older_than` seconds after they were
+stored, read or not.
+
+Inbox text is kept for months and shown by the web client, so it never
+carries a secret: a kind whose message is a sign-in link, a code or an
+invitation link stays email only.
 
 ## Preferences
 
@@ -68,7 +82,7 @@ no site-wide settings: every row belongs to one recipient.
        const KEY: &'static str = "membership.expiring"; // never changes
        const CATEGORY: Category = Category::Membership;
        const MANDATORY: bool = false;
-       const DEFAULT_CHANNELS: &'static [ChannelKey] = &[EMAIL];
+       const DEFAULT_CHANNELS: &'static [ChannelKey] = &[EMAIL, INBOX];
 
        fn identity(&self, identity: &mut Identity) {
            // An extended window gets a new notice.
@@ -82,11 +96,20 @@ no site-wide settings: every row belongs to one recipient.
    });
 
    impl EmailKind for MembershipExpiring {}
+
+   crate::inbox_templates!(MembershipExpiring {
+       En => ("membership_expiring/en/inbox_title.txt", "membership_expiring/en/inbox_body.txt"),
+       Ja => ("membership_expiring/ja/inbox_title.txt", "membership_expiring/ja/inbox_body.txt"),
+   });
+
+   impl InboxKind for MembershipExpiring {}
    ```
 
-   Override `EmailKind::email_address` to send to an address the event
-   carries (an invitation, a contact-address verification); it is used even
-   when unverified.
+   Every kind renders for every channel `app-server` registers, even one
+   it never goes out on: a recipient may turn that channel on. Override
+   `EmailKind::email_address` to send to an address the event carries (an
+   invitation, a contact-address verification); it is used even when
+   unverified.
 
 2. **The templates**, in `templates/<name>/<locale>/`:
    `email_subject.txt` (plain text) and `email.html`, which extends the
@@ -100,7 +123,8 @@ no site-wide settings: every row belongs to one recipient.
    Templates see the kind as `kind` and the `RenderContext` as `cx`
    (`cx.locale`, `cx.site_name`, `cx.recipient_name`). HTML is escaped by
    default. A missing template, a misspelled field or a missing locale
-   fails the build.
+   fails the build. The inbox templates, `inbox_title.txt` and
+   `inbox_body.txt`, are plain text and escape nothing.
 
 3. **The hook**, in `src/hooks/<name>.rs`, generic over the channel set:
 
@@ -164,8 +188,8 @@ hook. Nothing in `notification` changes.
 1. Add a variant to `Locale` (`src/utils/locale.rs`), its tag in `tag()`, and
    an entry in `Locale::ALL`.
 2. Add the templates of every kind in `templates/<kind>/<tag>/`, and one arm
-   per kind in its `email_templates!` call. The build fails until every kind
-   has them.
+   per kind in its `email_templates!` and `inbox_templates!` calls. The build
+   fails until every kind has them.
 
 A recipient's locale is used when templates exist for it, or for its
 language subtag (`ja-JP` → `ja`); otherwise the site default
@@ -183,6 +207,7 @@ clients drop `<style>` blocks.
 | ------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `@notification/email`     | `{"sender": null}`                    | The `mailer` SMTP sender notices go out as. `null`: `mailer` stores each message as sent and never delivers it. |
 | `@notification/delivery`  | `{"delete_message_older_than": 2592000}` | Seconds after which the retention job deletes the stored message of a finished delivery.               |
+| `@notification/inbox`     | `{"delete_items_older_than": 7776000}` | Seconds after which the retention job deletes an inbox item, read or not.                                |
 
 Set the sender once it exists in `mailer`:
 
@@ -192,12 +217,12 @@ manage-tool config set @notification/email '{"sender": "noreply"}'
 
 ## Notices
 
-| Kind                              | Source event                        | Recipient                                        | Mandatory |
-| --------------------------------- | ----------------------------------- | ------------------------------------------------ | --------- |
-| `auth.sign_in_locked`             | `auth`'s `IdentifierLocked`         | the member                                       | yes       |
-| `membership.invitation`           | `membership`'s `InvitationIssued`   | the invited member, at the invitation's address  | yes       |
-| `membership.membership_expiring`  | `membership`'s `MembershipExpiring` | the member whose membership ends                 | no        |
-| `membership.grant_expiring`       | `membership`'s `GrantExpiring`      | the member holding the grant; none for a group   | no        |
+| Kind                              | Source event                        | Recipient                                        | Mandatory | Default channels |
+| --------------------------------- | ----------------------------------- | ------------------------------------------------ | --------- | ---------------- |
+| `auth.sign_in_locked`             | `auth`'s `IdentifierLocked`         | the member                                       | yes       | email, inbox     |
+| `membership.invitation`           | `membership`'s `InvitationIssued`   | the invited member, at the invitation's address  | yes       | email            |
+| `membership.membership_expiring`  | `membership`'s `MembershipExpiring` | the member whose membership ends                 | no        | email, inbox     |
+| `membership.grant_expiring`       | `membership`'s `GrantExpiring`      | the member holding the grant; none for a group   | no        | email, inbox     |
 
 Whether a lockout tells the member at all, and how often, is `auth`'s
 setting (`@auth/fail_to_ban`: `notify_member`, `notify_interval_secs`).

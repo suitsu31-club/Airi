@@ -1,0 +1,1 @@
+{% if let Some(group) = kind.group_name %}{{ group }} において{% endif %}付与されているロール「{{ kind.role_name }}」は {{ kind.ends_at }} に終了します。終了後は、このロールで許可されている操作ができなくなります。引き続き必要な場合は、それまでに管理者へ期間の延長を依頼してください。

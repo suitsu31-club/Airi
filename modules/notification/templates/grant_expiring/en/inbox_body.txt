@@ -1,0 +1,1 @@
+Your role {{ kind.role_name }}{% if let Some(group) = kind.group_name %} in {{ group }}{% endif %} ends at {{ kind.ends_at }}. After that, you can no longer do what it allows. If you still need it, ask an administrator to extend it before then.

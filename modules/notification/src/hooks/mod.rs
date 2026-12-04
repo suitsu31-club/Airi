@@ -92,6 +92,7 @@
 //! ```
 
 pub mod grant_expiring;
+pub mod inbox_retention;
 pub mod invitation_issued;
 pub mod membership_expiring;
 pub mod retention;

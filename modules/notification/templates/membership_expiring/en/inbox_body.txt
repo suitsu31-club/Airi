@@ -1,0 +1,1 @@
+Your membership of {{ kind.group_name }} ends at {{ kind.ends_at }}. After that, you lose the access it gives you, including any roles you hold in that group. If you should stay a member, ask an administrator of the group to extend it before then.
