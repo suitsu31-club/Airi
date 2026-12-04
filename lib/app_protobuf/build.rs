@@ -4,7 +4,9 @@
 const PROTOS: &[&str] = &[
     "../../proto/auth/api/session.proto",
     "../../proto/auth/api/service_account_secret.proto",
+    "../../proto/auth/api/passkey.proto",
     "../../proto/auth/edge/sign_in.proto",
+    "../../proto/auth/edge/passkey.proto",
     "../../proto/connection/api/application.proto",
     "../../proto/connection/api/signing_key.proto",
     "../../proto/connection/edge/authorization.proto",

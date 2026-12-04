@@ -6,7 +6,7 @@ use crate::services::secret::{
     CreateSecret, IssuedSecret, ListSecrets, RevokeSecret, RotateSecret,
     ServiceAccountSecretService,
 };
-use crate::utils::name::VALID_SECRET_NAME;
+use crate::utils::name::VALID_CREDENTIAL_NAME;
 use app_protobuf::auth::api as pb;
 use app_protobuf::auth::api::service_account_secret_service_server::ServiceAccountSecretService as SecretApi;
 use base::Error;
@@ -56,7 +56,7 @@ impl SecretApi for ServiceAccountSecretRpc {
         let caller = base::rpc::caller(&request)?;
         let req = request.into_inner();
         let object = account(&req.service_account_id)?;
-        let name = convert::verified(&VALID_SECRET_NAME, req.name)?;
+        let name = convert::verified(&VALID_CREDENTIAL_NAME, req.name)?;
         let expires_at = req.expires_at.as_ref().map(primitive).transpose()?;
         let guard = guard::<_, WriteGuard>(&self.resolver, caller, object).await?;
         let secret = self

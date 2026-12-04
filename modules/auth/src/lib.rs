@@ -7,6 +7,9 @@
 //!   [`SignInService`](services::sign_in::SignInService), which holds the
 //!   policy (enabled methods, second factor), limits and locks failed
 //!   attempts, and re-authenticates a session for a step-up;
+//! - **passkeys**: a member registers WebAuthn passkeys
+//!   ([`PasskeyService`](services::passkey::PasskeyService)) and signs in
+//!   with one, without typing an identifier;
 //! - **service-account secrets**: a service account holds named secrets,
 //!   each with an optional expiry, rotated with an overlap;
 //! - **the Caller layer**: [`AuthLayer`](rpc::interceptor::AuthLayer)
@@ -16,7 +19,8 @@
 //! ## Module layout
 //!
 //! - [`entities`] — the `auth` tables ([`entities::db`]), the credential
-//!   caches and the sign-in flow's state ([`entities::redis`]).
+//!   caches, the sign-in flow's state and the passkey ceremonies
+//!   ([`entities::redis`]).
 //! - [`services`] — the operations, and the
 //!   [`Authenticator`](services::authenticate::Authenticator).
 //! - [`rpc`] — the gRPC services of both classes and the Caller layer.
@@ -26,8 +30,8 @@
 //! - [`config`] — session lifetimes, the sign-in policy, and the limits on
 //!   failed attempts.
 //! - [`permissions`] — the permissions this module checks.
-//! - [`utils`] — tokens, methods and their factors, secret names, return
-//!   targets, and time conversion.
+//! - [`utils`] — tokens, methods and their factors, credential names,
+//!   return targets, and time conversion.
 //!
 //! See `AGENTS.md` at the workspace root for the full authoring guide.
 

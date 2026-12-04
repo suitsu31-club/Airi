@@ -17,7 +17,7 @@ use crate::entities::db::service_account_secret::{
 };
 use crate::entities::redis::secret::{CachedSecret, SECRET_CACHE};
 use crate::permissions::{ReadServiceAccountSecrets, WriteServiceAccountSecrets};
-use crate::utils::name::ValidSecretName;
+use crate::utils::name::ValidCredentialName;
 use crate::utils::time::{unix_ms, utc};
 use crate::utils::token::{self, SERVICE_SECRET_PREFIX, TokenHash};
 use anyhow::anyhow;
@@ -88,7 +88,7 @@ type Write = Allowed<WriteServiceAccountSecrets, ServiceAccountObject>;
 /// `expires_at` is not in the future; `NotFound` for an unknown account.
 pub struct CreateSecret {
     pub guard: Guard<ServiceAccountObject, Write>,
-    pub name: Proven<String, ValidSecretName>,
+    pub name: Proven<String, ValidCredentialName>,
     /// UTC. `None`: never expires.
     pub expires_at: Option<PrimitiveDateTime>,
 }

@@ -1,6 +1,7 @@
 //! Conversions between the wire types of `app.auth.api` and the domain
 //! types of the services. Every malformed value is [`Error::InvalidInput`].
 
+use crate::services::passkey::PasskeyView;
 use crate::services::secret::SecretView;
 use crate::services::session::SessionView;
 use app_protobuf::auth::api as pb;
@@ -63,6 +64,18 @@ pub(crate) fn secret(secret: SecretView) -> pb::ServiceAccountSecret {
         created_at: Some(timestamp(secret.created_at)),
         expires_at: secret.expires_at.map(timestamp),
         last_used_at: secret.last_used_at.map(timestamp),
+    }
+}
+
+/// The wire form of a passkey, without its key.
+pub(crate) fn passkey(passkey: PasskeyView) -> pb::Passkey {
+    pb::Passkey {
+        id: passkey.id.to_string(),
+        name: passkey.name,
+        created_at: Some(timestamp(passkey.created_at)),
+        last_used_at: passkey.last_used_at.map(timestamp),
+        backup_eligible: passkey.backup_eligible,
+        backed_up: passkey.backup_state,
     }
 }
 

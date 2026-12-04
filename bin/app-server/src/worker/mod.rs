@@ -23,6 +23,7 @@ use crate::health_check::HealthCheck;
 use crate::settings::Settings;
 use anyhow::{Context, anyhow};
 use auth::services::authenticate::Authenticator;
+use auth::services::passkey::PasskeyService;
 use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
 use auth::services::sign_in::SignInService;
@@ -124,6 +125,7 @@ pub type Services = registry![
     ClientSecretService,
     ApplicationService,
     // auth
+    PasskeyService,
     SignInService,
     Authenticator,
     ServiceAccountSecretService,
@@ -298,6 +300,15 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<SessionService, _>().clone(),
             s.provide::<MembershipQueryService, _>().clone(),
             s.provide::<PermissionResolver, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        PasskeyService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<SignInService, _>().clone(),
+            s.provide::<MembershipQueryService, _>().clone(),
         )
     })
     // connection

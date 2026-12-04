@@ -154,6 +154,33 @@ impl Processor<FindSignInMember> for MembershipQueryService {
     }
 }
 
+/// The names a member goes by. `None` until an invited member picks them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberNames {
+    pub username: Option<String>,
+    pub display_name: Option<String>,
+}
+
+/// The names of `member`, in any state; `None` if it doesn't exist.
+#[derive(Debug, Clone, Copy)]
+pub struct FindMemberNames {
+    pub member: MemberId,
+}
+
+impl Processor<FindMemberNames> for MembershipQueryService {
+    type Output = Option<MemberNames>;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: FindMemberNames) -> Result<Option<MemberNames>, Error> {
+        let member = self.db.process(FindMember { id: input.member }).await?;
+        Ok(member.map(|member| MemberNames {
+            username: member.username,
+            display_name: member.display_name,
+        }))
+    }
+}
+
 /// Whether `subject` holds any of `roles` at `now`: an organization role
 /// granted to it or to a group it counts as a member of, or a group role
 /// in a group it is a direct member of. Grants and memberships outside

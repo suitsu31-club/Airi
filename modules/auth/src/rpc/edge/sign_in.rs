@@ -26,13 +26,14 @@ impl SignInRpc {
 
 /// The address of the visitor the call is made for. A flow is limited by
 /// it, so a call without one is `INVALID_ARGUMENT`.
-fn client_ip<T>(request: &Request<T>) -> Result<IpAddr, Status> {
+pub(super) fn client_ip<T>(request: &Request<T>) -> Result<IpAddr, Status> {
     client(request)?
         .ip
         .ok_or_else(|| Status::invalid_argument("x-client-ip is required"))
 }
 
-fn step(step: Step) -> pb::SignInStep {
+/// The wire form of a step.
+pub(super) fn step(step: Step) -> pb::SignInStep {
     let kind = match step {
         Step::Primary(_) => pb::SignInStepKind::Primary,
         Step::SecondFactor(_) => pb::SignInStepKind::SecondFactor,
