@@ -1,54 +1,72 @@
-//! Business logic layer.
-//!
-//! A service is a stateful `Processor`: a `Clone`-able struct that owns its
-//! dependencies (`Db` handles for PostgreSQL / Redis, the Iggy `Publisher`,
-//! other services, loaded config) and implements one `Processor` per operation
-//! it supports, failing with [`crate::Error`].
-//!
-//! Services orchestrate [`entities`](crate::entities), publish
-//! [`events`](crate::events), and are the layer the [`rpc`](crate::rpc) edge
-//! calls into. Keep transport concerns (protobuf, HTTP) out of here — a service
-//! should be usable regardless of how it is invoked.
-//!
-//! Take the narrowest capability a service needs: `Db<PgSource, ReadOnly>`
-//! for one that only reads (it can then run on a replica), `ReadWrite` for one
-//! that writes. Implement `wakuwaku::ServiceCreation` when the service is built
-//! from a single registered dependency; otherwise `app-server` builds it with
-//! `ServiceBuilder::compose_subservice`.
-//!
-//! ```ignore
-//! use kanau::processor::Processor;
-//! use wakuwaku::entity::sqlx::backend::PgSource;
-//! use wakuwaku::entity::{Db, ReadWrite};
-//! use wakuwaku::iggy::Publisher;
-//!
-//! use crate::entities::db::FindExampleById;
-//! use crate::events::ExampleHappened;
-//!
-//! #[derive(Clone)]
-//! pub struct ExampleService {
-//!     pub db: Db<PgSource, ReadWrite>,
-//!     pub publisher: Publisher,
-//! }
-//!
-//! pub struct DoSomething {
-//!     pub id: uuid::Uuid,
-//! }
-//!
-//! impl Processor<DoSomething> for ExampleService {
-//!     type Output = ();
-//!     type Error = crate::Error;
-//!
-//!     #[tracing::instrument(skip_all, err)]
-//!     async fn process(&self, input: DoSomething) -> Result<(), Self::Error> {
-//!         let row = self
-//!             .db
-//!             .process(FindExampleById { id: input.id })
-//!             .await?
-//!             .ok_or(crate::Error::NotFound)?;
-//!         // apply business rules, persist...
-//!         self.publisher.publish(ExampleHappened { id: row.id }).await?;
-//!         Ok(())
-//!     }
-//! }
-//! ```
+//! Business logic: the application registry ([`application`],
+//! [`client_secret`]) and the rules an application's settings follow
+//! ([`spec`]).
+
+pub mod application;
+pub mod client_secret;
+pub mod spec;
+
+use crate::entities::db::application::ApplicationId;
+use crate::utils::time::utc;
+use anyhow::anyhow;
+use base::Error;
+use membership::entities::db::access_rule::ResourceKey;
+use std::time::SystemTime;
+use time::PrimitiveDateTime;
+use wakuwaku::entity::sqlx::transaction::{TxEnd, TxFlow};
+
+/// The kind of an application's access rule in `membership`.
+pub const APPLICATION_RESOURCE_KIND: &str = "connection.application";
+
+/// The resource an application's access rule names.
+pub fn application_resource(id: ApplicationId) -> ResourceKey {
+    ResourceKey {
+        kind: APPLICATION_RESOURCE_KIND.to_owned(),
+        id: id.0,
+    }
+}
+
+/// Now, in UTC.
+fn now_utc() -> Result<PrimitiveDateTime, Error> {
+    utc(SystemTime::now()).ok_or_else(|| Error::Io(anyhow!("time out of range")))
+}
+
+/// The end of a flow that failed with `error`: roll back.
+const fn rollback<F>(error: Error) -> TxEnd<F>
+where
+    F: TxFlow<Abort = Error, Report = ()>,
+{
+    TxEnd::Rollback {
+        output: error,
+        report: (),
+    }
+}
+
+/// Run a query in a flow's `step` on the `mut` transaction `$tx`, and
+/// evaluate to its output; on an error, end the flow with a rollback whose
+/// output is the error.
+macro_rules! try_run {
+    ($tx:ident, $query:expr) => {{
+        let (next, result) = $tx.run($query).await;
+        $tx = next;
+        match result {
+            Ok(value) => value,
+            Err(error) => {
+                return $tx
+                    .end(Self::End($crate::services::rollback(::base::Error::from(
+                        error,
+                    ))))
+                    .await;
+            }
+        }
+    }};
+}
+
+/// End a flow's `step` with a rollback whose output is `$error`.
+macro_rules! bail {
+    ($tx:ident, $error:expr) => {
+        return $tx.end(Self::End($crate::services::rollback($error))).await
+    };
+}
+
+use {bail, try_run};

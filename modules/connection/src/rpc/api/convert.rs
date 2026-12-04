@@ -1,0 +1,118 @@
+//! Conversions between the wire types of `app.connection.api` and the
+//! domain types of the services. Every malformed value is
+//! [`Error::InvalidInput`].
+
+use crate::entities::db::application::ApplicationId;
+use crate::entities::db::client_secret::ClientSecretEntity;
+use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
+use crate::services::application::ApplicationView;
+use crate::services::spec::{ApplicationSpec, OidcClientSpec};
+use app_protobuf::connection::api as pb;
+use base::Error;
+use base::rpc::convert::timestamp;
+
+/// An application ID string.
+pub(super) fn application_id(text: &str) -> Result<ApplicationId, Error> {
+    base::rpc::convert::uuid(text).map(ApplicationId)
+}
+
+/// A client type; unspecified is `InvalidInput`.
+pub(super) fn client_type(value: i32) -> Result<ClientType, Error> {
+    match pb::ClientType::try_from(value) {
+        Ok(pb::ClientType::Confidential) => Ok(ClientType::Confidential),
+        Ok(pb::ClientType::Public) => Ok(ClientType::Public),
+        Ok(pb::ClientType::Unspecified) | Err(_) => Err(Error::InvalidInput),
+    }
+}
+
+const fn client_type_proto(value: ClientType) -> pb::ClientType {
+    match value {
+        ClientType::Confidential => pb::ClientType::Confidential,
+        ClientType::Public => pb::ClientType::Public,
+    }
+}
+
+/// A consent policy; unspecified reads as explicit.
+fn consent_policy(value: i32) -> Result<ConsentPolicy, Error> {
+    match pb::ConsentPolicy::try_from(value) {
+        Ok(pb::ConsentPolicy::Unspecified | pb::ConsentPolicy::Explicit) => {
+            Ok(ConsentPolicy::Explicit)
+        }
+        Ok(pb::ConsentPolicy::FirstParty) => Ok(ConsentPolicy::FirstParty),
+        Err(_) => Err(Error::InvalidInput),
+    }
+}
+
+const fn consent_policy_proto(value: ConsentPolicy) -> pb::ConsentPolicy {
+    match value {
+        ConsentPolicy::Explicit => pb::ConsentPolicy::Explicit,
+        ConsentPolicy::FirstParty => pb::ConsentPolicy::FirstParty,
+    }
+}
+
+/// An application's settings; missing OIDC settings are `InvalidInput`.
+pub(super) fn spec(
+    name: String,
+    icon_url: Option<String>,
+    launch_url: Option<String>,
+    oidc: Option<pb::OidcClientSettings>,
+) -> Result<ApplicationSpec, Error> {
+    let oidc = oidc.ok_or(Error::InvalidInput)?;
+    Ok(ApplicationSpec {
+        name,
+        icon_url,
+        launch_url,
+        oidc: OidcClientSpec {
+            redirect_uris: oidc.redirect_uris,
+            post_logout_redirect_uris: oidc.post_logout_redirect_uris,
+            allowed_scopes: oidc.allowed_scopes,
+            access_token_lifetime_secs: oidc.access_token_lifetime_secs,
+            id_token_lifetime_secs: oidc.id_token_lifetime_secs,
+            refresh_token_lifetime_secs: oidc.refresh_token_lifetime_secs,
+            consent_policy: consent_policy(oidc.consent_policy)?,
+        },
+    })
+}
+
+/// A stored lifetime as the wire carries it; lifetimes are positive.
+fn secs(value: i32) -> u32 {
+    u32::try_from(value).unwrap_or(0)
+}
+
+/// The wire form of a client secret, without its value.
+pub(super) fn client_secret(secret: ClientSecretEntity) -> pb::ClientSecret {
+    pb::ClientSecret {
+        id: secret.id.to_string(),
+        created_at: Some(timestamp(secret.created_at)),
+        expires_at: secret.expires_at.map(timestamp),
+    }
+}
+
+/// The wire form of an application.
+pub(super) fn application(view: ApplicationView) -> pb::Application {
+    let ApplicationView {
+        application,
+        client,
+        secrets,
+    } = view;
+    pb::Application {
+        id: application.id.0.to_string(),
+        name: application.name,
+        icon_url: application.icon_url,
+        launch_url: application.launch_url,
+        oidc: Some(pb::OidcClient {
+            client_id: application.id.0.to_string(),
+            client_type: client_type_proto(client.client_type).into(),
+            redirect_uris: client.redirect_uris,
+            post_logout_redirect_uris: client.post_logout_redirect_uris,
+            allowed_scopes: client.allowed_scopes,
+            access_token_lifetime_secs: secs(client.access_token_lifetime_secs),
+            id_token_lifetime_secs: secs(client.id_token_lifetime_secs),
+            refresh_token_lifetime_secs: secs(client.refresh_token_lifetime_secs),
+            consent_policy: consent_policy_proto(client.consent_policy).into(),
+            secrets: secrets.into_iter().map(client_secret).collect(),
+        }),
+        created_at: Some(timestamp(application.created_at)),
+        updated_at: Some(timestamp(application.updated_at)),
+    }
+}

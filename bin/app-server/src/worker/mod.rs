@@ -6,6 +6,7 @@
 //! | Worker       | Registers                                  | File          |
 //! |--------------|--------------------------------------------|---------------|
 //! | [`grpc`]     | each module's `rpc` servers, per class     | `grpc.rs`     |
+//! | [`http`]     | the public HTTP endpoints of `rpc` layers  | `http.rs`     |
 //! | [`consumer`] | each module's Iggy event hooks, per topic  | `consumer.rs` |
 //! | [`cron`]     | each module's `CronJob`s                   | `cron.rs`     |
 //!
@@ -15,6 +16,7 @@
 pub mod consumer;
 pub mod cron;
 pub mod grpc;
+pub mod http;
 
 use crate::dependencies::Dependencies;
 use crate::health_check::HealthCheck;
@@ -27,6 +29,8 @@ use auth::services::sign_in::SignInService;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use clap::ValueEnum;
+use connection::services::application::ApplicationService;
+use connection::services::client_secret::ClientSecretService;
 use mailer::services::delivery::MailDeliveryService;
 use mailer::services::mailer::MailerService;
 use mailer::utils::secret_key::secret_key_from_env;
@@ -58,6 +62,9 @@ use wakuwaku::iggy::Publisher;
 pub enum Mode {
     /// Serve the gRPC listeners, `api` and `edge`.
     Grpc,
+    /// Serve the public HTTP listener: the endpoints an external
+    /// specification defines (OIDC, …).
+    Http,
     /// Consume Iggy events.
     Consumer,
     /// Run cron jobs.
@@ -69,6 +76,10 @@ pub enum Mode {
 impl Mode {
     const fn runs_grpc(self) -> bool {
         matches!(self, Self::Grpc | Self::All)
+    }
+
+    const fn runs_http(self) -> bool {
+        matches!(self, Self::Http | Self::All)
     }
 
     const fn runs_consumer(self) -> bool {
@@ -100,6 +111,9 @@ pub type Services = registry![
     NotificationService<Channels>,
     InboxChannel,
     EmailChannel,
+    // connection
+    ClientSecretService,
+    ApplicationService,
     // auth
     SignInService,
     Authenticator,
@@ -267,6 +281,21 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<PermissionResolver, _>().clone(),
         )
     })
+    // connection
+    .compose_subservice(|s| {
+        ApplicationService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<ResourceAccessService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        ClientSecretService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+        )
+    })
     // notification
     .compose_subservice(|s| {
         EmailChannel::new(
@@ -297,7 +326,7 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
 }
 
 /// Start the workers of `settings.mode`, run until `shutdown` is cancelled
-/// (or the gRPC server fails), then stop them within the shutdown timeout.
+/// (or a server fails), then stop them within the shutdown timeout.
 pub async fn run(
     settings: &Settings,
     deps: &Dependencies,
@@ -313,33 +342,31 @@ pub async fn run(
     } else {
         Vec::new()
     };
-    let mut grpc = if mode.runs_grpc() {
-        Some(grpc::spawn(&services, settings, health, shutdown.clone())?)
-    } else {
-        None
-    };
+    let mut servers: JoinSet<anyhow::Result<()>> = JoinSet::new();
+    if mode.runs_grpc() {
+        servers.spawn(grpc::serve(&services, settings, health, shutdown.clone())?);
+    }
+    if mode.runs_http() {
+        servers.spawn(http::serve(&services, settings, shutdown.clone()).await?);
+    }
     tokio::spawn(health.clone().watch(shutdown.clone()));
     tracing::info!(?mode, "workers started");
 
-    // The gRPC server only stops by itself when it fails.
-    let failure = match grpc.as_mut() {
-        Some(server) => tokio::select! {
+    // A server only stops by itself when it fails.
+    let failure = if servers.is_empty() {
+        shutdown.cancelled().await;
+        None
+    } else {
+        tokio::select! {
             () = shutdown.cancelled() => None,
-            result = server => Some(match result {
-                Ok(Ok(())) => anyhow!("the gRPC server stopped"),
-                Ok(Err(error)) => anyhow::Error::new(error).context("the gRPC server failed"),
-                Err(error) => anyhow::Error::new(error).context("the gRPC server task failed"),
+            Some(result) = servers.join_next() => Some(match result {
+                Ok(Ok(())) => anyhow!("a server stopped"),
+                Ok(Err(error)) => error,
+                Err(error) => anyhow::Error::new(error).context("a server task failed"),
             }),
-        },
-        None => {
-            shutdown.cancelled().await;
-            None
         }
     };
     shutdown.cancel();
-    if failure.is_some() {
-        grpc = None;
-    }
 
     tracing::info!("stopping workers");
     let stop = async {
@@ -350,16 +377,26 @@ pub async fn run(
         if let Some(runtime) = cron {
             stopping.spawn(runtime.shutdown());
         }
-        let grpc = async {
-            match grpc {
-                Some(server) => server.await?.context("the gRPC server failed to stop"),
-                None => Ok(()),
+        // The remaining servers stop through the cancelled token.
+        let servers = async {
+            let mut first_error = None;
+            while let Some(result) = servers.join_next().await {
+                let result = match result {
+                    Ok(result) => result,
+                    Err(error) => Err(anyhow::Error::new(error)),
+                };
+                if let Err(error) = result
+                    && first_error.is_none()
+                {
+                    first_error = Some(error.context("a server failed to stop"));
+                }
             }
+            first_error.map_or(Ok(()), Err)
         };
-        let (grpc, ()) = tokio::join!(grpc, async {
+        let (servers, ()) = tokio::join!(servers, async {
             while stopping.join_next().await.is_some() {}
         });
-        grpc
+        servers
     };
     let stopped = match tokio::time::timeout(settings.shutdown_timeout(), stop).await {
         Ok(result) => result,

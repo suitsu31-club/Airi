@@ -10,6 +10,7 @@ use rebac::PermissionSpec;
 const CONFIGS: &[&[ConfigEntry]] = &[
     auth::config::CONFIGS,
     base::config::CONFIGS,
+    connection::config::CONFIGS,
     mailer::config::CONFIGS,
     membership::config::CONFIGS,
     notification::config::CONFIGS,
@@ -18,6 +19,7 @@ const CONFIGS: &[&[ConfigEntry]] = &[
 const TOPICS: &[&[TopicSpec]] = &[
     auth::events::TOPICS,
     base::events::TOPICS,
+    connection::events::TOPICS,
     mailer::events::TOPICS,
     membership::events::TOPICS,
     notification::events::TOPICS,
@@ -25,6 +27,7 @@ const TOPICS: &[&[TopicSpec]] = &[
 
 const PERMISSIONS: &[&[PermissionSpec]] = &[
     auth::permissions::PERMISSIONS,
+    connection::permissions::PERMISSIONS,
     membership::permissions::PERMISSIONS,
 ];
 

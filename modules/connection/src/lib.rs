@@ -1,35 +1,25 @@
-//! # `base` — the foundational module
+//! # `connection`: applications and the protocols they speak
 //!
-//! `base` is the reference/shared module of this workspace. Every business
-//! feature lives in its own `modules/<name>` crate that mirrors the layout of
-//! this crate and depends on `base` for the types and helpers shared across the
-//! whole application (common entities, error types, config primitives,
-//! utilities, and so on).
+//! `connection` owns the applications members sign in to (the registry of
+//! OIDC clients and their secrets) and the protocol endpoints that serve
+//! them. Who may use an application is its access rule in `membership`,
+//! which this module creates and deletes with the application.
 //!
-//! ## Module layout (the convention every module follows)
+//! ## Layout
 //!
-//! - [`entities`] — persistence layer. Entity marker types plus query values
-//!   (`wakuwaku::entity::{Query, Execute}`) that a capability-typed
-//!   `wakuwaku::entity::Db` handle runs as a `Processor`. Split into
-//!   [`entities::db`] (PostgreSQL rows and queries) and [`entities::redis`]
-//!   (typed Redis collections and queries).
-//! - [`services`] — business logic. Stateful `Processor`s that own their
-//!   dependencies (`Db` handles, the Iggy `Publisher`, other services) and
-//!   orchestrate entities to fulfil a use case.
-//! - [`rpc`] — the transport edge. gRPC service implementations that translate
-//!   protobuf requests into service/entity calls and back.
-//! - [`events`] — Apache Iggy events this module publishes or consumes: the
-//!   partition keys (topic) and the event types (type tag, ordering, algebra).
-//! - [`hooks`] — background reactors: Iggy event handlers, cron jobs, and
-//!   event loggers that run outside the request path.
-//! - [`config`] — strongly typed configuration for the module, stored in the
-//!   database and cached in Redis.
-//! - [`utils`] — small, dependency-light helpers local to the module.
+//! - [`entities`]: the `connection.*` tables ([`entities::db`]) and the
+//!   Redis state ([`entities::redis`]).
+//! - [`services`]: the registry and the protocol logic, as `Processor`s.
+//! - [`rpc`]: the gRPC services (`api`) and the public HTTP endpoints an
+//!   external specification defines.
+//! - [`events`]: what changed in the registry, for other modules.
+//! - [`hooks`]: background jobs.
+//! - [`config`]: the module's settings.
+//! - [`permissions`]: the permissions this module checks.
+//! - [`utils`]: tokens and time helpers.
 //!
-//! `base` also owns [`error`]: the [`Error`] type services and hooks return,
-//! which replaces the `wakuwaku::Error` removed in wakuwaku 1.0.
-//!
-//! See `AGENTS.md` at the workspace root for the full authoring guide.
+//! Calls go one way: `connection` calls `membership` and `auth`, never the
+//! reverse.
 
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
@@ -40,6 +30,7 @@ pub mod config;
 pub mod entities;
 pub mod events;
 pub mod hooks;
+pub mod permissions;
 pub mod rpc;
 pub mod services;
 pub mod utils;

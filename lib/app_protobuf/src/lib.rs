@@ -48,6 +48,15 @@ pub mod auth {
     }
 }
 
+/// The `connection` module: `proto/connection/`.
+pub mod connection {
+    /// The `api` services: callable by any authenticated caller, each call
+    /// guarded by the permission proof.
+    pub mod api {
+        tonic::include_proto!("app.connection.api");
+    }
+}
+
 /// The `membership` module: `proto/membership/`.
 pub mod membership {
     /// The `api` services: callable by any authenticated caller, each call

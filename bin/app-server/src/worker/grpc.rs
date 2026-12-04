@@ -24,6 +24,7 @@ use anyhow::Context;
 use app_protobuf::auth::api::service_account_secret_service_server::ServiceAccountSecretServiceServer;
 use app_protobuf::auth::api::session_service_server::SessionServiceServer;
 use app_protobuf::auth::edge::sign_in_service_server::SignInServiceServer;
+use app_protobuf::connection::api::application_service_server::ApplicationServiceServer;
 use app_protobuf::membership::api::access_rule_service_server::AccessRuleServiceServer;
 use app_protobuf::membership::api::group_service_server::GroupServiceServer;
 use app_protobuf::membership::api::invitation_service_server::InvitationServiceServer;
@@ -41,6 +42,9 @@ use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
 use auth::services::sign_in::SignInService;
 use base::rpc::edge::EdgeAuth;
+use connection::rpc::api::ApplicationRpc;
+use connection::services::application::ApplicationService;
+use connection::services::client_secret::ClientSecretService;
 use membership::rpc::api::{
     AccessRuleRpc, GroupRpc, InvitationRpc, MemberRpc, RoleRpc, ServiceAccountRpc,
 };
@@ -56,7 +60,6 @@ use notification::rpc::api::{InboxRpc, PreferenceRpc};
 use notification::services::inbox::InboxService;
 use notification::services::preference::PreferenceService;
 use std::net::SocketAddr;
-use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tonic::service::{InterceptorLayer, Routes};
 use tonic::transport::Server;
@@ -71,15 +74,15 @@ type ApiLayers = Stack<AuthLayer, Identity>;
 /// up.
 type EdgeLayers = Stack<AuthLayer, Stack<InterceptorLayer<EdgeAuth>, Identity>>;
 
-/// Bind both listeners and serve on them until `shutdown` is cancelled; then
-/// the servers stop accepting and finish the requests in flight. The task
-/// ends early only when a server fails.
-pub fn spawn(
+/// Bind both listeners; the future serves on them until `shutdown` is
+/// cancelled, then the servers stop accepting and finish the requests in
+/// flight. It ends early only when a server fails.
+pub fn serve(
     services: &Services,
     settings: &Settings,
     health: &HealthCheck,
     shutdown: CancellationToken,
-) -> anyhow::Result<JoinHandle<Result<(), tonic::transport::Error>>> {
+) -> anyhow::Result<impl Future<Output = anyhow::Result<()>> + Send + 'static> {
     let edge_secret = settings.edge_secret.as_deref().context(
         "EDGE_SECRET is not set: the edge listener needs the secret the web server presents",
     )?;
@@ -95,13 +98,14 @@ pub fn spawn(
         "gRPC worker listening"
     );
     let edge_shutdown = shutdown.clone();
-    Ok(tokio::spawn(async move {
+    Ok(async move {
         tokio::try_join!(
             api.serve_with_incoming_shutdown(api_incoming, shutdown.cancelled_owned()),
             edge.serve_with_incoming_shutdown(edge_incoming, edge_shutdown.cancelled_owned()),
         )
         .map(|((), ())| ())
-    }))
+        .context("the gRPC server failed")
+    })
 }
 
 fn bind(listen: SocketAddr, setting: &str) -> anyhow::Result<TcpIncoming> {
@@ -163,6 +167,14 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
         .compose_grpc_service(|s| {
             ServiceAccountSecretServiceServer::new(ServiceAccountSecretRpc::new(
                 s.provide::<ServiceAccountSecretService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        // connection
+        .compose_grpc_service(|s| {
+            ApplicationServiceServer::new(ApplicationRpc::new(
+                s.provide::<ApplicationService, _>().clone(),
+                s.provide::<ClientSecretService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })
