@@ -26,6 +26,7 @@ use app_protobuf::auth::api::session_service_server::SessionServiceServer;
 use app_protobuf::auth::edge::sign_in_service_server::SignInServiceServer;
 use app_protobuf::connection::api::application_service_server::ApplicationServiceServer;
 use app_protobuf::connection::api::signing_key_service_server::SigningKeyServiceServer;
+use app_protobuf::connection::edge::authorization_service_server::AuthorizationServiceServer;
 use app_protobuf::membership::api::access_rule_service_server::AccessRuleServiceServer;
 use app_protobuf::membership::api::group_service_server::GroupServiceServer;
 use app_protobuf::membership::api::invitation_service_server::InvitationServiceServer;
@@ -44,7 +45,9 @@ use auth::services::session::SessionService;
 use auth::services::sign_in::SignInService;
 use base::rpc::edge::EdgeAuth;
 use connection::rpc::api::{ApplicationRpc, SigningKeyRpc};
+use connection::rpc::edge::AuthorizationEdgeRpc;
 use connection::services::application::ApplicationService;
+use connection::services::authorization::AuthorizationService;
 use connection::services::client_secret::ClientSecretService;
 use connection::services::signing_key::SigningKeyService;
 use membership::rpc::api::{
@@ -224,6 +227,12 @@ fn edge_router(services: &Services, health: &HealthCheck, auth: EdgeAuth) -> Rou
         // auth
         .compose_grpc_service(|s| {
             SignInServiceServer::new(SignInRpc::new(s.provide::<SignInService, _>().clone()))
+        })
+        // connection
+        .compose_grpc_service(|s| {
+            AuthorizationServiceServer::new(AuthorizationEdgeRpc::new(
+                s.provide::<AuthorizationService, _>().clone(),
+            ))
         })
         .into_router_fn();
     register(

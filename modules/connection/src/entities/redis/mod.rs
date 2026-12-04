@@ -1,7 +1,9 @@
-//! Redis entities: the rendered OIDC documents ([`document`]) and the
+//! Redis entities: the authorization requests and codes
+//! ([`authorization`]), the rendered OIDC documents ([`document`]) and the
 //! signing key rotation lock ([`signing_key`]). Keys a token names are
 //! written as the hex of its [`TokenHash`].
 
+pub mod authorization;
 pub mod document;
 pub mod signing_key;
 

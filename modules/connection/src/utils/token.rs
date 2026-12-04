@@ -1,4 +1,5 @@
-//! Opaque tokens: a client secret.
+//! Opaque tokens: a client secret, an authorization request's ID, an
+//! authorization code.
 //!
 //! A token is its kind's prefix and 32 random bytes in unpadded base64url
 //! (43 characters). Only the [`TokenHash`] of the whole string is stored.
@@ -8,6 +9,10 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
 /// The prefix of an OIDC client secret.
 pub const CLIENT_SECRET_PREFIX: &str = "cs_";
+/// The prefix of an authorization request's ID.
+pub const REQUEST_PREFIX: &str = "azr_";
+/// The prefix of an authorization code.
+pub const CODE_PREFIX: &str = "azc_";
 
 /// The longest text worth looking up as a token, in bytes; anything longer
 /// is refused without hashing it.

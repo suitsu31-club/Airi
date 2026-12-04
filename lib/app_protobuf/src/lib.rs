@@ -55,6 +55,11 @@ pub mod connection {
     pub mod api {
         tonic::include_proto!("app.connection.api");
     }
+
+    /// The `edge` services: callable only by the web server.
+    pub mod edge {
+        tonic::include_proto!("app.connection.edge");
+    }
 }
 
 /// The `membership` module: `proto/membership/`.
