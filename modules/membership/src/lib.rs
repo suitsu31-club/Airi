@@ -6,6 +6,9 @@
 //!   (machines, under `/b/{username}`), both **subjects**, with their
 //!   lifecycle: invitation, suspension, a restorable deletion and the purge
 //!   that follows it;
+//! - **invitations**, individual (for one person) or public (a link that
+//!   lets anyone join a group), as the site's register mode allows, and the
+//!   tree of who invited whom;
 //! - **groups**, a forest at most 7 levels deep; a member of a group counts
 //!   as a member of every group above it;
 //! - **roles** (named sets of [`permissions`]) and **grants** of roles to
@@ -25,7 +28,8 @@
 //! - [`rpc`] — the gRPC services.
 //! - [`events`] — what changed, for other modules.
 //! - [`hooks`] — the expiry and purge jobs.
-//! - [`config`] — the purge delay.
+//! - [`config`] — the purge delay, and invitations' enrolment window and
+//!   attempt limit.
 //! - [`permissions`] — the permissions this module checks.
 //! - [`utils`] — text rules (usernames, display names) and time conversion.
 //!

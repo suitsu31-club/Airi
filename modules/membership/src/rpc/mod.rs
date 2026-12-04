@@ -3,5 +3,8 @@
 //!
 //! - [`api`] — the services of `app.membership.api`, mounted on the api
 //!   listener.
+//! - [`edge`] — the services of `app.membership.edge`, mounted on the edge
+//!   listener.
 
 pub mod api;
+pub mod edge;

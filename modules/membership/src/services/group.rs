@@ -21,6 +21,8 @@ use crate::entities::db::group_membership::{
     ListGroupMembershipsPage, MembershipGrant, MembershipGroupGrants, SubjectIsUndeleted,
     SubjectMemberships, UpdateGroupMembershipWindow,
 };
+use crate::entities::db::invitation::InvitationEntity;
+use crate::entities::db::invitation_tree::InvitationTreeEntity;
 use crate::entities::db::lock::{AdvisoryXactLock, GROUP_TREE_LOCK};
 use crate::entities::db::member::MemberEntity;
 use crate::entities::db::role::RolePermissionEntity;
@@ -770,6 +772,8 @@ tx_effect! {
         write GroupMembershipEntity,
         write GroupRoleGrantEntity,
         write OrganizationRoleGrantEntity,
+        write InvitationEntity,
+        write InvitationTreeEntity,
     }
 }
 

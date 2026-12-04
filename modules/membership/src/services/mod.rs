@@ -56,6 +56,7 @@
 pub mod access;
 pub mod authz_cache;
 pub mod group;
+pub mod invitation;
 pub mod member;
 pub mod page;
 pub mod permission_sync;

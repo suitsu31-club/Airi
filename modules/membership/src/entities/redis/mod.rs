@@ -51,3 +51,4 @@
 //! failing with `redis::RedisError`.
 
 pub mod authz;
+pub mod invitation;

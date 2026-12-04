@@ -1,10 +1,10 @@
 //! `MemberService`: the member directory and its lifecycle.
 //!
-//! A member is `invited` (by #20's enrolment, until it activates), `active`,
-//! `suspended`, or `deleted`: a restorable tombstone that keeps its
-//! username, contact addresses, memberships and grants until the purge job
-//! deletes it. Every transition is a transaction flow that reports the
-//! member, so the permission cache forgets it at once.
+//! A member is `invited` (created by an invitation, until it finishes
+//! enrolment), `active`, `suspended`, or `deleted`: a restorable tombstone
+//! that keeps its username, contact addresses, memberships and grants until
+//! the purge job deletes it. Every transition is a transaction flow that
+//! reports the member, so the permission cache forgets it at once.
 //!
 //! Guarded operations take the handler's proof ([`Guard`]); typed values come
 //! proven by the [text rules](crate::utils::text). Root keeps at least one
@@ -23,11 +23,9 @@ use crate::entities::db::member::{
     MemberEntity, MemberRootGrants, SetMemberProfile, SetMemberState, SetMemberUsername,
 };
 use crate::entities::db::root_holders::OtherActiveRootHolders;
-use crate::entities::db::subject::{
-    DeleteSubject, InsertSubject, SubjectEntity, SubjectId, SubjectKind,
-};
+use crate::entities::db::subject::{InsertSubject, SubjectEntity, SubjectId, SubjectKind};
 use crate::events::member::{
-    MemberActivated, MemberCreated, MemberDeleted, MemberPurged, MemberReinstated, MemberRestored,
+    MemberActivated, MemberCreated, MemberDeleted, MemberReinstated, MemberRestored,
     MemberSuspended, MemberUpdated,
 };
 use crate::permissions::{ChangeUsername, ReadMembers, WriteMembers};
@@ -230,28 +228,19 @@ impl MemberService {
     }
 }
 
-/// What a new member starts as.
+/// A new active member: one who can sign in once they have a credential.
+/// Invited members come from invitations
+/// ([`InvitationService`](crate::services::invitation::InvitationService)).
 #[derive(Debug)]
-pub enum MemberDraft {
-    /// A member who can sign in once they have a credential (#30).
-    Active {
-        username: Proven<String, ValidUsername>,
-        display_name: Proven<String, ValidDisplayName>,
-        locale: Option<Proven<String, ValidLocale>>,
-        /// The primary address, and whether it is already verified.
-        email: Option<(EmailAddress, bool)>,
-    },
-    /// An invitation (#20): denied every check until [`ActivateMember`].
-    /// Not exposed over RPC.
-    Invited {
-        username: Option<Proven<String, ValidUsername>>,
-        display_name: Option<Proven<String, ValidDisplayName>>,
-        /// Where the invitation goes; unverified.
-        email: Option<EmailAddress>,
-    },
+pub struct MemberDraft {
+    pub username: Proven<String, ValidUsername>,
+    pub display_name: Proven<String, ValidDisplayName>,
+    pub locale: Option<Proven<String, ValidLocale>>,
+    /// The primary address, and whether it is already verified.
+    pub email: Option<(EmailAddress, bool)>,
 }
 
-/// Add a member. `InvalidInput` if the username is taken.
+/// Add an active member. `InvalidInput` if the username is taken.
 #[derive(Debug)]
 pub struct CreateMember {
     pub guard: Guard<Organization, Allowed<WriteMembers, Organization>>,
@@ -260,9 +249,8 @@ pub struct CreateMember {
 
 struct NewMember {
     id: MemberId,
-    state: MemberState,
-    username: Option<String>,
-    display_name: Option<String>,
+    username: String,
+    display_name: String,
     locale: Option<String>,
     email: Option<(EmailAddress, bool)>,
 }
@@ -306,9 +294,9 @@ impl TxFlow for CreateMemberFlow {
             tx,
             InsertMember {
                 id: new.id,
-                state: new.state,
-                username: new.username,
-                display_name: new.display_name,
+                state: MemberState::Active,
+                username: Some(new.username),
+                display_name: Some(new.display_name),
                 locale: new.locale,
             },
             conflict_is_invalid
@@ -348,38 +336,13 @@ impl Processor<CreateMember> for MemberService {
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, input: CreateMember) -> Result<MemberView, Error> {
         let id = MemberId::generate();
-        let (new, invited) = match input.draft {
-            MemberDraft::Active {
-                username,
-                display_name,
-                locale,
-                email,
-            } => (
-                NewMember {
-                    id,
-                    state: MemberState::Active,
-                    username: Some(username.subject().clone()),
-                    display_name: Some(display_name.subject().clone()),
-                    locale: locale.map(|locale| locale.subject().clone()),
-                    email,
-                },
-                false,
-            ),
-            MemberDraft::Invited {
-                username,
-                display_name,
-                email,
-            } => (
-                NewMember {
-                    id,
-                    state: MemberState::Invited,
-                    username: username.map(|name| name.subject().clone()),
-                    display_name: display_name.map(|name| name.subject().clone()),
-                    locale: None,
-                    email: email.map(|address| (address, false)),
-                },
-                true,
-            ),
+        let draft = input.draft;
+        let new = NewMember {
+            id,
+            username: draft.username.subject().clone(),
+            display_name: draft.display_name.subject().clone(),
+            locale: draft.locale.map(|locale| locale.subject().clone()),
+            email: draft.email,
         };
         let view = committed(
             self.db
@@ -389,27 +352,59 @@ impl Processor<CreateMember> for MemberService {
         self.publisher
             .publish(MemberCreated {
                 member_id: id.0,
-                invited,
+                invited: false,
             })
             .await?;
         Ok(view)
     }
 }
 
-/// Make an invited member active with the names they picked. Unguarded:
-/// only the enrolment path (#20, #23) calls it. `NotFound` for an unknown
-/// member, `InvalidInput` if it isn't invited or the username is taken.
+/// Make an invited member active once its first credential exists, with
+/// the names [`activation_names`] settles. Unguarded: only `auth`'s
+/// enrolment path calls it. `NotFound` for an unknown member;
+/// `InvalidInput` if it isn't invited, a name is missing, `username`
+/// differs from the one its invitation fixed, or the username is taken.
 #[derive(Debug)]
 pub struct ActivateMember {
     pub member: MemberId,
-    pub username: Proven<String, ValidUsername>,
-    pub display_name: Proven<String, ValidDisplayName>,
+    /// The username the invitee picked; `None` keeps the one its invitation
+    /// fixed.
+    pub username: Option<Proven<String, ValidUsername>>,
+    /// The display name the invitee picked; `None` keeps the one its
+    /// invitation set.
+    pub display_name: Option<Proven<String, ValidDisplayName>>,
+}
+
+/// A username and a display name, each perhaps unset: as an invitation set
+/// them, or as the invitee picked them.
+#[derive(Debug, Clone, Copy, Default)]
+struct Names<'a> {
+    username: Option<&'a str>,
+    display_name: Option<&'a str>,
+}
+
+/// The username and display name an invited member becomes active with:
+/// the username its invitation fixed, which `picked` may only repeat, else
+/// the one picked; the display name picked, else the one its invitation
+/// set. `InvalidInput` when either is missing, or the picked username isn't
+/// the fixed one.
+fn activation_names(preset: Names<'_>, picked: Names<'_>) -> Result<(String, String), Error> {
+    let username = match (preset.username, picked.username) {
+        (Some(fixed), Some(picked)) if fixed != picked => return Err(Error::InvalidInput),
+        (Some(name), _) | (None, Some(name)) => name,
+        (None, None) => return Err(Error::InvalidInput),
+    };
+    let display_name = picked
+        .display_name
+        .or(preset.display_name)
+        .ok_or(Error::InvalidInput)?;
+    Ok((username.to_owned(), display_name.to_owned()))
 }
 
 struct Activation {
     id: MemberId,
-    username: String,
-    display_name: String,
+    username: Option<String>,
+    display_name: Option<String>,
     at: PrimitiveDateTime,
 }
 
@@ -447,12 +442,24 @@ impl TxFlow for ActivateMemberFlow {
         if member.state != MemberState::Invited {
             bail!(tx, Error::InvalidInput);
         }
+        let preset = Names {
+            username: member.username.as_deref(),
+            display_name: member.display_name.as_deref(),
+        };
+        let picked = Names {
+            username: activation.username.as_deref(),
+            display_name: activation.display_name.as_deref(),
+        };
+        let (username, display_name) = match activation_names(preset, picked) {
+            Ok(names) => names,
+            Err(error) => bail!(tx, error),
+        };
         let activated = try_run!(
             tx,
             ActivateInvitedMember {
                 id,
-                username: activation.username,
-                display_name: activation.display_name,
+                username,
+                display_name,
                 at: activation.at,
             },
             conflict_is_invalid
@@ -483,8 +490,8 @@ impl Processor<ActivateMember> for MemberService {
     async fn process(&self, input: ActivateMember) -> Result<MemberView, Error> {
         let activation = Activation {
             id: input.member,
-            username: input.username.subject().clone(),
-            display_name: input.display_name.subject().clone(),
+            username: input.username.map(|name| name.subject().clone()),
+            display_name: input.display_name.map(|name| name.subject().clone()),
             at: now_utc()?,
         };
         committed(
@@ -858,82 +865,6 @@ impl Processor<RestoreMember> for MemberService {
     }
 }
 
-/// Withdraw an invitation: the invited member is deleted for good.
-/// `NotFound` for an unknown member, `InvalidInput` if it isn't invited.
-#[derive(Debug)]
-pub struct RevokeInvitation {
-    pub guard: Guard<MemberObject, Allowed<WriteMembers, MemberObject>>,
-}
-
-enum RevokeInvitationFlow {
-    Start(MemberId),
-    End(TxEnd<RevokeInvitationFlow>),
-}
-
-tx_effect! {
-    enum RevokeInvitationEffect { write SubjectEntity, write MemberEntity }
-}
-
-impl From<TxEnd<RevokeInvitationFlow>> for RevokeInvitationFlow {
-    fn from(end: TxEnd<RevokeInvitationFlow>) -> Self {
-        Self::End(end)
-    }
-}
-
-impl TxFlow for RevokeInvitationFlow {
-    type Capability = RevokeInvitationEffect;
-    type Database = Postgres;
-    type Commit = ();
-    type Abort = Error;
-    type Report = AuthzReport;
-
-    async fn step(mut tx: Tx<'_, Self>, state: Self) -> TxState<'_, Self> {
-        let id = match state {
-            Self::Start(id) => id,
-            end @ Self::End(_) => return tx.end(end).await,
-        };
-        let Some(member) = try_run!(tx, LockMember { id }) else {
-            bail!(tx, Error::NotFound);
-        };
-        if member.state != MemberState::Invited {
-            bail!(tx, Error::InvalidInput);
-        }
-        let subject = SubjectId(id.0);
-        try_run!(tx, DeleteSubject { id: subject });
-        tx.end(Self::End(TxEnd::Commit {
-            output: (),
-            report: AuthzReport::subject(subject),
-        }))
-        .await
-    }
-
-    fn finished(self) -> Either<Self, TxEnd<Self>> {
-        match self {
-            Self::End(end) => Either::Right(end),
-            state => Either::Left(state),
-        }
-    }
-}
-
-impl Processor<RevokeInvitation> for MemberService {
-    type Output = ();
-    type Error = Error;
-
-    #[tracing::instrument(skip_all, err)]
-    async fn process(&self, input: RevokeInvitation) -> Result<(), Error> {
-        let id = target(&input.guard);
-        committed(
-            self.db
-                .process(Transaction(RevokeInvitationFlow::Start(id)))
-                .await,
-        )?;
-        self.publisher
-            .publish(MemberPurged { member_id: id.0 })
-            .await?;
-        Ok(())
-    }
-}
-
 /// Add an address to a member; it becomes primary if the member has none.
 /// Only an identity admin may add it as `verified` (`PermissionsDenied`
 /// for the member itself). `NotFound` for an unknown member,
@@ -1214,5 +1145,34 @@ mod tests {
             purge_after_days: 2,
         };
         assert_eq!(purge_after_unix_ms(deleted_at, &config), 172_800_000);
+    }
+
+    #[test]
+    fn an_invitee_keeps_a_fixed_username_and_may_change_the_display_name() {
+        let names = |username, display_name| Names {
+            username,
+            display_name,
+        };
+        let activate = |preset, picked| activation_names(preset, picked).ok();
+        let owned = |username: &str, display_name: &str| {
+            Some((username.to_owned(), display_name.to_owned()))
+        };
+
+        // Nothing fixed: the invitee picks both.
+        assert_eq!(
+            activate(names(None, None), names(Some("ann"), Some("Ann"))),
+            owned("ann", "Ann")
+        );
+        // A fixed username stays; repeating it is fine, another isn't.
+        let fixed = names(Some("ann"), Some("Ann B."));
+        assert_eq!(activate(fixed, names(None, None)), owned("ann", "Ann B."));
+        assert_eq!(
+            activate(fixed, names(Some("ann"), Some("Ann"))),
+            owned("ann", "Ann")
+        );
+        assert_eq!(activate(fixed, names(Some("bob"), None)), None);
+        // Both names must end up set.
+        assert_eq!(activate(names(None, Some("Ann")), names(None, None)), None);
+        assert_eq!(activate(names(Some("ann"), None), names(None, None)), None);
     }
 }

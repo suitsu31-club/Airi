@@ -64,6 +64,8 @@ pub mod expiry;
 pub mod grant;
 pub mod group;
 pub mod group_membership;
+pub mod invitation;
+pub mod invitation_tree;
 pub mod lock;
 pub mod member;
 pub mod permission;

@@ -5,6 +5,9 @@ use crate::entities::db::group::GroupId;
 use crate::entities::db::role::RoleKind;
 use crate::services::access::HolderObject;
 use crate::services::group::{GroupMembershipView, GroupView};
+use crate::services::invitation::{
+    InvitationEdgeView, InvitationKind, InvitationStatus, InvitationView,
+};
 use crate::services::member::{ContactAddressView, MemberState, MemberView};
 use crate::services::page::{Page, PageRequest};
 use crate::services::role::{
@@ -16,8 +19,14 @@ use app_protobuf::membership::api as pb;
 use base::Error;
 use base::rpc::convert::{primitive, timestamp, uuid};
 use rebac::{Access, Scope, Subject};
+use type_safe_data::mail::EmailAddress;
 use uuid::Uuid;
 use wakuwaku::proof::{Proven, PureVerifier, ValidateError};
+
+/// An email address.
+pub(crate) fn email(text: String) -> Result<EmailAddress, Error> {
+    EmailAddress::new(text).ok_or(Error::InvalidInput)
+}
 
 /// An optional UUID string; `None` and `""` both mean unset.
 pub(crate) fn optional_uuid(text: Option<&str>) -> Result<Option<Uuid>, Error> {
@@ -312,6 +321,52 @@ pub(crate) fn effective_permissions(view: EffectivePermissionsView) -> pb::Effec
 /// A group ID string.
 pub(crate) fn group_id(text: &str) -> Result<GroupId, Error> {
     uuid(text).map(GroupId)
+}
+
+/// The wire form of an invitation kind.
+pub(crate) fn invitation_kind_proto(kind: InvitationKind) -> pb::InvitationKind {
+    match kind {
+        InvitationKind::Individual => pb::InvitationKind::Individual,
+        InvitationKind::Public => pb::InvitationKind::Public,
+    }
+}
+
+fn invitation_status_proto(status: InvitationStatus) -> pb::InvitationStatus {
+    match status {
+        InvitationStatus::Pending => pb::InvitationStatus::Pending,
+        InvitationStatus::Accepted => pb::InvitationStatus::Accepted,
+        InvitationStatus::Expired => pb::InvitationStatus::Expired,
+        InvitationStatus::Revoked => pb::InvitationStatus::Revoked,
+        InvitationStatus::UsedUp => pb::InvitationStatus::UsedUp,
+    }
+}
+
+/// The wire form of an invitation.
+pub(crate) fn invitation(invitation: InvitationView) -> pb::Invitation {
+    pb::Invitation {
+        id: invitation.id.0.to_string(),
+        kind: invitation_kind_proto(invitation.kind).into(),
+        status: invitation_status_proto(invitation.status).into(),
+        created_by: invitation.created_by.map(subject_proto),
+        member_id: invitation.member_id.map(|id| id.0.to_string()),
+        group_id: invitation.group_id.map(|id| id.0.to_string()),
+        max_uses: invitation.max_uses,
+        use_count: invitation.use_count,
+        expires_at: Some(timestamp(invitation.expires_at)),
+        revoked_at: invitation.revoked_at.map(timestamp),
+        created_at: Some(timestamp(invitation.created_at)),
+    }
+}
+
+/// The wire form of a row of the invitation tree.
+pub(crate) fn invitation_edge(edge: InvitationEdgeView) -> pb::InvitationTreeEdge {
+    pb::InvitationTreeEdge {
+        id: edge.id.to_string(),
+        inviter: edge.inviter.map(subject_proto),
+        invitee_member_id: edge.invitee.map(|id| id.0.to_string()),
+        invitation_id: edge.invitation_id.map(|id| id.0.to_string()),
+        created_at: Some(timestamp(edge.created_at)),
+    }
 }
 
 #[cfg(test)]

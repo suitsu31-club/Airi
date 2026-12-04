@@ -1,12 +1,16 @@
 //! Queries of the cron jobs: the memberships and grants whose validity
 //! window has closed ([`ExpireWindows`](crate::hooks::expiry::ExpireWindows)),
-//! and the members and service accounts whose restore delay has passed
-//! ([`PurgeDeletedSubjects`](crate::hooks::purge::PurgeDeletedSubjects)).
+//! the members and service accounts whose restore delay has passed
+//! ([`PurgeDeletedSubjects`](crate::hooks::purge::PurgeDeletedSubjects)),
+//! and the invited members who never finished enrolment
+//! ([`PurgeUnenrolledMembers`](crate::hooks::purge::PurgeUnenrolledMembers)).
 
 use crate::entities::db::contact_address::ContactAddressEntity;
 use crate::entities::db::grant::{GroupRoleGrantEntity, OrganizationRoleGrantEntity};
 use crate::entities::db::group::GroupId;
 use crate::entities::db::group_membership::GroupMembershipEntity;
+use crate::entities::db::invitation::InvitationEntity;
+use crate::entities::db::invitation_tree::InvitationTreeEntity;
 use crate::entities::db::member::MemberEntity;
 use crate::entities::db::role::RoleId;
 use crate::entities::db::service_account::ServiceAccountEntity;
@@ -147,8 +151,9 @@ impl Execute<PgSource> for DeleteExpiredOrganizationRoleGrants {
 }
 
 /// Delete every member deleted at or before `deleted_before`, through its
-/// `membership.subject` row: its contact addresses, memberships and grants
-/// cascade. Returns their IDs.
+/// `membership.subject` row: its contact addresses, memberships, grants and
+/// invitation cascade, and the invitations it created and the invitation
+/// tree forget it. Returns their IDs.
 #[derive(Debug)]
 pub struct PurgeDeletedMembers {
     /// UTC.
@@ -163,6 +168,8 @@ impl Query for PurgeDeletedMembers {
         Write<GroupMembershipEntity>,
         Write<OrganizationRoleGrantEntity>,
         Write<GroupRoleGrantEntity>,
+        Write<InvitationEntity>,
+        Write<InvitationTreeEntity>,
     );
 }
 
@@ -181,7 +188,8 @@ impl Execute<PgSource> for PurgeDeletedMembers {
 
 /// Delete every service account deleted at or before `deleted_before`,
 /// through its `membership.subject` row: its memberships and grants
-/// cascade. Returns their IDs.
+/// cascade, and the invitations it created and the invitation tree forget
+/// it. Returns their IDs.
 #[derive(Debug)]
 pub struct PurgeDeletedServiceAccounts {
     /// UTC.
@@ -195,6 +203,8 @@ impl Query for PurgeDeletedServiceAccounts {
         Write<GroupMembershipEntity>,
         Write<OrganizationRoleGrantEntity>,
         Write<GroupRoleGrantEntity>,
+        Write<InvitationEntity>,
+        Write<InvitationTreeEntity>,
     );
 }
 
@@ -207,6 +217,49 @@ impl Execute<PgSource> for PurgeDeletedServiceAccounts {
         let rows = sqlx::query_file!(
             "sql/purge_deleted_service_accounts.sql",
             self.deleted_before
+        )
+        .fetch_all(conn)
+        .await?;
+        Ok(rows.into_iter().map(|row| row.id).collect())
+    }
+}
+
+/// Delete every `invited` member created at or before `created_before`
+/// that isn't the member of an individual invitation still unexpired at
+/// `now`, with its row of the invitation tree (it never became active),
+/// through its `membership.subject` row. Returns their IDs. Members locked
+/// by a concurrent activation are left for the next run.
+#[derive(Debug)]
+pub struct DeleteUnenrolledMembers {
+    /// UTC.
+    pub created_before: PrimitiveDateTime,
+    /// UTC.
+    pub now: PrimitiveDateTime,
+}
+
+impl Query for DeleteUnenrolledMembers {
+    type Effect = (
+        Write<SubjectEntity>,
+        Write<MemberEntity>,
+        Write<ContactAddressEntity>,
+        Write<GroupMembershipEntity>,
+        Write<OrganizationRoleGrantEntity>,
+        Write<GroupRoleGrantEntity>,
+        Write<InvitationEntity>,
+        Write<InvitationTreeEntity>,
+    );
+}
+
+impl Execute<PgSource> for DeleteUnenrolledMembers {
+    type Output = Vec<SubjectId>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        let rows = sqlx::query_file!(
+            "sql/delete_unenrolled_members.sql",
+            self.created_before,
+            self.now,
         )
         .fetch_all(conn)
         .await?;

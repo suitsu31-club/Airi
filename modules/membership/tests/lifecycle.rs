@@ -1,5 +1,5 @@
 //! The member and service-account lifecycle: creation, deletion and
-//! restore, revoked invitations, the last root holder, and who may do what.
+//! restore, the last root holder, and who may do what.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database), Redis
 //! (`REDIS_URL`, default `redis://127.0.0.1:6379`) and Iggy (`IGGY_URL`,
@@ -16,7 +16,7 @@ use membership::services::access::{Allowed, MemberObject, SelfOr, ServiceAccount
 use membership::services::authz_cache::membership_db;
 use membership::services::member::{
     AddContactAddress, CreateMember, DeleteMember, MemberDraft, MemberId, MemberService,
-    MemberState, RestoreMember, RevokeInvitation, SuspendMember, UpdateMemberProfile,
+    MemberState, RestoreMember, SuspendMember, UpdateMemberProfile,
 };
 use membership::services::resolver::PermissionResolver;
 use membership::services::service_account::{
@@ -181,14 +181,6 @@ fn text<P>(
     verifier.prove(value.to_owned()).unwrap()
 }
 
-async fn count(pool: &PgPool, sql: &'static str, id: Uuid) -> i64 {
-    sqlx::query_scalar(sql)
-        .bind(id)
-        .fetch_one(pool)
-        .await
-        .unwrap()
-}
-
 #[sqlx::test(migrations = "../../migrations")]
 async fn delete_then_restore_keeps_username_and_addresses(pool: PgPool) {
     let env = env(pool).await;
@@ -201,7 +193,7 @@ async fn delete_then_restore_keeps_username_and_addresses(pool: PgPool) {
             guard: guard::<_, Allowed<WriteMembers, Organization>>(&env, admin, Organization)
                 .await
                 .unwrap(),
-            draft: MemberDraft::Active {
+            draft: MemberDraft {
                 username: text(&VALID_USERNAME, "alice"),
                 display_name: text(&VALID_DISPLAY_NAME, "Alice"),
                 locale: Some(text(&VALID_LOCALE, "en-GB")),
@@ -265,61 +257,6 @@ async fn delete_then_restore_keeps_username_and_addresses(pool: PgPool) {
     assert_eq!(restored.username.as_deref(), Some("alice"));
     assert_eq!(restored.locale.as_deref(), Some("en-GB"));
     assert_eq!(restored.contact_addresses, added.contact_addresses);
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn revoking_an_invitation_deletes_the_member(pool: PgPool) {
-    let env = env(pool).await;
-    let admin = seed_member(&env.pool, "admin").await;
-    grant(&env.pool, admin, IDENTITY_ADMIN_ROLE).await;
-
-    let invited = env
-        .members
-        .process(CreateMember {
-            guard: guard::<_, Allowed<WriteMembers, Organization>>(&env, admin, Organization)
-                .await
-                .unwrap(),
-            draft: MemberDraft::Invited {
-                username: None,
-                display_name: None,
-                email: Some("invitee@example.com".parse().unwrap()),
-            },
-        })
-        .await
-        .unwrap();
-    assert_eq!(invited.state, MemberState::Invited);
-    let id = invited.id;
-    let write = || guard::<_, Allowed<WriteMembers, MemberObject>>(&env, admin, MemberObject(id));
-
-    assert!(
-        matches!(
-            env.members
-                .process(DeleteMember {
-                    guard: write().await.unwrap(),
-                })
-                .await,
-            Err(Error::InvalidInput)
-        ),
-        "an invitation is revoked, not deleted"
-    );
-    env.members
-        .process(RevokeInvitation {
-            guard: write().await.unwrap(),
-        })
-        .await
-        .unwrap();
-    let subjects = r#"SELECT count(*) FROM "membership"."subject" WHERE "id" = $1"#;
-    let addresses = r#"SELECT count(*) FROM "membership"."contact_address" WHERE "member_id" = $1"#;
-    assert_eq!(count(&env.pool, subjects, id.0).await, 0);
-    assert_eq!(count(&env.pool, addresses, id.0).await, 0);
-    assert!(matches!(
-        env.members
-            .process(RevokeInvitation {
-                guard: write().await.unwrap(),
-            })
-            .await,
-        Err(Error::NotFound)
-    ));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
