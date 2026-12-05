@@ -12,6 +12,7 @@ import type { MemberStateName, SubjectView } from '#lib/admin.js';
 import type { FormError } from '#lib/form-error.js';
 import { m } from '#lib/paraglide/messages.js';
 import { field } from '#lib/server/sign-in.js';
+import { STEP_UP_REQUIRED } from '#lib/server/step-up.js';
 
 /** Rows per page of a list. */
 export const PAGE_SIZE = 50;
@@ -83,6 +84,17 @@ export async function attempt<T>(call: () => Promise<T>): Promise<T | ActionFail
 	} catch (e) {
 		return refused(e);
 	}
+}
+
+/**
+ * The failure of removing a way to sign in: FAILED_PRECONDITION (other than
+ * a missing step-up) means it is the member's last one.
+ */
+export function lastMethod(e: unknown): ActionFailure<FormError> {
+	if (e instanceof ClientError && e.code === Status.FAILED_PRECONDITION && e.details !== STEP_UP_REQUIRED) {
+		return fail(409, { error: 'last_method' });
+	}
+	return refused(e);
 }
 
 /** A form's optional text field: `undefined` when empty. */
@@ -221,4 +233,16 @@ export async function subjectViews(
 		}
 		return null;
 	});
+}
+
+/** `subject` as pages show it, named by the names a reply carries with it; `null` when unset. */
+export function namedSubject(
+	subject: Subject | undefined,
+	username?: string,
+	displayName?: string
+): SubjectView | null {
+	const kind = subject?.memberId ? 'member' : subject?.serviceAccountId ? 'service_account' : null;
+	const id = subject?.memberId || subject?.serviceAccountId;
+	if (kind === null || !id) return null;
+	return { kind, id, name: displayName || username || id };
 }

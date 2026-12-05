@@ -8,13 +8,15 @@
 	let {
 		memberName,
 		abilities,
+		unread,
 		sidebarOpen,
 		children
-	}: { memberName: string; abilities: Abilities; sidebarOpen: boolean; children: Snippet } = $props();
+	}: { memberName: string; abilities: Abilities; unread: number; sidebarOpen: boolean; children: Snippet } =
+		$props();
 </script>
 
 <Sidebar.Provider open={sidebarOpen}>
-	<AppSidebar {memberName} {abilities} />
+	<AppSidebar {memberName} {abilities} {unread} />
 	<Sidebar.Inset>
 		<header class="flex h-12 items-center border-b px-4">
 			<Sidebar.Trigger />

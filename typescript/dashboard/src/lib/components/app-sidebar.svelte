@@ -3,21 +3,34 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import {
+		IconApps,
 		IconAppWindow,
+		IconBell,
+		IconCloudLock,
+		IconDevices,
 		IconHierarchy2,
+		IconHistory,
+		IconKey,
+		IconListSearch,
+		IconLogin,
+		IconMail,
 		IconMailPlus,
+		IconPlug,
+		IconRobot,
+		IconShieldCheck,
 		IconShieldLock,
 		IconUser,
 		IconUserQuestion,
 		IconUsers,
-		IconUsersGroup
+		IconUsersGroup,
+		IconWorld
 	} from '@tabler/icons-svelte';
 	import { canOpen, type Abilities, type AdminSection } from '#lib/abilities.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** The navigation of a members-only page: the member's own pages, then what they may administer. */
-	let { memberName, abilities }: { memberName: string; abilities: Abilities } = $props();
+	let { memberName, abilities, unread }: { memberName: string; abilities: Abilities; unread: number } = $props();
 
 	// On a phone the sidebar covers the page: close it once a link is followed.
 	const sidebar = Sidebar.useSidebar();
@@ -27,13 +40,25 @@
 		href: string;
 		label: string;
 		icon: typeof IconUser;
+		/** A count to show beside the link, when above zero. */
+		badge?: number;
 	}
 
 	const home = resolve('/(account)/account');
 
 	const account: Link[] = $derived([
 		{ href: home, label: m.account_title(), icon: IconUser },
-		{ href: resolve('/(account)/account/groups'), label: m.groups_title(), icon: IconUsersGroup }
+		{ href: resolve('/(account)/account/security'), label: m.security_title(), icon: IconShieldCheck },
+		{ href: resolve('/(account)/account/sessions'), label: m.sessions_title(), icon: IconDevices },
+		{ href: resolve('/(account)/account/groups'), label: m.groups_title(), icon: IconUsersGroup },
+		{ href: resolve('/(account)/account/apps'), label: m.apps_title(), icon: IconApps },
+		{
+			href: resolve('/(account)/account/notifications'),
+			label: m.notifications_title(),
+			icon: IconBell,
+			badge: unread
+		},
+		{ href: resolve('/(account)/account/activity'), label: m.activity_title(), icon: IconHistory }
 	]);
 
 	const sections: (Link & { section: AdminSection })[] = $derived([
@@ -75,6 +100,9 @@
 						</a>
 					{/snippet}
 				</Sidebar.MenuButton>
+				{#if link.badge}
+					<Sidebar.MenuBadge>{link.badge}</Sidebar.MenuBadge>
+				{/if}
 			</Sidebar.MenuItem>
 		{/each}
 	</Sidebar.Menu>
