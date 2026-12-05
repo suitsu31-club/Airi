@@ -12,7 +12,7 @@ use base::entities::redis::RedisDb;
 use kanau::processor::Processor;
 use membership::entities::db::group::GroupId;
 use membership::entities::db::role::RoleId;
-use membership::permissions::PERMISSIONS;
+use membership::permissions::{PERMISSIONS, WriteGroupGrants};
 use membership::services::access::{GroupSubjectObject, HolderObject};
 use membership::services::authz_cache::membership_db;
 use membership::services::permission_sync::{PermissionSyncService, SyncPermissions, SyncReport};
@@ -22,7 +22,7 @@ use membership::services::role::{
     RoleService, SetGroupGrantWindow, SetOrganizationGrantWindow, VALID_ROLE_NAME,
 };
 use membership::services::window::Window;
-use rebac::{Action, AuthMethod, Caller, Object, Organization, Scope, Subject};
+use rebac::{Action, AuthMethod, Caller, Object, Organization, PermissionSpec, Scope, Subject};
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -580,38 +580,42 @@ async fn sync_writes_and_prunes_permissions(pool: PgPool) {
     assert_eq!(
         first,
         SyncReport {
-            upserted: 14,
+            upserted: 16,
             deleted: 0
         }
     );
     assert_eq!(
         fixture.count(count_role, RoleId::IDENTITY_ADMIN.0).await,
-        10
+        12
     );
     assert_eq!(
         fixture.count(count_role, RoleId::GROUP_MAINTAINER.0).await,
         4
     );
 
-    let (kept, dropped) = PERMISSIONS.split_at(13);
+    // Drop one of the group maintainer's permissions.
+    let dropped = PermissionSpec::of::<WriteGroupGrants>();
+    let kept: Vec<_> = PERMISSIONS
+        .iter()
+        .filter(|spec| spec.name != dropped.name)
+        .cloned()
+        .collect();
     let second = fixture
         .sync
-        .process(SyncPermissions {
-            specs: kept.to_vec(),
-        })
+        .process(SyncPermissions { specs: kept })
         .await
         .unwrap();
     assert_eq!(
         second,
         SyncReport {
-            upserted: 13,
+            upserted: 15,
             deleted: 1
         }
     );
     let gone = sqlx::query_scalar::<_, i64>(
         r#"SELECT count(*) FROM "membership"."permission" WHERE "name" = $1"#,
     )
-    .bind(dropped[0].name)
+    .bind(dropped.name)
     .fetch_one(&fixture.pool)
     .await
     .unwrap();

@@ -241,7 +241,7 @@ async fn an_organization_grant_on_a_group_reaches_its_subgroups(pool: PgPool) {
             .iter()
             .any(|name| name == "membership.members.read")
     );
-    assert_eq!(authz.organization.len(), 10);
+    assert_eq!(authz.organization.len(), 12);
     fixture.can_read_members(member).await.unwrap();
 }
 
