@@ -46,7 +46,22 @@ export function canInSomeGroup(abilities: Abilities, permission: string): boolea
 }
 
 /** The pages of the admin console, in the sidebar's order. */
-export const ADMIN_SECTIONS = ['members', 'groups', 'roles', 'invitations', 'join-requests', 'access'] as const;
+export const ADMIN_SECTIONS = [
+	'members',
+	'groups',
+	'roles',
+	'invitations',
+	'join-requests',
+	'access',
+	'applications',
+	'upstream',
+	'sign-in',
+	'site',
+	'mail',
+	'signing-keys',
+	'service-accounts',
+	'audit'
+] as const;
 
 export type AdminSection = (typeof ADMIN_SECTIONS)[number];
 
@@ -66,5 +81,21 @@ export function canOpen(abilities: Abilities, section: AdminSection): boolean {
 			);
 		case 'access':
 			return can(abilities, 'membership.access_rules.read') && can(abilities, 'connection.applications.read');
+		case 'applications':
+			return can(abilities, 'connection.applications.read');
+		case 'upstream':
+			return can(abilities, 'auth.upstream_providers.read');
+		case 'sign-in':
+			return can(abilities, 'auth.settings.read');
+		case 'site':
+			return can(abilities, 'membership.site.read');
+		case 'mail':
+			return can(abilities, 'notification.mail.read');
+		case 'signing-keys':
+			return can(abilities, 'connection.signing_keys.read');
+		case 'service-accounts':
+			return can(abilities, 'membership.service_accounts.read');
+		case 'audit':
+			return can(abilities, 'auth.audit_log.read');
 	}
 }
