@@ -34,6 +34,14 @@
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]
 
+/// The `base` module: `proto/base/`.
+pub mod base {
+    /// The `edge` services: callable only by the web server.
+    pub mod edge {
+        tonic::include_proto!("app.base.edge");
+    }
+}
+
 /// The `auth` module: `proto/auth/`.
 pub mod auth {
     /// The `api` services: callable by any authenticated caller, each call

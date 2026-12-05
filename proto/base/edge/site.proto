@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package app.base.edge;
+
+// The site's own description (`@base/site_metadata`), for the web server
+// only. The web server calls it on its own behalf, for every page it serves,
+// signed in or not.
+service SiteService {
+  rpc GetSiteMetadata(GetSiteMetadataRequest) returns (GetSiteMetadataResponse);
+}
+
+message GetSiteMetadataRequest {}
+
+message GetSiteMetadataResponse {
+  string site_name = 1;
+  string site_description = 2;
+  // The origin the web frontend is served from, e.g.
+  // `https://id.example.com`: scheme, host and non-default port, no path.
+  // app-server sends browsers to pages on this origin only.
+  string web_origin = 3;
+}
