@@ -47,6 +47,7 @@ use app_protobuf::membership::api::join_request_service_server::JoinRequestServi
 use app_protobuf::membership::api::member_service_server::MemberServiceServer;
 use app_protobuf::membership::api::role_service_server::RoleServiceServer;
 use app_protobuf::membership::api::service_account_service_server::ServiceAccountServiceServer;
+use app_protobuf::membership::api::site_settings_service_server::SiteSettingsServiceServer;
 use app_protobuf::membership::edge::invitation_service_server::InvitationServiceServer as InvitationEdgeServiceServer;
 use app_protobuf::notification::api::inbox_service_server::InboxServiceServer;
 use app_protobuf::notification::api::preference_service_server::PreferenceServiceServer;
@@ -80,6 +81,7 @@ use connection::services::client_secret::ClientSecretService;
 use connection::services::signing_key::SigningKeyService;
 use membership::rpc::api::{
     AccessRuleRpc, GroupRpc, InvitationRpc, JoinRequestRpc, MemberRpc, RoleRpc, ServiceAccountRpc,
+    SiteSettingsRpc,
 };
 use membership::rpc::edge::InvitationEdgeRpc;
 use membership::services::access_rule::AccessRuleService;
@@ -90,6 +92,7 @@ use membership::services::member::MemberService;
 use membership::services::resolver::PermissionResolver;
 use membership::services::role::RoleService;
 use membership::services::service_account::ServiceAccountService;
+use membership::services::site::SiteSettingsService;
 use notification::rpc::api::{InboxRpc, PreferenceRpc};
 use notification::services::inbox::InboxService;
 use notification::services::preference::PreferenceService;
@@ -194,6 +197,12 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
         .compose_grpc_service(|s| {
             JoinRequestServiceServer::new(JoinRequestRpc::new(
                 s.provide::<JoinRequestService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            SiteSettingsServiceServer::new(SiteSettingsRpc::new(
+                s.provide::<SiteSettingsService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })

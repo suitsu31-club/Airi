@@ -12,14 +12,17 @@ use base::entities::redis::RedisDb;
 use kanau::processor::Processor;
 use membership::entities::db::group::GroupId;
 use membership::entities::db::role::RoleId;
-use membership::permissions::{PERMISSIONS, WriteGroupGrants};
-use membership::services::access::{GroupSubjectObject, HolderObject};
+use membership::permissions::{PERMISSIONS, WriteGrants, WriteGroupGrants};
+use membership::services::access::{
+    GroupObject, GroupSubjectObject, HolderObject, OrgOrGroup, SubjectObject,
+};
 use membership::services::authz_cache::membership_db;
 use membership::services::permission_sync::{PermissionSyncService, SyncPermissions, SyncReport};
 use membership::services::resolver::PermissionResolver;
 use membership::services::role::{
-    CreateRole, GrantGroupRole, GrantOrganizationRole, RevokeGroupRole, RevokeOrganizationRole,
-    RoleService, SetGroupGrantWindow, SetOrganizationGrantWindow, VALID_ROLE_NAME,
+    CreateRole, GrantGroupRole, GrantOrganizationRole, ListGrantableGroupRoles, ListSubjectGrants,
+    OrganizationGrantNames, RevokeGroupRole, RevokeOrganizationRole, RoleService,
+    SetGroupGrantWindow, SetOrganizationGrantWindow, VALID_ROLE_NAME,
 };
 use membership::services::window::Window;
 use rebac::{Action, AuthMethod, Caller, Object, Organization, PermissionSpec, Scope, Subject};
@@ -33,6 +36,9 @@ use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadOnly, ReadWrite};
 use wakuwaku::iggy::Publisher;
 use wakuwaku::proof::{CheckOrder, Predicate, Proven, prove};
+
+/// Who may list the roles grantable in a group.
+type GrantableRoles = OrgOrGroup<WriteGrants, WriteGroupGrants, GroupObject>;
 
 async fn redis() -> RedisDb<ReadWrite> {
     let connection = redis::Client::open(
@@ -565,6 +571,134 @@ async fn the_last_maintainer_may_step_down(pool: PgPool) {
     assert!(authz.group.is_empty());
 }
 
+/// The organization grants a member's groups hold: those of its groups and
+/// the groups above them, through memberships open now.
+#[sqlx::test(migrations = "../../migrations")]
+async fn subject_grants_follow_the_groups_above(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    let alice = fixture.member("alice").await;
+    let parent = fixture.group("parent").await;
+    let team = fixture.group("team").await;
+    fixture
+        .execute(
+            r#"UPDATE "membership"."group" SET "parent_id" = $1 WHERE "id" = $2"#,
+            &[parent.0, team.0],
+        )
+        .await;
+    let sibling = fixture.group("sibling").await;
+    let past = fixture.group("past").await;
+    fixture.maintain(team, alice).await;
+    fixture
+        .execute(
+            r#"INSERT INTO "membership"."group_membership" ("group_id", "subject_id", "valid_from", "valid_until")
+               VALUES ($1, $2, now() - interval '2 days', now() - interval '1 day')"#,
+            &[past.0, alice.id()],
+        )
+        .await;
+    for group in [parent, sibling, past] {
+        fixture
+            .execute(
+                r#"INSERT INTO "membership"."organization_role_grant" ("id", "role_id", "role_kind", "group_id")
+                   SELECT $1, "id", "kind", $3 FROM "membership"."role" WHERE "id" = $2"#,
+                &[Uuid::now_v7(), RoleId::IDENTITY_ADMIN.0, group.0],
+            )
+            .await;
+    }
+    fixture.hold(alice, RoleId::IDENTITY_ADMIN).await;
+
+    let alice_caller = caller(alice);
+    let grants = fixture
+        .roles
+        .process(ListSubjectGrants {
+            guard: fixture.guard(&alice_caller, SubjectObject(alice)).await,
+        })
+        .await
+        .unwrap();
+
+    let holders: Vec<_> = grants
+        .organization
+        .iter()
+        .map(|grant| (grant.holder, grant.names.clone().unwrap()))
+        .collect();
+    assert_eq!(holders.len(), 2, "{holders:?}");
+    let admin_name: String =
+        sqlx::query_scalar(r#"SELECT "name" FROM "membership"."role" WHERE "id" = $1"#)
+            .bind(RoleId::IDENTITY_ADMIN.0)
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap();
+    assert!(holders.contains(&(
+        HolderObject::Group(parent),
+        OrganizationGrantNames {
+            role_name: admin_name.clone(),
+            group_name: Some("parent".into()),
+        }
+    )));
+    assert!(holders.contains(&(
+        HolderObject::Subject(alice),
+        OrganizationGrantNames {
+            role_name: admin_name,
+            group_name: None,
+        }
+    )));
+
+    let maintainer_name: String =
+        sqlx::query_scalar(r#"SELECT "name" FROM "membership"."role" WHERE "id" = $1"#)
+            .bind(RoleId::GROUP_MAINTAINER.0)
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap();
+    assert_eq!(grants.group.len(), 1);
+    let names = grants.group[0].names.clone().unwrap();
+    assert_eq!(names.role_name, maintainer_name);
+    assert_eq!(names.group_name, "team");
+    assert_eq!(names.username.as_deref(), Some("alice"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn maintainers_list_only_group_roles(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    let admin = fixture.identity_admin().await;
+    let team = fixture.group("team").await;
+    let maintainer = fixture.member("maintainer").await;
+    fixture.maintain(team, maintainer).await;
+    let plain = fixture.member("plain").await;
+    fixture.join(team, plain).await;
+    fixture.permission("custom.group.thing", "group").await;
+    fixture.permission("custom.org.thing", "organization").await;
+    let group_role = fixture
+        .role(&admin, "Group helper", Scope::Group, "custom.group.thing")
+        .await;
+    let org_role = fixture
+        .role(
+            &admin,
+            "Org helper",
+            Scope::Organization,
+            "custom.org.thing",
+        )
+        .await;
+
+    let roles = fixture
+        .roles
+        .process(ListGrantableGroupRoles {
+            guard: fixture.guard(&caller(maintainer), GroupObject(team)).await,
+        })
+        .await
+        .unwrap();
+    assert!(roles.iter().all(|role| role.scope == Scope::Group));
+    assert!(roles.iter().any(|role| role.id == group_role));
+    assert!(roles.iter().any(|role| role.id == RoleId::GROUP_MAINTAINER));
+    assert!(!roles.iter().any(|role| role.id == org_role));
+
+    let denied = prove::<_, GrantableRoles>(
+        Action::new(caller(plain), GroupObject(team)),
+        &fixture.resolver,
+        CheckOrder::Sequential,
+    )
+    .await;
+    assert!(denied.is_err());
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn sync_writes_and_prunes_permissions(pool: PgPool) {
     let fixture = Fixture::empty(pool).await;
@@ -580,13 +714,13 @@ async fn sync_writes_and_prunes_permissions(pool: PgPool) {
     assert_eq!(
         first,
         SyncReport {
-            upserted: 16,
+            upserted: 18,
             deleted: 0
         }
     );
     assert_eq!(
         fixture.count(count_role, RoleId::IDENTITY_ADMIN.0).await,
-        12
+        14
     );
     assert_eq!(
         fixture.count(count_role, RoleId::GROUP_MAINTAINER.0).await,
@@ -608,7 +742,7 @@ async fn sync_writes_and_prunes_permissions(pool: PgPool) {
     assert_eq!(
         second,
         SyncReport {
-            upserted: 15,
+            upserted: 17,
             deleted: 1
         }
     );

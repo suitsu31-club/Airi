@@ -15,7 +15,7 @@ use crate::entities::db::join_request::JoinRequestApprovers;
 use crate::entities::db::member::{
     FindActiveMemberByIdentifier, FindMember, MemberId, MemberState,
 };
-use crate::entities::db::role::RoleId;
+use crate::entities::db::role::{ExistingRoles, RoleId};
 use crate::entities::db::service_account::{
     FindServiceAccount, ServiceAccountId, ServiceAccountState,
 };
@@ -243,6 +243,30 @@ impl Processor<HoldsAnyRole> for MembershipQueryService {
                 now,
             })
             .await?)
+    }
+}
+
+/// Whether every one of `roles` exists.
+#[derive(Debug)]
+pub struct RolesExist {
+    pub roles: Vec<RoleId>,
+}
+
+impl Processor<RolesExist> for MembershipQueryService {
+    type Output = bool;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: RolesExist) -> Result<bool, Error> {
+        let mut wanted = input.roles;
+        wanted.sort_unstable_by_key(|id| id.0);
+        wanted.dedup();
+        if wanted.is_empty() {
+            return Ok(true);
+        }
+        let count = wanted.len();
+        let found = self.db.process(ExistingRoles { roles: wanted }).await?;
+        Ok(found.len() == count)
     }
 }
 

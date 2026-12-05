@@ -176,7 +176,15 @@ export interface OrganizationGrant {
   subject?: Subject | undefined;
   groupId?: string | undefined;
   window: Window | undefined;
-  createdAt: Date | undefined;
+  createdAt:
+    | Date
+    | undefined;
+  /** Set by ListSubjectGrants. */
+  roleName?:
+    | string
+    | undefined;
+  /** The holding group's name, when a group holds it. */
+  groupName?: string | undefined;
 }
 
 /**
@@ -189,7 +197,20 @@ export interface GroupGrant {
   groupId: string;
   subject: Subject | undefined;
   window: Window | undefined;
-  createdAt: Date | undefined;
+  createdAt:
+    | Date
+    | undefined;
+  /**
+   * Set by ListGroupGrants and ListSubjectGrants; unset in the replies of the
+   * writes.
+   */
+  roleName?: string | undefined;
+  groupName?:
+    | string
+    | undefined;
+  /** The subject's names; unset while an invited member hasn't picked them. */
+  username?: string | undefined;
+  displayName?: string | undefined;
 }
 
 export interface GroupPermissions {
@@ -292,6 +313,19 @@ export interface ListGroupGrantsResponse {
 
 export interface GetEffectivePermissionsRequest {
   subject: Subject | undefined;
+}
+
+export interface ListSubjectGrantsRequest {
+  subject: Subject | undefined;
+}
+
+export interface ListSubjectGrantsResponse {
+  organizationGrants: OrganizationGrant[];
+  groupGrants: GroupGrant[];
+}
+
+export interface ListGrantableGroupRolesRequest {
+  groupId: string;
 }
 
 function createBasePermission(): Permission {
@@ -594,7 +628,16 @@ export const Role: MessageFns<Role> = {
 };
 
 function createBaseOrganizationGrant(): OrganizationGrant {
-  return { id: "", roleId: "", subject: undefined, groupId: undefined, window: undefined, createdAt: undefined };
+  return {
+    id: "",
+    roleId: "",
+    subject: undefined,
+    groupId: undefined,
+    window: undefined,
+    createdAt: undefined,
+    roleName: undefined,
+    groupName: undefined,
+  };
 }
 
 export const OrganizationGrant: MessageFns<OrganizationGrant> = {
@@ -616,6 +659,12 @@ export const OrganizationGrant: MessageFns<OrganizationGrant> = {
     }
     if (message.createdAt !== undefined) {
       Timestamp.encode(toTimestamp(message.createdAt), writer.uint32(50).fork()).join();
+    }
+    if (message.roleName !== undefined) {
+      writer.uint32(58).string(message.roleName);
+    }
+    if (message.groupName !== undefined) {
+      writer.uint32(66).string(message.groupName);
     }
     return writer;
   },
@@ -675,6 +724,22 @@ export const OrganizationGrant: MessageFns<OrganizationGrant> = {
           message.createdAt = fromTimestamp(Timestamp.decode(reader, reader.uint32()));
           continue;
         }
+        case 7: {
+          if (tag !== 58) {
+            break;
+          }
+
+          message.roleName = reader.string();
+          continue;
+        }
+        case 8: {
+          if (tag !== 66) {
+            break;
+          }
+
+          message.groupName = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -704,6 +769,16 @@ export const OrganizationGrant: MessageFns<OrganizationGrant> = {
         : isSet(object.created_at)
         ? fromJsonTimestamp(object.created_at)
         : undefined,
+      roleName: isSet(object.roleName)
+        ? globalThis.String(object.roleName)
+        : isSet(object.role_name)
+        ? globalThis.String(object.role_name)
+        : undefined,
+      groupName: isSet(object.groupName)
+        ? globalThis.String(object.groupName)
+        : isSet(object.group_name)
+        ? globalThis.String(object.group_name)
+        : undefined,
     };
   },
 
@@ -727,6 +802,12 @@ export const OrganizationGrant: MessageFns<OrganizationGrant> = {
     if (message.createdAt !== undefined) {
       obj.createdAt = message.createdAt.toISOString();
     }
+    if (message.roleName !== undefined) {
+      obj.roleName = message.roleName;
+    }
+    if (message.groupName !== undefined) {
+      obj.groupName = message.groupName;
+    }
     return obj;
   },
 
@@ -745,12 +826,25 @@ export const OrganizationGrant: MessageFns<OrganizationGrant> = {
       ? Window.fromPartial(object.window)
       : undefined;
     message.createdAt = object.createdAt ?? undefined;
+    message.roleName = object.roleName ?? undefined;
+    message.groupName = object.groupName ?? undefined;
     return message;
   },
 };
 
 function createBaseGroupGrant(): GroupGrant {
-  return { id: "", roleId: "", groupId: "", subject: undefined, window: undefined, createdAt: undefined };
+  return {
+    id: "",
+    roleId: "",
+    groupId: "",
+    subject: undefined,
+    window: undefined,
+    createdAt: undefined,
+    roleName: undefined,
+    groupName: undefined,
+    username: undefined,
+    displayName: undefined,
+  };
 }
 
 export const GroupGrant: MessageFns<GroupGrant> = {
@@ -772,6 +866,18 @@ export const GroupGrant: MessageFns<GroupGrant> = {
     }
     if (message.createdAt !== undefined) {
       Timestamp.encode(toTimestamp(message.createdAt), writer.uint32(50).fork()).join();
+    }
+    if (message.roleName !== undefined) {
+      writer.uint32(58).string(message.roleName);
+    }
+    if (message.groupName !== undefined) {
+      writer.uint32(66).string(message.groupName);
+    }
+    if (message.username !== undefined) {
+      writer.uint32(74).string(message.username);
+    }
+    if (message.displayName !== undefined) {
+      writer.uint32(82).string(message.displayName);
     }
     return writer;
   },
@@ -831,6 +937,38 @@ export const GroupGrant: MessageFns<GroupGrant> = {
           message.createdAt = fromTimestamp(Timestamp.decode(reader, reader.uint32()));
           continue;
         }
+        case 7: {
+          if (tag !== 58) {
+            break;
+          }
+
+          message.roleName = reader.string();
+          continue;
+        }
+        case 8: {
+          if (tag !== 66) {
+            break;
+          }
+
+          message.groupName = reader.string();
+          continue;
+        }
+        case 9: {
+          if (tag !== 74) {
+            break;
+          }
+
+          message.username = reader.string();
+          continue;
+        }
+        case 10: {
+          if (tag !== 82) {
+            break;
+          }
+
+          message.displayName = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -860,6 +998,22 @@ export const GroupGrant: MessageFns<GroupGrant> = {
         : isSet(object.created_at)
         ? fromJsonTimestamp(object.created_at)
         : undefined,
+      roleName: isSet(object.roleName)
+        ? globalThis.String(object.roleName)
+        : isSet(object.role_name)
+        ? globalThis.String(object.role_name)
+        : undefined,
+      groupName: isSet(object.groupName)
+        ? globalThis.String(object.groupName)
+        : isSet(object.group_name)
+        ? globalThis.String(object.group_name)
+        : undefined,
+      username: isSet(object.username) ? globalThis.String(object.username) : undefined,
+      displayName: isSet(object.displayName)
+        ? globalThis.String(object.displayName)
+        : isSet(object.display_name)
+        ? globalThis.String(object.display_name)
+        : undefined,
     };
   },
 
@@ -883,6 +1037,18 @@ export const GroupGrant: MessageFns<GroupGrant> = {
     if (message.createdAt !== undefined) {
       obj.createdAt = message.createdAt.toISOString();
     }
+    if (message.roleName !== undefined) {
+      obj.roleName = message.roleName;
+    }
+    if (message.groupName !== undefined) {
+      obj.groupName = message.groupName;
+    }
+    if (message.username !== undefined) {
+      obj.username = message.username;
+    }
+    if (message.displayName !== undefined) {
+      obj.displayName = message.displayName;
+    }
     return obj;
   },
 
@@ -901,6 +1067,10 @@ export const GroupGrant: MessageFns<GroupGrant> = {
       ? Window.fromPartial(object.window)
       : undefined;
     message.createdAt = object.createdAt ?? undefined;
+    message.roleName = object.roleName ?? undefined;
+    message.groupName = object.groupName ?? undefined;
+    message.username = object.username ?? undefined;
+    message.displayName = object.displayName ?? undefined;
     return message;
   },
 };
@@ -2499,6 +2669,214 @@ export const GetEffectivePermissionsRequest: MessageFns<GetEffectivePermissionsR
   },
 };
 
+function createBaseListSubjectGrantsRequest(): ListSubjectGrantsRequest {
+  return { subject: undefined };
+}
+
+export const ListSubjectGrantsRequest: MessageFns<ListSubjectGrantsRequest> = {
+  encode(message: ListSubjectGrantsRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.subject !== undefined) {
+      Subject.encode(message.subject, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListSubjectGrantsRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseListSubjectGrantsRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.subject = Subject.decode(reader, reader.uint32());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ListSubjectGrantsRequest {
+    return { subject: isSet(object.subject) ? Subject.fromJSON(object.subject) : undefined };
+  },
+
+  toJSON(message: ListSubjectGrantsRequest): unknown {
+    const obj: any = {};
+    if (message.subject !== undefined) {
+      obj.subject = Subject.toJSON(message.subject);
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<ListSubjectGrantsRequest>): ListSubjectGrantsRequest {
+    return ListSubjectGrantsRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<ListSubjectGrantsRequest>): ListSubjectGrantsRequest {
+    const message = createBaseListSubjectGrantsRequest();
+    message.subject = (object.subject !== undefined && object.subject !== null)
+      ? Subject.fromPartial(object.subject)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseListSubjectGrantsResponse(): ListSubjectGrantsResponse {
+  return { organizationGrants: [], groupGrants: [] };
+}
+
+export const ListSubjectGrantsResponse: MessageFns<ListSubjectGrantsResponse> = {
+  encode(message: ListSubjectGrantsResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.organizationGrants) {
+      OrganizationGrant.encode(v!, writer.uint32(10).fork()).join();
+    }
+    for (const v of message.groupGrants) {
+      GroupGrant.encode(v!, writer.uint32(18).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListSubjectGrantsResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseListSubjectGrantsResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.organizationGrants.push(OrganizationGrant.decode(reader, reader.uint32()));
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.groupGrants.push(GroupGrant.decode(reader, reader.uint32()));
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ListSubjectGrantsResponse {
+    return {
+      organizationGrants: globalThis.Array.isArray(object?.organizationGrants)
+        ? object.organizationGrants.map((e: any) => OrganizationGrant.fromJSON(e))
+        : globalThis.Array.isArray(object?.organization_grants)
+        ? object.organization_grants.map((e: any) => OrganizationGrant.fromJSON(e))
+        : [],
+      groupGrants: globalThis.Array.isArray(object?.groupGrants)
+        ? object.groupGrants.map((e: any) => GroupGrant.fromJSON(e))
+        : globalThis.Array.isArray(object?.group_grants)
+        ? object.group_grants.map((e: any) => GroupGrant.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListSubjectGrantsResponse): unknown {
+    const obj: any = {};
+    if (message.organizationGrants?.length) {
+      obj.organizationGrants = message.organizationGrants.map((e) => OrganizationGrant.toJSON(e));
+    }
+    if (message.groupGrants?.length) {
+      obj.groupGrants = message.groupGrants.map((e) => GroupGrant.toJSON(e));
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<ListSubjectGrantsResponse>): ListSubjectGrantsResponse {
+    return ListSubjectGrantsResponse.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<ListSubjectGrantsResponse>): ListSubjectGrantsResponse {
+    const message = createBaseListSubjectGrantsResponse();
+    message.organizationGrants = object.organizationGrants?.map((e) => OrganizationGrant.fromPartial(e)) || [];
+    message.groupGrants = object.groupGrants?.map((e) => GroupGrant.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseListGrantableGroupRolesRequest(): ListGrantableGroupRolesRequest {
+  return { groupId: "" };
+}
+
+export const ListGrantableGroupRolesRequest: MessageFns<ListGrantableGroupRolesRequest> = {
+  encode(message: ListGrantableGroupRolesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.groupId !== "") {
+      writer.uint32(10).string(message.groupId);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListGrantableGroupRolesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseListGrantableGroupRolesRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.groupId = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ListGrantableGroupRolesRequest {
+    return {
+      groupId: isSet(object.groupId)
+        ? globalThis.String(object.groupId)
+        : isSet(object.group_id)
+        ? globalThis.String(object.group_id)
+        : "",
+    };
+  },
+
+  toJSON(message: ListGrantableGroupRolesRequest): unknown {
+    const obj: any = {};
+    if (message.groupId !== "") {
+      obj.groupId = message.groupId;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<ListGrantableGroupRolesRequest>): ListGrantableGroupRolesRequest {
+    return ListGrantableGroupRolesRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<ListGrantableGroupRolesRequest>): ListGrantableGroupRolesRequest {
+    const message = createBaseListGrantableGroupRolesRequest();
+    message.groupId = object.groupId ?? "";
+    return message;
+  },
+};
+
 /**
  * Permissions, roles and grants. Reads need `membership.roles.read`; role
  * changes need `membership.roles.write`; grants need `membership.grants.write`
@@ -2633,6 +3011,33 @@ export const RoleServiceDefinition = {
       responseStream: false,
       options: {},
     },
+    /**
+     * The subject's grants with role names: organization grants held directly
+     * or through a group it is a member of now (or one above it), and its
+     * group grants, whatever their windows. Needs `membership.roles.read`, or
+     * the caller is the subject.
+     */
+    listSubjectGrants: {
+      name: "ListSubjectGrants",
+      requestType: ListSubjectGrantsRequest as typeof ListSubjectGrantsRequest,
+      requestStream: false,
+      responseType: ListSubjectGrantsResponse as typeof ListSubjectGrantsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * The group-scoped roles that may be granted in the group: needs
+     * `membership.grants.write`, or `membership.group.grants.write` on the
+     * group or a group above it.
+     */
+    listGrantableGroupRoles: {
+      name: "ListGrantableGroupRoles",
+      requestType: ListGrantableGroupRolesRequest as typeof ListGrantableGroupRolesRequest,
+      requestStream: false,
+      responseType: ListRolesResponse as typeof ListRolesResponse,
+      responseStream: false,
+      options: {},
+    },
   },
 } as const;
 
@@ -2679,6 +3084,25 @@ export interface RoleServiceImplementation<CallContextExt = {}> {
     request: GetEffectivePermissionsRequest,
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<EffectivePermissions>>;
+  /**
+   * The subject's grants with role names: organization grants held directly
+   * or through a group it is a member of now (or one above it), and its
+   * group grants, whatever their windows. Needs `membership.roles.read`, or
+   * the caller is the subject.
+   */
+  listSubjectGrants(
+    request: ListSubjectGrantsRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<ListSubjectGrantsResponse>>;
+  /**
+   * The group-scoped roles that may be granted in the group: needs
+   * `membership.grants.write`, or `membership.group.grants.write` on the
+   * group or a group above it.
+   */
+  listGrantableGroupRoles(
+    request: ListGrantableGroupRolesRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<ListRolesResponse>>;
 }
 
 export interface RoleServiceClient<CallOptionsExt = {}> {
@@ -2724,6 +3148,25 @@ export interface RoleServiceClient<CallOptionsExt = {}> {
     request: DeepPartial<GetEffectivePermissionsRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<EffectivePermissions>;
+  /**
+   * The subject's grants with role names: organization grants held directly
+   * or through a group it is a member of now (or one above it), and its
+   * group grants, whatever their windows. Needs `membership.roles.read`, or
+   * the caller is the subject.
+   */
+  listSubjectGrants(
+    request: DeepPartial<ListSubjectGrantsRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<ListSubjectGrantsResponse>;
+  /**
+   * The group-scoped roles that may be granted in the group: needs
+   * `membership.grants.write`, or `membership.group.grants.write` on the
+   * group or a group above it.
+   */
+  listGrantableGroupRoles(
+    request: DeepPartial<ListGrantableGroupRolesRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<ListRolesResponse>;
 }
 
 type Builtin = Date | Function | Uint8Array | string | number | boolean | bigint | undefined;

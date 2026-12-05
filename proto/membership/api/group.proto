@@ -27,6 +27,11 @@ service GroupService {
   rpc RemoveGroupMember(RemoveGroupMemberRequest) returns (google.protobuf.Empty);
   // Needs `membership.groups.read`, or the caller is the subject.
   rpc ListSubjectGroups(ListSubjectGroupsRequest) returns (ListSubjectGroupsResponse);
+  // The active member with that username, to add to the group or grant a
+  // role in it: needs `membership.groups.write` or `membership.grants.write`,
+  // or `membership.group.members.write` or `membership.group.grants.write`
+  // on the group or a group above it. NOT_FOUND for any other username.
+  rpc FindGroupCandidate(FindGroupCandidateRequest) returns (GroupCandidate);
 }
 
 message Group {
@@ -46,6 +51,13 @@ message GroupMembership {
   Subject subject = 2;
   Window window = 3;
   google.protobuf.Timestamp created_at = 4;
+  // Set by ListGroupMembers and ListSubjectGroups; unset in the replies of
+  // the writes.
+  optional string group_slug = 5;
+  optional string group_name = 6;
+  // The subject's names; unset while an invited member hasn't picked them.
+  optional string username = 7;
+  optional string display_name = 8;
 }
 
 message CreateGroupRequest {
@@ -115,4 +127,15 @@ message ListSubjectGroupsResponse {
   // Every group the subject counts as a member of now: direct memberships in
   // their window and every group above them.
   repeated string effective_group_ids = 2;
+}
+
+message FindGroupCandidateRequest {
+  string group_id = 1;
+  string username = 2;
+}
+
+message GroupCandidate {
+  string member_id = 1;
+  string username = 2;
+  string display_name = 3;
 }

@@ -57,6 +57,7 @@ use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
 use membership::services::role::RoleService;
 use membership::services::service_account::ServiceAccountService;
+use membership::services::site::SiteSettingsService;
 use notification::services::channel::ChannelKeys;
 use notification::services::deliver::NotificationService;
 use notification::services::email::EmailChannel;
@@ -146,6 +147,7 @@ pub type Services = registry![
     ServiceAccountSecretService,
     SessionService,
     // membership
+    SiteSettingsService,
     JoinRequestService,
     ResourceAccessService,
     AccessRuleService,
@@ -292,6 +294,12 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<Publisher, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
             s.provide::<PermissionResolver, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        SiteSettingsService::new(
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<ConfigUpdater, _>().clone(),
         )
     })
     // auth

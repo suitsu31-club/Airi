@@ -481,6 +481,43 @@ impl Execute<PgSource> for FindActiveMemberByIdentifier {
     }
 }
 
+/// An active member's names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveMemberNames {
+    pub id: MemberId,
+    pub username: String,
+    pub display_name: String,
+}
+
+/// The `active` member whose username is `username` (compared without
+/// case); never one named by a contact address. `None` for any other
+/// username.
+#[derive(Debug)]
+pub struct FindActiveMemberByUsername {
+    pub username: String,
+}
+
+impl Query for FindActiveMemberByUsername {
+    type Effect = Read<MemberEntity>;
+}
+
+impl Execute<PgSource> for FindActiveMemberByUsername {
+    type Output = Option<ActiveMemberNames>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        sqlx::query_as!(
+            ActiveMemberNames,
+            r#"SELECT "id" AS "id: MemberId", "username" AS "username!", "display_name" AS "display_name!"
+            FROM "membership"."member" WHERE "state" = 'active' AND "username" = lower($1)"#,
+            self.username,
+        )
+        .fetch_optional(conn)
+        .await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::escape_like;

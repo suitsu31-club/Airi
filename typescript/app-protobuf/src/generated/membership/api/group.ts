@@ -31,7 +31,20 @@ export interface GroupMembership {
   groupId: string;
   subject: Subject | undefined;
   window: Window | undefined;
-  createdAt: Date | undefined;
+  createdAt:
+    | Date
+    | undefined;
+  /**
+   * Set by ListGroupMembers and ListSubjectGroups; unset in the replies of
+   * the writes.
+   */
+  groupSlug?: string | undefined;
+  groupName?:
+    | string
+    | undefined;
+  /** The subject's names; unset while an invited member hasn't picked them. */
+  username?: string | undefined;
+  displayName?: string | undefined;
 }
 
 export interface CreateGroupRequest {
@@ -105,6 +118,17 @@ export interface ListSubjectGroupsResponse {
    * their window and every group above them.
    */
   effectiveGroupIds: string[];
+}
+
+export interface FindGroupCandidateRequest {
+  groupId: string;
+  username: string;
+}
+
+export interface GroupCandidate {
+  memberId: string;
+  username: string;
+  displayName: string;
 }
 
 function createBaseGroup(): Group {
@@ -305,7 +329,16 @@ export const Group: MessageFns<Group> = {
 };
 
 function createBaseGroupMembership(): GroupMembership {
-  return { groupId: "", subject: undefined, window: undefined, createdAt: undefined };
+  return {
+    groupId: "",
+    subject: undefined,
+    window: undefined,
+    createdAt: undefined,
+    groupSlug: undefined,
+    groupName: undefined,
+    username: undefined,
+    displayName: undefined,
+  };
 }
 
 export const GroupMembership: MessageFns<GroupMembership> = {
@@ -321,6 +354,18 @@ export const GroupMembership: MessageFns<GroupMembership> = {
     }
     if (message.createdAt !== undefined) {
       Timestamp.encode(toTimestamp(message.createdAt), writer.uint32(34).fork()).join();
+    }
+    if (message.groupSlug !== undefined) {
+      writer.uint32(42).string(message.groupSlug);
+    }
+    if (message.groupName !== undefined) {
+      writer.uint32(50).string(message.groupName);
+    }
+    if (message.username !== undefined) {
+      writer.uint32(58).string(message.username);
+    }
+    if (message.displayName !== undefined) {
+      writer.uint32(66).string(message.displayName);
     }
     return writer;
   },
@@ -364,6 +409,38 @@ export const GroupMembership: MessageFns<GroupMembership> = {
           message.createdAt = fromTimestamp(Timestamp.decode(reader, reader.uint32()));
           continue;
         }
+        case 5: {
+          if (tag !== 42) {
+            break;
+          }
+
+          message.groupSlug = reader.string();
+          continue;
+        }
+        case 6: {
+          if (tag !== 50) {
+            break;
+          }
+
+          message.groupName = reader.string();
+          continue;
+        }
+        case 7: {
+          if (tag !== 58) {
+            break;
+          }
+
+          message.username = reader.string();
+          continue;
+        }
+        case 8: {
+          if (tag !== 66) {
+            break;
+          }
+
+          message.displayName = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -387,6 +464,22 @@ export const GroupMembership: MessageFns<GroupMembership> = {
         : isSet(object.created_at)
         ? fromJsonTimestamp(object.created_at)
         : undefined,
+      groupSlug: isSet(object.groupSlug)
+        ? globalThis.String(object.groupSlug)
+        : isSet(object.group_slug)
+        ? globalThis.String(object.group_slug)
+        : undefined,
+      groupName: isSet(object.groupName)
+        ? globalThis.String(object.groupName)
+        : isSet(object.group_name)
+        ? globalThis.String(object.group_name)
+        : undefined,
+      username: isSet(object.username) ? globalThis.String(object.username) : undefined,
+      displayName: isSet(object.displayName)
+        ? globalThis.String(object.displayName)
+        : isSet(object.display_name)
+        ? globalThis.String(object.display_name)
+        : undefined,
     };
   },
 
@@ -404,6 +497,18 @@ export const GroupMembership: MessageFns<GroupMembership> = {
     if (message.createdAt !== undefined) {
       obj.createdAt = message.createdAt.toISOString();
     }
+    if (message.groupSlug !== undefined) {
+      obj.groupSlug = message.groupSlug;
+    }
+    if (message.groupName !== undefined) {
+      obj.groupName = message.groupName;
+    }
+    if (message.username !== undefined) {
+      obj.username = message.username;
+    }
+    if (message.displayName !== undefined) {
+      obj.displayName = message.displayName;
+    }
     return obj;
   },
 
@@ -420,6 +525,10 @@ export const GroupMembership: MessageFns<GroupMembership> = {
       ? Window.fromPartial(object.window)
       : undefined;
     message.createdAt = object.createdAt ?? undefined;
+    message.groupSlug = object.groupSlug ?? undefined;
+    message.groupName = object.groupName ?? undefined;
+    message.username = object.username ?? undefined;
+    message.displayName = object.displayName ?? undefined;
     return message;
   },
 };
@@ -1466,6 +1575,186 @@ export const ListSubjectGroupsResponse: MessageFns<ListSubjectGroupsResponse> = 
   },
 };
 
+function createBaseFindGroupCandidateRequest(): FindGroupCandidateRequest {
+  return { groupId: "", username: "" };
+}
+
+export const FindGroupCandidateRequest: MessageFns<FindGroupCandidateRequest> = {
+  encode(message: FindGroupCandidateRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.groupId !== "") {
+      writer.uint32(10).string(message.groupId);
+    }
+    if (message.username !== "") {
+      writer.uint32(18).string(message.username);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): FindGroupCandidateRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseFindGroupCandidateRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.groupId = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.username = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): FindGroupCandidateRequest {
+    return {
+      groupId: isSet(object.groupId)
+        ? globalThis.String(object.groupId)
+        : isSet(object.group_id)
+        ? globalThis.String(object.group_id)
+        : "",
+      username: isSet(object.username) ? globalThis.String(object.username) : "",
+    };
+  },
+
+  toJSON(message: FindGroupCandidateRequest): unknown {
+    const obj: any = {};
+    if (message.groupId !== "") {
+      obj.groupId = message.groupId;
+    }
+    if (message.username !== "") {
+      obj.username = message.username;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<FindGroupCandidateRequest>): FindGroupCandidateRequest {
+    return FindGroupCandidateRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<FindGroupCandidateRequest>): FindGroupCandidateRequest {
+    const message = createBaseFindGroupCandidateRequest();
+    message.groupId = object.groupId ?? "";
+    message.username = object.username ?? "";
+    return message;
+  },
+};
+
+function createBaseGroupCandidate(): GroupCandidate {
+  return { memberId: "", username: "", displayName: "" };
+}
+
+export const GroupCandidate: MessageFns<GroupCandidate> = {
+  encode(message: GroupCandidate, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.memberId !== "") {
+      writer.uint32(10).string(message.memberId);
+    }
+    if (message.username !== "") {
+      writer.uint32(18).string(message.username);
+    }
+    if (message.displayName !== "") {
+      writer.uint32(26).string(message.displayName);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GroupCandidate {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseGroupCandidate();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.memberId = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.username = reader.string();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.displayName = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): GroupCandidate {
+    return {
+      memberId: isSet(object.memberId)
+        ? globalThis.String(object.memberId)
+        : isSet(object.member_id)
+        ? globalThis.String(object.member_id)
+        : "",
+      username: isSet(object.username) ? globalThis.String(object.username) : "",
+      displayName: isSet(object.displayName)
+        ? globalThis.String(object.displayName)
+        : isSet(object.display_name)
+        ? globalThis.String(object.display_name)
+        : "",
+    };
+  },
+
+  toJSON(message: GroupCandidate): unknown {
+    const obj: any = {};
+    if (message.memberId !== "") {
+      obj.memberId = message.memberId;
+    }
+    if (message.username !== "") {
+      obj.username = message.username;
+    }
+    if (message.displayName !== "") {
+      obj.displayName = message.displayName;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<GroupCandidate>): GroupCandidate {
+    return GroupCandidate.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<GroupCandidate>): GroupCandidate {
+    const message = createBaseGroupCandidate();
+    message.memberId = object.memberId ?? "";
+    message.username = object.username ?? "";
+    message.displayName = object.displayName ?? "";
+    return message;
+  },
+};
+
 /**
  * Nested groups. A group-level call needs the organization permission
  * (`membership.groups.*`) or the group permission (`membership.group.*`) on
@@ -1572,6 +1861,20 @@ export const GroupServiceDefinition = {
       responseStream: false,
       options: {},
     },
+    /**
+     * The active member with that username, to add to the group or grant a
+     * role in it: needs `membership.groups.write` or `membership.grants.write`,
+     * or `membership.group.members.write` or `membership.group.grants.write`
+     * on the group or a group above it. NOT_FOUND for any other username.
+     */
+    findGroupCandidate: {
+      name: "FindGroupCandidate",
+      requestType: FindGroupCandidateRequest as typeof FindGroupCandidateRequest,
+      requestStream: false,
+      responseType: GroupCandidate as typeof GroupCandidate,
+      responseStream: false,
+      options: {},
+    },
   },
 } as const;
 
@@ -1613,6 +1916,16 @@ export interface GroupServiceImplementation<CallContextExt = {}> {
     request: ListSubjectGroupsRequest,
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<ListSubjectGroupsResponse>>;
+  /**
+   * The active member with that username, to add to the group or grant a
+   * role in it: needs `membership.groups.write` or `membership.grants.write`,
+   * or `membership.group.members.write` or `membership.group.grants.write`
+   * on the group or a group above it. NOT_FOUND for any other username.
+   */
+  findGroupCandidate(
+    request: FindGroupCandidateRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<GroupCandidate>>;
 }
 
 export interface GroupServiceClient<CallOptionsExt = {}> {
@@ -1653,6 +1966,16 @@ export interface GroupServiceClient<CallOptionsExt = {}> {
     request: DeepPartial<ListSubjectGroupsRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<ListSubjectGroupsResponse>;
+  /**
+   * The active member with that username, to add to the group or grant a
+   * role in it: needs `membership.groups.write` or `membership.grants.write`,
+   * or `membership.group.members.write` or `membership.group.grants.write`
+   * on the group or a group above it. NOT_FOUND for any other username.
+   */
+  findGroupCandidate(
+    request: DeepPartial<FindGroupCandidateRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<GroupCandidate>;
 }
 
 type Builtin = Date | Function | Uint8Array | string | number | boolean | bigint | undefined;
