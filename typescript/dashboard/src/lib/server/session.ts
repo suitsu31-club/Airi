@@ -16,6 +16,12 @@ export function setSessionCookie(cookies: Cookies, token: string, expires: Date 
 	cookies.set(SESSION_COOKIE, token, { path: '/', httpOnly: true, secure: true, sameSite: 'lax', expires });
 }
 
+/** Forget the session cookie. */
+export function clearSessionCookie(cookies: Cookies) {
+	// `__Host-` needs `Secure` and `Path=/` on the removal too.
+	cookies.delete(SESSION_COOKIE, { path: '/', secure: true });
+}
+
 /**
  * The sign-in page; `return_to` is where to go once signed in. Rust sends
  * browsers here too (`auth::utils::upstream`).
@@ -46,8 +52,7 @@ export async function resolveSession(backend: Backend, event: RequestEvent): Pro
 		return { member: await grpc.api(MemberServiceDefinition).getSelf({}), grpc };
 	} catch (error) {
 		if (!(error instanceof ClientError && error.code === Status.UNAUTHENTICATED)) throw error;
-		// `__Host-` needs `Secure` and `Path=/` on the removal too.
-		event.cookies.delete(SESSION_COOKIE, { path: '/', secure: true });
+		clearSessionCookie(event.cookies);
 		return { member: null, grpc: backend.as(user) };
 	}
 }

@@ -15,8 +15,13 @@ const STATUSES = {
 	[InvitationStatus.USED_UP]: 'used_up'
 } as const satisfies Partial<Record<InvitationStatus, string>>;
 
-/** Invitations, newest first, with whom each is for and who created it. */
-export const load: PageServerLoad = async ({ locals, url }) => {
+/** Invitations, newest first, with whom each is for and who created it; streamed after the page. */
+export const load: PageServerLoad = ({ locals, url }) => ({
+	listing: listing(locals, url)
+});
+
+/** The invitations of the page `url` names, with the names of whom they are for and who created them. */
+async function listing(locals: App.Locals, url: URL) {
 	const listed = await required(
 		locals.grpc.api(InvitationServiceDefinition).listInvitations({ page: pageOf(url) })
 	);
@@ -56,7 +61,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		})),
 		nextPage: listed.nextPageToken || null
 	};
-};
+}
 
 export const actions = {
 	revoke: async ({ locals, request }) => {

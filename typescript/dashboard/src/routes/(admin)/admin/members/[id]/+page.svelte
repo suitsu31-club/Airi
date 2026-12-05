@@ -1,18 +1,21 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { IconHierarchy2, IconShield } from '@tabler/icons-svelte';
 	import { can } from '#lib/abilities.js';
 	import { formatDate } from '#lib/admin.js';
 	import CopyButton from '#lib/components/copy-button.svelte';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
+	import Deferred from '#lib/components/deferred.svelte';
 	import MemberStateBadge from '#lib/components/member-state-badge.svelte';
 	import WindowText from '#lib/components/window-text.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -22,6 +25,12 @@
 	const mayRevoke = $derived(can(data.abilities, 'auth.sessions.write'));
 	const mayLink = $derived(can(data.abilities, 'auth.enrolment_links.write'));
 	const issued = $derived(form && 'link' in form && form.link ? { link: form.link, expiresAt: form.expiresAt } : null);
+
+	// The enrolment link stays below until the next result: it is shown only once.
+	toastResults(
+		() => form,
+		(result) => (result.revoked !== undefined ? m.member_sessions_revoked({ count: result.revoked }) : null)
+	);
 </script>
 
 <div class="flex flex-col gap-8">
@@ -65,10 +74,6 @@
 		</div>
 	</div>
 
-	<FormAlert {form} />
-	{#if form && 'revoked' in form && form.revoked !== undefined}
-		<Alert.Root><Alert.Description>{m.member_sessions_revoked({ count: form.revoked })}</Alert.Description></Alert.Root>
-	{/if}
 	{#if issued !== null}
 		<Alert.Root>
 			<Alert.Title>{m.member_enrolment_link_issued()}</Alert.Title>
@@ -116,92 +121,106 @@
 		</Card.Content>
 	</Card.Root>
 
-	{#if data.memberships !== null}
-		<section class="flex flex-col gap-3">
-			<h2 class="text-xl font-semibold">{m.member_groups()}</h2>
-			{#if data.memberships.length === 0}
-				<p class="text-muted-foreground">{m.member_groups_none()}</p>
-			{:else}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head>{m.grant_group()}</Table.Head>
-							<Table.Head>{m.window_legend()}</Table.Head>
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each data.memberships as membership (membership.groupId)}
-							<Table.Row>
-								<Table.Cell>
-									<a
-										href={resolve('/(admin)/admin/groups/[id]', { id: membership.groupId })}
-										class="font-medium underline-offset-4 hover:underline"
-									>
-										{membership.groupName}
-									</a>
-								</Table.Cell>
-								<Table.Cell><WindowText window={membership.window} /></Table.Cell>
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
+	<Deferred value={data.access} rows={4}>
+		{#snippet children({ memberships, organizationGrants, groupGrants })}
+			{#if memberships !== null}
+				<section class="flex flex-col gap-3">
+					<h2 class="text-xl font-semibold">{m.member_groups()}</h2>
+					{#if memberships.length === 0}
+						<Empty.Root>
+							<Empty.Header>
+								<Empty.Media variant="icon"><IconHierarchy2 /></Empty.Media>
+								<Empty.Title>{m.member_groups_none()}</Empty.Title>
+							</Empty.Header>
+						</Empty.Root>
+					{:else}
+						<Table.Root>
+							<Table.Header>
+								<Table.Row>
+									<Table.Head>{m.grant_group()}</Table.Head>
+									<Table.Head>{m.window_legend()}</Table.Head>
+								</Table.Row>
+							</Table.Header>
+							<Table.Body>
+								{#each memberships as membership (membership.groupId)}
+									<Table.Row>
+										<Table.Cell>
+											<a
+												href={resolve('/(admin)/admin/groups/[id]', { id: membership.groupId })}
+												class="font-medium underline-offset-4 hover:underline"
+											>
+												{membership.groupName}
+											</a>
+										</Table.Cell>
+										<Table.Cell><WindowText window={membership.window} /></Table.Cell>
+									</Table.Row>
+								{/each}
+							</Table.Body>
+						</Table.Root>
+					{/if}
+				</section>
 			{/if}
-		</section>
-	{/if}
 
-	{#if data.organizationGrants !== null && data.groupGrants !== null}
-		<section class="flex flex-col gap-3">
-			<h2 class="text-xl font-semibold">{m.member_grants()}</h2>
-			{#if data.organizationGrants.length === 0 && data.groupGrants.length === 0}
-				<p class="text-muted-foreground">{m.member_grants_none()}</p>
-			{:else}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head>{m.grant_role()}</Table.Head>
-							<Table.Head>{m.grant_scope()}</Table.Head>
-							<Table.Head>{m.window_legend()}</Table.Head>
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each data.organizationGrants as grant (grant.id)}
-							<Table.Row>
-								<Table.Cell>
-									<a
-										href={resolve('/(admin)/admin/roles/[id]', { id: grant.roleId })}
-										class="font-medium underline-offset-4 hover:underline"
-									>
-										{grant.roleName}
-									</a>
-								</Table.Cell>
-								<Table.Cell>{m.scope_organization()}</Table.Cell>
-								<Table.Cell><WindowText window={grant.window} /></Table.Cell>
-							</Table.Row>
-						{/each}
-						{#each data.groupGrants as grant (grant.id)}
-							<Table.Row>
-								<Table.Cell>
-									<a
-										href={resolve('/(admin)/admin/roles/[id]', { id: grant.roleId })}
-										class="font-medium underline-offset-4 hover:underline"
-									>
-										{grant.roleName}
-									</a>
-								</Table.Cell>
-								<Table.Cell>
-									<a
-										href={resolve('/(admin)/admin/groups/[id]/roles', { id: grant.groupId })}
-										class="underline-offset-4 hover:underline"
-									>
-										{grant.groupName}
-									</a>
-								</Table.Cell>
-								<Table.Cell><WindowText window={grant.window} /></Table.Cell>
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
+			{#if organizationGrants !== null && groupGrants !== null}
+				<section class="flex flex-col gap-3">
+					<h2 class="text-xl font-semibold">{m.member_grants()}</h2>
+					{#if organizationGrants.length === 0 && groupGrants.length === 0}
+						<Empty.Root>
+							<Empty.Header>
+								<Empty.Media variant="icon"><IconShield /></Empty.Media>
+								<Empty.Title>{m.member_grants_none()}</Empty.Title>
+							</Empty.Header>
+						</Empty.Root>
+					{:else}
+						<Table.Root>
+							<Table.Header>
+								<Table.Row>
+									<Table.Head>{m.grant_role()}</Table.Head>
+									<Table.Head>{m.grant_scope()}</Table.Head>
+									<Table.Head>{m.window_legend()}</Table.Head>
+								</Table.Row>
+							</Table.Header>
+							<Table.Body>
+								{#each organizationGrants as grant (grant.id)}
+									<Table.Row>
+										<Table.Cell>
+											<a
+												href={resolve('/(admin)/admin/roles/[id]', { id: grant.roleId })}
+												class="font-medium underline-offset-4 hover:underline"
+											>
+												{grant.roleName}
+											</a>
+										</Table.Cell>
+										<Table.Cell>{m.scope_organization()}</Table.Cell>
+										<Table.Cell><WindowText window={grant.window} /></Table.Cell>
+									</Table.Row>
+								{/each}
+								{#each groupGrants as grant (grant.id)}
+									<Table.Row>
+										<Table.Cell>
+											<a
+												href={resolve('/(admin)/admin/roles/[id]', { id: grant.roleId })}
+												class="font-medium underline-offset-4 hover:underline"
+											>
+												{grant.roleName}
+											</a>
+										</Table.Cell>
+										<Table.Cell>
+											<a
+												href={resolve('/(admin)/admin/groups/[id]/roles', { id: grant.groupId })}
+												class="underline-offset-4 hover:underline"
+											>
+												{grant.groupName}
+											</a>
+										</Table.Cell>
+										<Table.Cell><WindowText window={grant.window} /></Table.Cell>
+									</Table.Row>
+								{/each}
+							</Table.Body>
+						</Table.Root>
+					{/if}
+				</section>
 			{/if}
-		</section>
-	{/if}
+		{/snippet}
+	</Deferred>
 </div>

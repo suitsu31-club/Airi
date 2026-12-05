@@ -10,24 +10,11 @@ import type { Actions, PageServerLoad } from './$types';
 const GRANTS = { pageSize: 200, pageToken: '' };
 
 /**
- * A member, its groups and its grants. Each part the caller may not read
- * (`PERMISSION_DENIED`) is left out: `null`.
+ * A member, then, streamed after the page, its groups and its grants. Each
+ * part the caller may not read (`PERMISSION_DENIED`) is left out: `null`.
  */
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const subject = { memberId: params.id };
-	const roles = locals.grpc.api(RoleServiceDefinition);
-	const [member, memberships, organizationGrants, groupGrants, roleList] = await Promise.all([
-		required(locals.grpc.api(MemberServiceDefinition).getMember({ memberId: params.id })),
-		allowed(locals.grpc.api(GroupServiceDefinition).listSubjectGroups({ subject })),
-		allowed(roles.listOrganizationGrants({ subject, page: GRANTS })),
-		allowed(roles.listGroupGrants({ subject, page: GRANTS })),
-		allowed(roles.listRoles({}))
-	]);
-	const groups = await groupNames(locals.grpc, [
-		...(memberships?.direct.map(({ groupId }) => groupId) ?? []),
-		...(groupGrants?.grants.map(({ groupId }) => groupId) ?? [])
-	]);
-	const roleNames = new Map(roleList?.roles.map(({ id, name }) => [id, name]));
+	const member = await required(locals.grpc.api(MemberServiceDefinition).getMember({ memberId: params.id }));
 	return {
 		member: {
 			id: member.id,
@@ -44,6 +31,25 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				isPrimary
 			}))
 		},
+		access: access(locals, { memberId: params.id })
+	};
+};
+
+/** The groups `subject` is a direct member of and the roles it holds directly, by name. */
+async function access(locals: App.Locals, subject: { memberId: string }) {
+	const roles = locals.grpc.api(RoleServiceDefinition);
+	const [memberships, organizationGrants, groupGrants, roleList] = await Promise.all([
+		allowed(locals.grpc.api(GroupServiceDefinition).listSubjectGroups({ subject })),
+		allowed(roles.listOrganizationGrants({ subject, page: GRANTS })),
+		allowed(roles.listGroupGrants({ subject, page: GRANTS })),
+		allowed(roles.listRoles({}))
+	]);
+	const groups = await groupNames(locals.grpc, [
+		...(memberships?.direct.map(({ groupId }) => groupId) ?? []),
+		...(groupGrants?.grants.map(({ groupId }) => groupId) ?? [])
+	]);
+	const roleNames = new Map(roleList?.roles.map(({ id, name }) => [id, name]));
+	return {
 		memberships:
 			memberships?.direct.map(({ groupId, window }) => ({
 				groupId,
@@ -67,7 +73,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				window
 			})) ?? null
 	};
-};
+}
 
 export const actions = {
 	suspend: ({ locals, params }) =>

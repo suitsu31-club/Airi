@@ -4,16 +4,15 @@ import { attempt, optional, pageOf, refused, required } from '#lib/server/admin.
 import { field } from '#lib/server/sign-in.js';
 import type { Actions, PageServerLoad } from './$types';
 
-/** The groups right under the group. */
-export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const children = await required(
+/** The groups right under the group, streamed after the page. */
+export const load: PageServerLoad = ({ locals, params, url }) => ({
+	subgroups: required(
 		locals.grpc.api(GroupServiceDefinition).listGroups({ parentId: params.id, page: pageOf(url) })
-	);
-	return {
-		children: children.groups.map(({ id, name, slug }) => ({ id, name, slug })),
-		nextPage: children.nextPageToken || null
-	};
-};
+	).then((listed) => ({
+		groups: listed.groups.map(({ id, name, slug }) => ({ id, name, slug })),
+		nextPage: listed.nextPageToken || null
+	}))
+});
 
 export const actions = {
 	update: async ({ locals, params, request }) => {

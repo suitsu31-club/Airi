@@ -1,20 +1,24 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { IconKey } from '@tabler/icons-svelte';
 	import { can } from '#lib/abilities.js';
 	import { formatDate } from '#lib/admin.js';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
+	import DateTimePicker from '#lib/components/date-time-picker.svelte';
+	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
 	import MemberStateBadge from '#lib/components/member-state-badge.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -24,7 +28,6 @@
 	const mayWriteSecrets = $derived(
 		can(data.abilities, 'auth.service_account_secrets.write') && account.state !== 'deleted'
 	);
-	const done = $derived(form?.done ?? null);
 	const issued = $derived(form?.issued ?? null);
 
 	const DONE = {
@@ -36,12 +39,18 @@
 		restored: m.service_account_restored,
 		revoked: m.service_account_secret_revoked
 	};
+
+	// A new secret stays on the page: it is shown only once.
+	toastResults(
+		() => form,
+		(result) => (result.done === undefined ? null : DONE[result.done]())
+	);
 </script>
 
 {#snippet expiry(id: string)}
-	<Field.Field>
+	<Field.Field class="w-full">
 		<Field.FieldLabel for={id}>{m.service_account_secret_expires()}</Field.FieldLabel>
-		<Input {id} name="expires_at" type="datetime-local" />
+		<DateTimePicker {id} name="expires_at" />
 		<Field.FieldDescription>{m.service_account_secret_expiry_hint()}</Field.FieldDescription>
 	</Field.Field>
 {/snippet}
@@ -138,10 +147,6 @@
 		{/if}
 	</div>
 
-	<FormAlert {form} />
-	{#if done !== null}
-		<Alert.Root><Alert.Description>{DONE[done]()}</Alert.Description></Alert.Root>
-	{/if}
 	{#if issued !== null}
 		<Alert.Root>
 			<Alert.Title>{m.service_account_secret_issued({ name: issued.name })}</Alert.Title>
@@ -175,94 +180,103 @@
 		</Card.Content>
 	</Card.Root>
 
-	{#if data.secrets !== null}
-		<section class="flex flex-col gap-3">
-			<div class="flex items-center gap-3">
-				<h2 class="text-xl font-semibold">{m.service_account_secrets()}</h2>
-				{#if mayWriteSecrets}
-					<div class="ms-auto">
-						<FormDialog
-							action="?/create_secret"
-							label={m.service_account_secret_create()}
-							title={m.service_account_secret_create()}
-							description={m.service_account_secret_create_description()}
-							submit={m.service_account_secret_create()}
-							variant="default"
-						>
-							<Field.Field>
-								<Field.FieldLabel for="secret-name">{m.service_account_secret_name()}</Field.FieldLabel>
-								<Input id="secret-name" name="name" autocomplete="off" required />
-							</Field.Field>
-							{@render expiry('secret-expires')}
-						</FormDialog>
+	<Deferred value={data.secrets} rows={3}>
+		{#snippet children(secrets)}
+			{#if secrets !== null}
+				<section class="flex flex-col gap-3">
+					<div class="flex items-center gap-3">
+						<h2 class="text-xl font-semibold">{m.service_account_secrets()}</h2>
+						{#if mayWriteSecrets}
+							<div class="ms-auto">
+								<FormDialog
+									action="?/create_secret"
+									label={m.service_account_secret_create()}
+									title={m.service_account_secret_create()}
+									description={m.service_account_secret_create_description()}
+									submit={m.service_account_secret_create()}
+									variant="default"
+								>
+									<Field.Field>
+										<Field.FieldLabel for="secret-name">{m.service_account_secret_name()}</Field.FieldLabel>
+										<Input id="secret-name" name="name" autocomplete="off" required />
+									</Field.Field>
+									{@render expiry('secret-expires')}
+								</FormDialog>
+							</div>
+						{/if}
 					</div>
-				{/if}
-			</div>
-			{#if data.secrets.length === 0}
-				<p class="text-muted-foreground">{m.service_account_secrets_none()}</p>
-			{:else}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head>{m.service_account_secret_name()}</Table.Head>
-							<Table.Head>{m.created_at()}</Table.Head>
-							<Table.Head>{m.service_account_secret_expires()}</Table.Head>
-							<Table.Head>{m.service_account_secret_last_used()}</Table.Head>
-							{#if mayWriteSecrets}<Table.Head><span class="sr-only">{m.actions()}</span></Table.Head>{/if}
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each data.secrets as secret (secret.id)}
-							<Table.Row>
-								<Table.Cell class="font-medium">{secret.name}</Table.Cell>
-								<Table.Cell class="text-muted-foreground">
-									{secret.createdAt ? formatDate(secret.createdAt) : ''}
-								</Table.Cell>
-								<Table.Cell class="text-muted-foreground">
-									{secret.expiresAt ? formatDate(secret.expiresAt) : m.service_account_secret_never()}
-								</Table.Cell>
-								<Table.Cell class="text-muted-foreground">
-									{secret.lastUsedAt ? formatDate(secret.lastUsedAt) : m.service_account_secret_unused()}
-								</Table.Cell>
-								{#if mayWriteSecrets}
-									{@const fields = { secret_id: secret.id }}
-									<Table.Cell>
-										<div class="flex justify-end gap-2">
-											<FormDialog
-												action="?/rotate_secret"
-												label={m.service_account_secret_rotate()}
-												title={m.service_account_secret_rotate_title({ name: secret.name })}
-												description={m.service_account_secret_rotate_description()}
-												submit={m.service_account_secret_rotate()}
-												{fields}
-											>
-												<Field.Field>
-													<Field.FieldLabel for="overlap-{secret.id}">
-														{m.service_account_secret_overlap()}
-													</Field.FieldLabel>
-													<NativeSelect.Root id="overlap-{secret.id}" name="overlap" value="86400">
-														<NativeSelect.Option value="0">{m.service_account_overlap_none()}</NativeSelect.Option>
-														<NativeSelect.Option value="3600">{m.service_account_overlap_hour()}</NativeSelect.Option>
-														<NativeSelect.Option value="86400">{m.service_account_overlap_day()}</NativeSelect.Option>
-													</NativeSelect.Root>
-												</Field.Field>
-												{@render expiry(`rotate-expires-${secret.id}`)}
-											</FormDialog>
-											<ConfirmForm
-												action="?/revoke_secret"
-												label={m.service_account_secret_revoke()}
-												title={m.service_account_secret_revoke_title({ name: secret.name })}
-												description={m.service_account_secret_revoke_description()}
-												{fields}
-											/>
-										</div>
-									</Table.Cell>
-								{/if}
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
+					{#if secrets.length === 0}
+						<Empty.Root>
+							<Empty.Header>
+								<Empty.Media variant="icon"><IconKey /></Empty.Media>
+								<Empty.Title>{m.service_account_secrets_none()}</Empty.Title>
+							</Empty.Header>
+						</Empty.Root>
+					{:else}
+						<Table.Root>
+							<Table.Header>
+								<Table.Row>
+									<Table.Head>{m.service_account_secret_name()}</Table.Head>
+									<Table.Head>{m.created_at()}</Table.Head>
+									<Table.Head>{m.service_account_secret_expires()}</Table.Head>
+									<Table.Head>{m.service_account_secret_last_used()}</Table.Head>
+									{#if mayWriteSecrets}<Table.Head><span class="sr-only">{m.actions()}</span></Table.Head>{/if}
+								</Table.Row>
+							</Table.Header>
+							<Table.Body>
+								{#each secrets as secret (secret.id)}
+									<Table.Row>
+										<Table.Cell class="font-medium">{secret.name}</Table.Cell>
+										<Table.Cell class="text-muted-foreground">
+											{secret.createdAt ? formatDate(secret.createdAt) : ''}
+										</Table.Cell>
+										<Table.Cell class="text-muted-foreground">
+											{secret.expiresAt ? formatDate(secret.expiresAt) : m.service_account_secret_never()}
+										</Table.Cell>
+										<Table.Cell class="text-muted-foreground">
+											{secret.lastUsedAt ? formatDate(secret.lastUsedAt) : m.service_account_secret_unused()}
+										</Table.Cell>
+										{#if mayWriteSecrets}
+											{@const fields = { secret_id: secret.id }}
+											<Table.Cell>
+												<div class="flex justify-end gap-2">
+													<FormDialog
+														action="?/rotate_secret"
+														label={m.service_account_secret_rotate()}
+														title={m.service_account_secret_rotate_title({ name: secret.name })}
+														description={m.service_account_secret_rotate_description()}
+														submit={m.service_account_secret_rotate()}
+														{fields}
+													>
+														<Field.Field>
+															<Field.FieldLabel for="overlap-{secret.id}">
+																{m.service_account_secret_overlap()}
+															</Field.FieldLabel>
+															<NativeSelect.Root id="overlap-{secret.id}" name="overlap" value="86400">
+																<NativeSelect.Option value="0">{m.service_account_overlap_none()}</NativeSelect.Option>
+																<NativeSelect.Option value="3600">{m.service_account_overlap_hour()}</NativeSelect.Option>
+																<NativeSelect.Option value="86400">{m.service_account_overlap_day()}</NativeSelect.Option>
+															</NativeSelect.Root>
+														</Field.Field>
+														{@render expiry(`rotate-expires-${secret.id}`)}
+													</FormDialog>
+													<ConfirmForm
+														action="?/revoke_secret"
+														label={m.service_account_secret_revoke()}
+														title={m.service_account_secret_revoke_title({ name: secret.name })}
+														description={m.service_account_secret_revoke_description()}
+														{fields}
+													/>
+												</div>
+											</Table.Cell>
+										{/if}
+									</Table.Row>
+								{/each}
+							</Table.Body>
+						</Table.Root>
+					{/if}
+				</section>
 			{/if}
-		</section>
-	{/if}
+		{/snippet}
+	</Deferred>
 </div>

@@ -13,20 +13,19 @@ import { field } from '#lib/server/sign-in.js';
 import { candidate } from '../candidate.js';
 import type { Actions, PageServerLoad } from './$types';
 
-/** The group's direct members, with their windows. */
-export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const listed = await required(
+/** The group's direct members, with their windows, streamed after the page. */
+export const load: PageServerLoad = ({ locals, params, url }) => ({
+	listing: required(
 		locals.grpc.api(GroupServiceDefinition).listGroupMembers({ groupId: params.id, page: pageOf(url) })
-	);
-	return {
+	).then((listed) => ({
 		memberships: listed.memberships.map(({ subject, username, displayName, window, createdAt }) => ({
 			subject: namedSubject(subject, username, displayName),
 			window,
 			createdAt: createdAt ?? null
 		})),
 		nextPage: listed.nextPageToken || null
-	};
-};
+	}))
+});
 
 export const actions = {
 	/** Add the member named `username`. */

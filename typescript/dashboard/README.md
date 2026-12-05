@@ -55,7 +55,12 @@ Every members-only page has a sidebar: the member's own pages, then the admin
 pages their permissions open (`RoleService/GetEffectivePermissions`, read in
 `src/lib/server/shell.ts`). Pages hide what the member may not do the same
 way; the `api` call is still the check. Dates in the admin console are shown
-and entered in UTC.
+and entered in UTC. The menu at the sidebar's foot opens the member's page,
+picks the colour theme (light, dark, or the system's; kept in the browser),
+and signs out (`POST /sign-out`).
+
+Lists stream in after the rest of the page, behind a skeleton
+(`src/lib/components/deferred.svelte`), and a form's result pops up as a toast.
 
 ## Security
 

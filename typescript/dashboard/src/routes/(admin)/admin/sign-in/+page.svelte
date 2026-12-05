@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { can } from '#lib/abilities.js';
-	import FormAlert from '#lib/components/form-alert.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -11,12 +9,17 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const mayWrite = $derived(can(data.abilities, 'auth.settings.write'));
-	const done = $derived(form && 'done' in form ? form.done : null);
+
+	toastResults(
+		() => form,
+		(result) => (result.done === 'policy' ? m.sign_in_settings_policy_saved() : m.sign_in_settings_sessions_saved())
+	);
 
 	function methodLabel(method: (typeof data.methods)[number]): string {
 		switch (method) {
@@ -43,13 +46,6 @@
 		<h1 class="text-2xl font-semibold">{m.admin_sign_in()}</h1>
 		<p class="text-muted-foreground">{m.sign_in_settings_description()}</p>
 	</div>
-
-	<FormAlert {form} />
-	{#if done === 'policy'}
-		<Alert.Root><Alert.Description>{m.sign_in_settings_policy_saved()}</Alert.Description></Alert.Root>
-	{:else if done === 'sessions'}
-		<Alert.Root><Alert.Description>{m.sign_in_settings_sessions_saved()}</Alert.Description></Alert.Root>
-	{/if}
 
 	<Card.Root>
 		<Card.Header>

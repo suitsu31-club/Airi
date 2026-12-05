@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { can } from '#lib/abilities.js';
-	import FormAlert from '#lib/components/form-alert.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -11,13 +9,18 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const settings = $derived(data.settings);
 	const mayWrite = $derived(can(data.abilities, 'membership.site.write'));
-	const saved = $derived(form && 'done' in form && form.done === 'saved');
+
+	toastResults(
+		() => form,
+		() => m.site_saved()
+	);
 </script>
 
 <div class="flex flex-col gap-6">
@@ -25,11 +28,6 @@
 		<h1 class="text-2xl font-semibold">{m.admin_site()}</h1>
 		<p class="text-muted-foreground">{m.site_description()}</p>
 	</div>
-
-	<FormAlert {form} />
-	{#if saved}
-		<Alert.Root><Alert.Description>{m.site_saved()}</Alert.Description></Alert.Root>
-	{/if}
 
 	<form method="POST" action={formAction('update')} use:enhance={() => ({ update }) => update({ reset: false })}>
 		<Field.FieldGroup>

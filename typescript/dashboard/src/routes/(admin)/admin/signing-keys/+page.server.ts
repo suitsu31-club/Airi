@@ -9,11 +9,10 @@ const STATES: Partial<Record<SigningKeyState, 'pending' | 'active' | 'retiring' 
 	[SigningKeyState.RETIRED]: 'retired'
 };
 
-/** Every key that signs ID and access tokens, newest first. */
-export const load: PageServerLoad = async ({ locals }) => {
-	const { keys } = await required(locals.grpc.api(SigningKeyServiceDefinition).listSigningKeys({}));
-	return {
-		keys: keys.map((key) => ({
+/** Every key that signs ID and access tokens, newest first; they stream in after the page. */
+export const load: PageServerLoad = ({ locals }) => ({
+	keys: required(locals.grpc.api(SigningKeyServiceDefinition).listSigningKeys({})).then(({ keys }) =>
+		keys.map((key) => ({
 			id: key.id,
 			state: STATES[key.state] ?? null,
 			createdAt: key.createdAt ?? null,
@@ -22,8 +21,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			retireAt: key.retireAt ?? null,
 			retiredAt: key.retiredAt ?? null
 		}))
-	};
-};
+	)
+});
 
 export const actions = {
 	/** Create a pending key, unless there is one already. */

@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { IconSearch, IconUsers } from '@tabler/icons-svelte';
 	import { formatDate } from '#lib/admin.js';
+	import Deferred from '#lib/components/deferred.svelte';
 	import MemberStateBadge from '#lib/components/member-state-badge.svelte';
 	import Pager from '#lib/components/pager.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -40,43 +41,47 @@
 		</Button>
 	</form>
 
-	{#if data.members.length === 0}
-		<Empty.Root>
-			<Empty.Header>
-				<Empty.Media variant="icon"><IconUsers /></Empty.Media>
-				<Empty.Title>{m.members_none()}</Empty.Title>
-			</Empty.Header>
-		</Empty.Root>
-	{:else}
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.members_name()}</Table.Head>
-					<Table.Head>{m.members_username()}</Table.Head>
-					<Table.Head>{m.members_state()}</Table.Head>
-					<Table.Head>{m.created_at()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each data.members as member (member.id)}
-					<Table.Row>
-						<Table.Cell>
-							<a
-								href={resolve('/(admin)/admin/members/[id]', { id: member.id })}
-								class="font-medium underline-offset-4 hover:underline"
-							>
-								{member.name}
-							</a>
-						</Table.Cell>
-						<Table.Cell class="text-muted-foreground">{member.username ?? ''}</Table.Cell>
-						<Table.Cell><MemberStateBadge state={member.state} /></Table.Cell>
-						<Table.Cell class="text-muted-foreground">
-							{member.createdAt ? formatDate(member.createdAt) : ''}
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	{/if}
-	<Pager next={data.nextPage} />
+	<Deferred value={data.listing}>
+		{#snippet children({ members, nextPage })}
+			{#if members.length === 0}
+				<Empty.Root>
+					<Empty.Header>
+						<Empty.Media variant="icon"><IconUsers /></Empty.Media>
+						<Empty.Title>{m.members_none()}</Empty.Title>
+					</Empty.Header>
+				</Empty.Root>
+			{:else}
+				<Table.Root>
+					<Table.Header>
+						<Table.Row>
+							<Table.Head>{m.members_name()}</Table.Head>
+							<Table.Head>{m.members_username()}</Table.Head>
+							<Table.Head>{m.members_state()}</Table.Head>
+							<Table.Head>{m.created_at()}</Table.Head>
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
+						{#each members as member (member.id)}
+							<Table.Row>
+								<Table.Cell>
+									<a
+										href={resolve('/(admin)/admin/members/[id]', { id: member.id })}
+										class="font-medium underline-offset-4 hover:underline"
+									>
+										{member.name}
+									</a>
+								</Table.Cell>
+								<Table.Cell class="text-muted-foreground">{member.username ?? ''}</Table.Cell>
+								<Table.Cell><MemberStateBadge state={member.state} /></Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									{member.createdAt ? formatDate(member.createdAt) : ''}
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			{/if}
+			<Pager next={nextPage} />
+		{/snippet}
+	</Deferred>
 </div>

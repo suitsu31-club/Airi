@@ -2,6 +2,8 @@
 	import { IconFilter, IconListSearch } from '@tabler/icons-svelte';
 	import { AUDIT_ACTIONS } from '#lib/audit.js';
 	import AuditTable from '#lib/components/audit-table.svelte';
+	import DateTimePicker from '#lib/components/date-time-picker.svelte';
+	import Deferred from '#lib/components/deferred.svelte';
 	import FormAlert from '#lib/components/form-alert.svelte';
 	import Pager from '#lib/components/pager.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -59,13 +61,13 @@
 				spellcheck="false"
 			/>
 		</Field.Field>
-		<Field.Field class="w-56">
+		<Field.Field class="w-80">
 			<Field.FieldLabel for="since">{m.audit_filter_since()}</Field.FieldLabel>
-			<Input id="since" name="since" type="datetime-local" value={data.filter.since} />
+			<DateTimePicker id="since" name="since" value={data.filter.since} />
 		</Field.Field>
-		<Field.Field class="w-56">
+		<Field.Field class="w-80">
 			<Field.FieldLabel for="until">{m.audit_filter_until()}</Field.FieldLabel>
-			<Input id="until" name="until" type="datetime-local" value={data.filter.until} />
+			<DateTimePicker id="until" name="until" value={data.filter.until} />
 		</Field.Field>
 		<Button type="submit" variant="outline">
 			<IconFilter data-icon="inline-start" />
@@ -74,17 +76,21 @@
 	</form>
 	<p class="text-sm text-muted-foreground">{m.audit_filter_hint()}</p>
 
-	{#if data.problem !== null}
-		<FormAlert form={{ error: data.problem }} />
-	{:else if data.records.length === 0}
-		<Empty.Root>
-			<Empty.Header>
-				<Empty.Media variant="icon"><IconListSearch /></Empty.Media>
-				<Empty.Title>{m.audit_none()}</Empty.Title>
-			</Empty.Header>
-		</Empty.Root>
-	{:else}
-		<AuditTable records={data.records} showSubjects />
-	{/if}
-	<Pager next={data.nextPage} />
+	<Deferred value={data.listing}>
+		{#snippet children({ problem, records, nextPage })}
+			{#if problem !== null}
+				<FormAlert form={{ error: problem }} />
+			{:else if records.length === 0}
+				<Empty.Root>
+					<Empty.Header>
+						<Empty.Media variant="icon"><IconListSearch /></Empty.Media>
+						<Empty.Title>{m.audit_none()}</Empty.Title>
+					</Empty.Header>
+				</Empty.Root>
+			{:else}
+				<AuditTable {records} showSubjects />
+			{/if}
+			<Pager next={nextPage} />
+		{/snippet}
+	</Deferred>
 </div>

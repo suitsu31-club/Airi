@@ -4,7 +4,7 @@
 	import { formatDate } from '#lib/admin.js';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
+	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -16,14 +16,28 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const mayWrite = $derived(can(data.abilities, 'auth.upstream_providers.write'));
-	const done = $derived(form && 'done' in form ? form.done : null);
 
-	function kindLabel(kind: (typeof data.providers)[number]['kind']): string {
+	toastResults(
+		() => form,
+		(result) => {
+			switch (result.done) {
+				case 'created':
+					return m.upstream_created();
+				case 'updated':
+					return m.upstream_updated();
+				case 'deleted':
+					return m.upstream_deleted();
+			}
+		}
+	);
+
+	function kindLabel(kind: Awaited<typeof data.providers>[number]['kind']): string {
 		switch (kind) {
 			case 'oidc':
 				return m.upstream_kind_oidc();
@@ -134,87 +148,82 @@
 		</Alert.Root>
 	{/if}
 
-	<FormAlert {form} />
-	{#if done === 'created'}
-		<Alert.Root><Alert.Description>{m.upstream_created()}</Alert.Description></Alert.Root>
-	{:else if done === 'updated'}
-		<Alert.Root><Alert.Description>{m.upstream_updated()}</Alert.Description></Alert.Root>
-	{:else if done === 'deleted'}
-		<Alert.Root><Alert.Description>{m.upstream_deleted()}</Alert.Description></Alert.Root>
-	{/if}
-
-	{#if data.providers.length === 0}
-		<Empty.Root>
-			<Empty.Header>
-				<Empty.Media variant="icon"><IconCloudLock /></Empty.Media>
-				<Empty.Title>{m.upstream_none()}</Empty.Title>
-			</Empty.Header>
-		</Empty.Root>
-	{:else}
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.upstream_display_name()}</Table.Head>
-					<Table.Head>{m.upstream_kind()}</Table.Head>
-					<Table.Head>{m.upstream_client_id()}</Table.Head>
-					<Table.Head>{m.upstream_state()}</Table.Head>
-					<Table.Head>{m.created_at()}</Table.Head>
-					{#if mayWrite}<Table.Head><span class="sr-only">{m.actions()}</span></Table.Head>{/if}
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each data.providers as provider (provider.id)}
-					<Table.Row>
-						<Table.Cell class="font-medium">{provider.displayName}</Table.Cell>
-						<Table.Cell>
-							<div class="flex flex-col gap-1">
-								<span>{kindLabel(provider.kind)}</span>
-								{#if provider.issuer !== null}
-									<span class="text-xs text-muted-foreground">{provider.issuer}</span>
+	<Deferred value={data.providers}>
+		{#snippet children(providers)}
+			{#if providers.length === 0}
+				<Empty.Root>
+					<Empty.Header>
+						<Empty.Media variant="icon"><IconCloudLock /></Empty.Media>
+						<Empty.Title>{m.upstream_none()}</Empty.Title>
+					</Empty.Header>
+				</Empty.Root>
+			{:else}
+				<Table.Root>
+					<Table.Header>
+						<Table.Row>
+							<Table.Head>{m.upstream_display_name()}</Table.Head>
+							<Table.Head>{m.upstream_kind()}</Table.Head>
+							<Table.Head>{m.upstream_client_id()}</Table.Head>
+							<Table.Head>{m.upstream_state()}</Table.Head>
+							<Table.Head>{m.created_at()}</Table.Head>
+							{#if mayWrite}<Table.Head><span class="sr-only">{m.actions()}</span></Table.Head>{/if}
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
+						{#each providers as provider (provider.id)}
+							<Table.Row>
+								<Table.Cell class="font-medium">{provider.displayName}</Table.Cell>
+								<Table.Cell>
+									<div class="flex flex-col gap-1">
+										<span>{kindLabel(provider.kind)}</span>
+										{#if provider.issuer !== null}
+											<span class="text-xs text-muted-foreground">{provider.issuer}</span>
+										{/if}
+									</div>
+								</Table.Cell>
+								<Table.Cell><code class="text-xs">{provider.clientId}</code></Table.Cell>
+								<Table.Cell>
+									<div class="flex flex-wrap gap-1">
+										{#if provider.enabled}
+											<Badge variant="secondary">{m.upstream_state_enabled()}</Badge>
+										{:else}
+											<Badge variant="outline">{m.upstream_state_disabled()}</Badge>
+										{/if}
+										{#if provider.linkByVerifiedEmail}
+											<Badge variant="outline">{m.upstream_links_by_email()}</Badge>
+										{/if}
+									</div>
+								</Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									{provider.createdAt ? formatDate(provider.createdAt) : ''}
+								</Table.Cell>
+								{#if mayWrite}
+									<Table.Cell>
+										<div class="flex justify-end gap-2">
+											<FormDialog
+												action="?/update"
+												label={m.upstream_edit()}
+												title={m.upstream_edit_title({ provider: provider.displayName })}
+												submit={m.save()}
+												fields={{ id: provider.id }}
+											>
+												{@render commonFields(`edit-${provider.id}`, provider)}
+											</FormDialog>
+											<ConfirmForm
+												action="?/delete"
+												label={m.upstream_delete()}
+												title={m.upstream_delete_title({ provider: provider.displayName })}
+												description={m.upstream_delete_description()}
+												fields={{ id: provider.id }}
+											/>
+										</div>
+									</Table.Cell>
 								{/if}
-							</div>
-						</Table.Cell>
-						<Table.Cell><code class="text-xs">{provider.clientId}</code></Table.Cell>
-						<Table.Cell>
-							<div class="flex flex-wrap gap-1">
-								{#if provider.enabled}
-									<Badge variant="secondary">{m.upstream_state_enabled()}</Badge>
-								{:else}
-									<Badge variant="outline">{m.upstream_state_disabled()}</Badge>
-								{/if}
-								{#if provider.linkByVerifiedEmail}
-									<Badge variant="outline">{m.upstream_links_by_email()}</Badge>
-								{/if}
-							</div>
-						</Table.Cell>
-						<Table.Cell class="text-muted-foreground">
-							{provider.createdAt ? formatDate(provider.createdAt) : ''}
-						</Table.Cell>
-						{#if mayWrite}
-							<Table.Cell>
-								<div class="flex justify-end gap-2">
-									<FormDialog
-										action="?/update"
-										label={m.upstream_edit()}
-										title={m.upstream_edit_title({ provider: provider.displayName })}
-										submit={m.save()}
-										fields={{ id: provider.id }}
-									>
-										{@render commonFields(`edit-${provider.id}`, provider)}
-									</FormDialog>
-									<ConfirmForm
-										action="?/delete"
-										label={m.upstream_delete()}
-										title={m.upstream_delete_title({ provider: provider.displayName })}
-										description={m.upstream_delete_description()}
-										fields={{ id: provider.id }}
-									/>
-								</div>
-							</Table.Cell>
-						{/if}
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	{/if}
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			{/if}
+		{/snippet}
+	</Deferred>
 </div>

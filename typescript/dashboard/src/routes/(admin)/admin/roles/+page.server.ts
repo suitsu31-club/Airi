@@ -5,29 +5,28 @@ import { grants, SCOPES, scopeName, type ScopeName } from '#lib/server/roles.js'
 import { field } from '#lib/server/sign-in.js';
 import type { Actions, PageServerLoad } from './$types';
 
-/** The permission matrix of each scope: its permissions down, its roles across. */
-export const load: PageServerLoad = async ({ locals }) => {
+/** The permission matrix of each scope, streamed after the page: its permissions down, its roles across. */
+export const load: PageServerLoad = ({ locals }) => {
 	const roles = locals.grpc.api(RoleServiceDefinition);
-	const [{ permissions }, { roles: roleList }] = await Promise.all([
-		required(roles.listPermissions({})),
-		required(roles.listRoles({}))
-	]);
 	return {
-		matrices: (Object.keys(SCOPES) as ScopeName[]).map((scope) => {
-			const scoped = permissions.filter((permission) => scopeName(permission.scope) === scope);
-			return {
-				scope,
-				permissions: scoped.map(({ name, description }) => ({ name, description })),
-				roles: roleList
-					.filter((role) => scopeName(role.scope) === scope)
-					.map((role) => ({
-						id: role.id,
-						name: role.name,
-						builtIn: role.kind !== RoleKind.CUSTOM,
-						grants: scoped.map((permission) => grants(role, permission))
-					}))
-			};
-		})
+		matrices: Promise.all([required(roles.listPermissions({})), required(roles.listRoles({}))]).then(
+			([{ permissions }, { roles: roleList }]) =>
+				(Object.keys(SCOPES) as ScopeName[]).map((scope) => {
+					const scoped = permissions.filter((permission) => scopeName(permission.scope) === scope);
+					return {
+						scope,
+						permissions: scoped.map(({ name, description }) => ({ name, description })),
+						roles: roleList
+							.filter((role) => scopeName(role.scope) === scope)
+							.map((role) => ({
+								id: role.id,
+								name: role.name,
+								builtIn: role.kind !== RoleKind.CUSTOM,
+								grants: scoped.map((permission) => grants(role, permission))
+							}))
+					};
+				})
+		)
 	};
 };
 

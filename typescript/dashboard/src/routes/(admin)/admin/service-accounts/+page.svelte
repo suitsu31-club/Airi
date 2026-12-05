@@ -3,7 +3,7 @@
 	import { IconRobot, IconSearch } from '@tabler/icons-svelte';
 	import { can } from '#lib/abilities.js';
 	import { formatDate } from '#lib/admin.js';
-	import FormAlert from '#lib/components/form-alert.svelte';
+	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
 	import MemberStateBadge from '#lib/components/member-state-badge.svelte';
 	import Pager from '#lib/components/pager.svelte';
@@ -14,9 +14,16 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	// A created account opens its page; only failures are left to show.
+	toastResults(
+		() => form,
+		() => null
+	);
 </script>
 
 <div class="flex flex-col gap-6">
@@ -51,7 +58,6 @@
 			</div>
 		{/if}
 	</div>
-	<FormAlert {form} />
 
 	<form method="GET" class="flex flex-wrap items-end gap-3">
 		<Field.Field class="w-64">
@@ -73,43 +79,47 @@
 		</Button>
 	</form>
 
-	{#if data.accounts.length === 0}
-		<Empty.Root>
-			<Empty.Header>
-				<Empty.Media variant="icon"><IconRobot /></Empty.Media>
-				<Empty.Title>{m.service_accounts_none()}</Empty.Title>
-			</Empty.Header>
-		</Empty.Root>
-	{:else}
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.members_name()}</Table.Head>
-					<Table.Head>{m.members_username()}</Table.Head>
-					<Table.Head>{m.members_state()}</Table.Head>
-					<Table.Head>{m.created_at()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each data.accounts as account (account.id)}
-					<Table.Row>
-						<Table.Cell>
-							<a
-								href={resolve('/(admin)/admin/service-accounts/[id]', { id: account.id })}
-								class="font-medium underline-offset-4 hover:underline"
-							>
-								{account.name}
-							</a>
-						</Table.Cell>
-						<Table.Cell class="text-muted-foreground">{account.username}</Table.Cell>
-						<Table.Cell><MemberStateBadge state={account.state} /></Table.Cell>
-						<Table.Cell class="text-muted-foreground">
-							{account.createdAt ? formatDate(account.createdAt) : ''}
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	{/if}
-	<Pager next={data.nextPage} />
+	<Deferred value={data.listing}>
+		{#snippet children({ accounts, nextPage })}
+			{#if accounts.length === 0}
+				<Empty.Root>
+					<Empty.Header>
+						<Empty.Media variant="icon"><IconRobot /></Empty.Media>
+						<Empty.Title>{m.service_accounts_none()}</Empty.Title>
+					</Empty.Header>
+				</Empty.Root>
+			{:else}
+				<Table.Root>
+					<Table.Header>
+						<Table.Row>
+							<Table.Head>{m.members_name()}</Table.Head>
+							<Table.Head>{m.members_username()}</Table.Head>
+							<Table.Head>{m.members_state()}</Table.Head>
+							<Table.Head>{m.created_at()}</Table.Head>
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
+						{#each accounts as account (account.id)}
+							<Table.Row>
+								<Table.Cell>
+									<a
+										href={resolve('/(admin)/admin/service-accounts/[id]', { id: account.id })}
+										class="font-medium underline-offset-4 hover:underline"
+									>
+										{account.name}
+									</a>
+								</Table.Cell>
+								<Table.Cell class="text-muted-foreground">{account.username}</Table.Cell>
+								<Table.Cell><MemberStateBadge state={account.state} /></Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									{account.createdAt ? formatDate(account.createdAt) : ''}
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			{/if}
+			<Pager next={nextPage} />
+		{/snippet}
+	</Deferred>
 </div>

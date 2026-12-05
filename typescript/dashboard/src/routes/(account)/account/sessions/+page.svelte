@@ -1,17 +1,18 @@
 <script lang="ts">
 	import { formatDate } from '#lib/admin.js';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	const done = $derived(form && 'done' in form ? form.done : null);
-	const revoked = $derived(form && 'revoked' in form ? (form.revoked ?? null) : null);
+	toastResults(
+		() => form,
+		(result) => ('done' in result ? m.sessions_revoked() : m.sessions_revoked_others({ count: result.revoked }))
+	);
 </script>
 
 <div class="flex flex-col gap-6">
@@ -29,12 +30,6 @@
 			</div>
 		{/if}
 	</div>
-	<FormAlert {form} />
-	{#if done === 'revoked'}
-		<Alert.Root><Alert.Description>{m.sessions_revoked()}</Alert.Description></Alert.Root>
-	{:else if revoked !== null}
-		<Alert.Root><Alert.Description>{m.sessions_revoked_others({ count: revoked })}</Alert.Description></Alert.Root>
-	{/if}
 
 	<Table.Root>
 		<Table.Header>

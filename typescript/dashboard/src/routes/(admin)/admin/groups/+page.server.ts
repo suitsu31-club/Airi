@@ -5,9 +5,9 @@ import { treePage } from '#lib/server/groups.js';
 import { field } from '#lib/server/sign-in.js';
 import type { Actions, PageServerLoad } from './$types';
 
-/** The top of the tree of groups the member may read; the tree opens from there. */
-export const load: PageServerLoad = async ({ locals, url }) => ({
-	roots: await treePage(locals, null, url.searchParams.get('page') ?? '')
+/** The top of the tree of groups the member may read, streamed after the page; the tree opens from there. */
+export const load: PageServerLoad = ({ locals, url }) => ({
+	roots: treePage(locals, null, url.searchParams.get('page') ?? '')
 });
 
 export const actions = {

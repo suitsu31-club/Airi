@@ -31,25 +31,26 @@ function refusedForm(e: unknown): ActionFailure<FormError> {
 }
 
 /**
- * The upstream providers, and the redirect URI to register with each; that
- * needs `auth.settings.read`: `null` without it.
+ * The upstream providers, streaming in after the page, and the redirect URI
+ * to register with each; that needs `auth.settings.read`: `null` without it.
  */
 export const load: PageServerLoad = async ({ locals }) => {
-	const [{ providers }, settings] = await Promise.all([
-		required(locals.grpc.api(UpstreamProviderServiceDefinition).listUpstreamProviders({})),
-		allowed(locals.grpc.api(SignInSettingsServiceDefinition).getSignInSettings({}))
-	]);
+	// Awaited first: a failure here must not leave the streamed list's rejection unhandled.
+	const settings = await allowed(locals.grpc.api(SignInSettingsServiceDefinition).getSignInSettings({}));
 	return {
-		providers: providers.map((provider) => ({
-			id: provider.id,
-			kind: kindName(provider.kind),
-			displayName: provider.displayName,
-			issuer: provider.issuer ?? null,
-			clientId: provider.clientId,
-			linkByVerifiedEmail: provider.linkByVerifiedEmail,
-			enabled: provider.enabled,
-			createdAt: provider.createdAt ?? null
-		})),
+		providers: required(locals.grpc.api(UpstreamProviderServiceDefinition).listUpstreamProviders({})).then(
+			({ providers }) =>
+				providers.map((provider) => ({
+					id: provider.id,
+					kind: kindName(provider.kind),
+					displayName: provider.displayName,
+					issuer: provider.issuer ?? null,
+					clientId: provider.clientId,
+					linkByVerifiedEmail: provider.linkByVerifiedEmail,
+					enabled: provider.enabled,
+					createdAt: provider.createdAt ?? null
+				}))
+		),
 		redirectUri: settings?.upstreamRedirectUri ?? null
 	};
 };

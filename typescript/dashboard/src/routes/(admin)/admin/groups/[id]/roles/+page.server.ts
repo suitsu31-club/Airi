@@ -15,36 +15,44 @@ import { candidate } from '../candidate.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * The group roles held in the group by its direct members, and the
- * organization roles the group holds for its members. The latter need
+ * The roles the group's forms grant, then, streamed after the page, the
+ * group roles held in the group by its direct members and the organization
+ * roles the group holds for its members. The latter need
  * `membership.roles.read`: `null` without it.
  */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const roles = locals.grpc.api(RoleServiceDefinition);
-	const [groupGrants, organizationGrants, roleList, grantable] = await Promise.all([
-		required(roles.listGroupGrants({ groupId: params.id, page: pageOf(url) })),
-		allowed(roles.listOrganizationGrants({ groupId: params.id, page: pageOf(url, 'org_page') })),
+	const [roleList, grantable] = await Promise.all([
 		allowed(roles.listRoles({})),
 		allowed(roles.listGrantableGroupRoles({ groupId: params.id }))
 	]);
 	const roleNames = new Map(roleList?.roles.map(({ id, name }) => [id, name]));
 	return {
-		groupGrants: groupGrants.grants.map(({ id, roleId, roleName, subject, username, displayName, window }) => ({
-			id,
-			roleId,
-			roleName: roleName ?? roleId,
-			subject: namedSubject(subject, username, displayName),
-			window
-		})),
-		nextGroupPage: groupGrants.nextPageToken || null,
-		organizationGrants:
-			organizationGrants?.grants.map(({ id, roleId, window }) => ({
+		groupGrants: required(roles.listGroupGrants({ groupId: params.id, page: pageOf(url) })).then((listed) => ({
+			grants: listed.grants.map(({ id, roleId, roleName, subject, username, displayName, window }) => ({
 				id,
 				roleId,
-				roleName: roleNames.get(roleId) ?? roleId,
+				roleName: roleName ?? roleId,
+				subject: namedSubject(subject, username, displayName),
 				window
-			})) ?? null,
-		nextOrganizationPage: organizationGrants?.nextPageToken || null,
+			})),
+			nextPage: listed.nextPageToken || null
+		})),
+		organizationGrants: allowed(
+			roles.listOrganizationGrants({ groupId: params.id, page: pageOf(url, 'org_page') })
+		).then((listed) =>
+			listed === null
+				? null
+				: {
+						grants: listed.grants.map(({ id, roleId, window }) => ({
+							id,
+							roleId,
+							roleName: roleNames.get(roleId) ?? roleId,
+							window
+						})),
+						nextPage: listed.nextPageToken || null
+					}
+		),
 		groupRoles: grantable?.roles.map(({ id, name }) => ({ id, name })) ?? [],
 		// Only a member holds `root` or `secret`; a group never does.
 		organizationRoles:

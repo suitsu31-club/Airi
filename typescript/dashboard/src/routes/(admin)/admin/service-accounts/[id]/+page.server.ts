@@ -10,13 +10,11 @@ import type { Actions, PageServerLoad } from './$types';
 /** The overlaps a rotation offers, in seconds: none, an hour, a day. */
 const OVERLAPS = [0, 3600, 86400];
 
-/** A service account and, when the caller may read them, its secrets. */
+/** A service account and, when the caller may read them, its secrets (`null` otherwise), which stream in after the page. */
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const serviceAccountId = params.id;
-	const [account, secrets] = await Promise.all([
-		required(locals.grpc.api(ServiceAccountServiceDefinition).getServiceAccount({ serviceAccountId })),
-		allowed(locals.grpc.api(ServiceAccountSecretServiceDefinition).listServiceAccountSecrets({ serviceAccountId }))
-	]);
+	// Awaited first: a failure here must not leave the streamed secrets' rejection unhandled.
+	const account = await required(locals.grpc.api(ServiceAccountServiceDefinition).getServiceAccount({ serviceAccountId }));
 	return {
 		account: {
 			id: account.id,
@@ -27,14 +25,18 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			createdAt: account.createdAt ?? null,
 			deletedAt: account.deletedAt ?? null
 		},
-		secrets:
-			secrets?.secrets.map(({ id, name, createdAt, expiresAt, lastUsedAt }) => ({
-				id,
-				name,
-				createdAt: createdAt ?? null,
-				expiresAt: expiresAt ?? null,
-				lastUsedAt: lastUsedAt ?? null
-			})) ?? null
+		secrets: allowed(
+			locals.grpc.api(ServiceAccountSecretServiceDefinition).listServiceAccountSecrets({ serviceAccountId })
+		).then(
+			(listed) =>
+				listed?.secrets.map(({ id, name, createdAt, expiresAt, lastUsedAt }) => ({
+					id,
+					name,
+					createdAt: createdAt ?? null,
+					expiresAt: expiresAt ?? null,
+					lastUsedAt: lastUsedAt ?? null
+				})) ?? null
+		)
 	};
 };
 

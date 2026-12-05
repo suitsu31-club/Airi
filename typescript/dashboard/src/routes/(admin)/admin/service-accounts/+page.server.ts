@@ -5,24 +5,28 @@ import { field } from '#lib/server/sign-in.js';
 import { accountStateName, accountStateOf } from './state.js';
 import type { Actions, PageServerLoad } from './$types';
 
-/** Service accounts matching `q` (a username prefix or part of a display name), in the state `state`. */
-export const load: PageServerLoad = async ({ locals, url }) => {
+/**
+ * Service accounts matching `q` (a username prefix or part of a display
+ * name), in the state `state`; the list streams in after the page.
+ */
+export const load: PageServerLoad = ({ locals, url }) => {
 	const query = url.searchParams.get('q') ?? '';
 	const state = accountStateOf(url.searchParams.get('state'));
-	const listed = await required(
-		locals.grpc.api(ServiceAccountServiceDefinition).listServiceAccounts({ query, state, page: pageOf(url) })
-	);
 	return {
 		query,
 		state: state === undefined ? '' : accountStateName(state),
-		accounts: listed.serviceAccounts.map((account) => ({
-			id: account.id,
-			name: account.displayName || account.username,
-			username: account.username,
-			state: accountStateName(account.state),
-			createdAt: account.createdAt ?? null
-		})),
-		nextPage: listed.nextPageToken || null
+		listing: required(
+			locals.grpc.api(ServiceAccountServiceDefinition).listServiceAccounts({ query, state, page: pageOf(url) })
+		).then((listed) => ({
+			accounts: listed.serviceAccounts.map((account) => ({
+				id: account.id,
+				name: account.displayName || account.username,
+				username: account.username,
+				state: accountStateName(account.state),
+				createdAt: account.createdAt ?? null
+			})),
+			nextPage: listed.nextPageToken || null
+		}))
 	};
 };
 

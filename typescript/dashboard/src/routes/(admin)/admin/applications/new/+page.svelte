@@ -3,7 +3,6 @@
 	import { resolve } from '$app/paths';
 	import ApplicationFormFields from '#lib/components/application-form-fields.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -12,11 +11,18 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { form }: PageProps = $props();
 
 	const created = $derived(form?.created ?? null);
+
+	// What was created stays on the page: its secret is shown only once.
+	toastResults(
+		() => form,
+		() => null
+	);
 </script>
 
 <div class="flex flex-col gap-6">
@@ -33,7 +39,6 @@
 	</Breadcrumb.Root>
 
 	<h1 class="text-2xl font-semibold">{m.applications_new()}</h1>
-	<FormAlert {form} />
 
 	{#if created !== null}
 		<Card.Root>

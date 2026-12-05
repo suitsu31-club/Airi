@@ -26,6 +26,7 @@
 		IconWorld
 	} from '@tabler/icons-svelte';
 	import { canOpen, type Abilities, type AdminSection } from '#lib/abilities.js';
+	import NavUser from '#lib/components/nav-user.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -148,7 +149,7 @@
 		{/if}
 	</Sidebar.Content>
 	<Sidebar.Footer>
-		<p class="truncate px-2 py-1 text-sm text-muted-foreground">{memberName}</p>
+		<NavUser {memberName} />
 	</Sidebar.Footer>
 	<Sidebar.Rail />
 </Sidebar.Root>

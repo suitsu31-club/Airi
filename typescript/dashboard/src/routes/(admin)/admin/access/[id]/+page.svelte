@@ -1,21 +1,22 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { IconX } from '@tabler/icons-svelte';
+	import { IconHierarchy2, IconShield, IconX } from '@tabler/icons-svelte';
 	import { can } from '#lib/abilities.js';
 	import { formatDate } from '#lib/admin.js';
-	import FormAlert from '#lib/components/form-alert.svelte';
 	import GroupPicker from '#lib/components/group-picker.svelte';
 	import SubjectName from '#lib/components/subject-name.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
+	import * as Item from '#lib/components/ui/item/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -23,7 +24,11 @@
 	const mayWrite = $derived(can(data.abilities, 'membership.access_rules.write'));
 	/** The groups the form will save; picking and removing change it before saving. */
 	let groups = $derived(data.rule.groups);
-	const saved = $derived(form && 'done' in form && form.done === 'saved');
+
+	toastResults(
+		() => form,
+		() => m.access_saved()
+	);
 </script>
 
 <div class="flex flex-col gap-6">
@@ -50,11 +55,6 @@
 		</p>
 	</div>
 
-	<FormAlert {form} />
-	{#if saved}
-		<Alert.Root><Alert.Description>{m.access_saved()}</Alert.Description></Alert.Root>
-	{/if}
-
 	<form method="POST" action={formAction('set')} use:enhance={() => ({ update }) => update({ reset: false })}>
 		<Field.FieldGroup>
 			<Field.Field orientation="horizontal">
@@ -68,27 +68,39 @@
 			<Field.FieldSet>
 				<Field.FieldLegend>{m.access_groups()}</Field.FieldLegend>
 				<Field.FieldDescription>{m.access_groups_hint()}</Field.FieldDescription>
-				<ul class="flex flex-wrap gap-2">
-					{#each groups as group (group.id)}
-						<li>
-							<input type="hidden" name="group_ids" value={group.id} />
-							<Badge variant="secondary">
-								{group.name}
+				{#if groups.length === 0}
+					<Empty.Root class="p-6">
+						<Empty.Header>
+							<Empty.Media variant="icon"><IconHierarchy2 /></Empty.Media>
+							<Empty.Title>{m.access_groups_none()}</Empty.Title>
+						</Empty.Header>
+					</Empty.Root>
+				{:else}
+					<Item.Group>
+						{#each groups as group (group.id)}
+							<Item.Root variant="outline" size="sm">
+								<input type="hidden" name="group_ids" value={group.id} />
+								<Item.Media variant="icon"><IconHierarchy2 /></Item.Media>
+								<Item.Content>
+									<Item.Title>{group.name}</Item.Title>
+								</Item.Content>
 								{#if mayWrite}
-									<button
-										type="button"
-										aria-label={m.access_group_remove({ group: group.name })}
-										onclick={() => (groups = groups.filter(({ id }) => id !== group.id))}
-									>
-										<IconX class="size-3" />
-									</button>
+									<Item.Actions>
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon-sm"
+											aria-label={m.access_group_remove({ group: group.name })}
+											onclick={() => (groups = groups.filter(({ id }) => id !== group.id))}
+										>
+											<IconX />
+										</Button>
+									</Item.Actions>
 								{/if}
-							</Badge>
-						</li>
-					{:else}
-						<li class="text-sm text-muted-foreground">{m.access_groups_none()}</li>
-					{/each}
-				</ul>
+							</Item.Root>
+						{/each}
+					</Item.Group>
+				{/if}
 				{#if mayWrite}
 					<div>
 						<GroupPicker
@@ -107,12 +119,26 @@
 				<Field.FieldLegend>{m.access_roles()}</Field.FieldLegend>
 				<Field.FieldDescription>{m.access_roles_hint()}</Field.FieldDescription>
 				{#if data.roles === null}
-					{#each data.rule.roleIds as roleId (roleId)}
-						<input type="hidden" name="role_ids" value={roleId} />
-						<code class="text-xs">{roleId}</code>
+					{#if data.rule.roleIds.length === 0}
+						<Empty.Root class="p-6">
+							<Empty.Header>
+								<Empty.Media variant="icon"><IconShield /></Empty.Media>
+								<Empty.Title>{m.access_roles_none()}</Empty.Title>
+							</Empty.Header>
+						</Empty.Root>
 					{:else}
-						<p class="text-sm text-muted-foreground">{m.access_roles_none()}</p>
-					{/each}
+						<Item.Group>
+							{#each data.rule.roleIds as roleId (roleId)}
+								<Item.Root variant="outline" size="sm">
+									<input type="hidden" name="role_ids" value={roleId} />
+									<Item.Media variant="icon"><IconShield /></Item.Media>
+									<Item.Content>
+										<Item.Title><code>{roleId}</code></Item.Title>
+									</Item.Content>
+								</Item.Root>
+							{/each}
+						</Item.Group>
+					{/if}
 				{:else}
 					<Field.FieldGroup class="gap-3">
 						{#each data.roles as role (role.id)}

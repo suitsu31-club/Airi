@@ -7,7 +7,7 @@ import { UpstreamSignInServiceDefinition } from 'app-protobuf/auth/edge/upstream
 import { ClientError, Status } from 'grpc-client';
 import { renderSVG } from 'uqr';
 import type { FormError } from '#lib/form-error.js';
-import { attempt, lastMethod, refused } from '#lib/server/admin.js';
+import { attempt, lastMethod, refused, required } from '#lib/server/admin.js';
 import { field, setUpstreamBinding, signInProviders } from '#lib/server/sign-in.js';
 import { guarded } from '#lib/server/step-up.js';
 import { deviceOf } from '#lib/user-agent.js';
@@ -19,38 +19,47 @@ const SECURITY_PAGE = '/account/security';
 /** How a link to an upstream account ended, as `proto/auth/edge/upstream.proto` names it. */
 const OUTCOMES = ['accepted', 'rejected', 'taken', 'cancelled', 'failed'] as const;
 
-/** The member's ways to sign in: passkeys, password, second factors and linked accounts. */
+/**
+ * The member's ways to sign in: passkeys, password, second factors and
+ * linked accounts; the passkeys and linked accounts stream in after the page.
+ */
 export const load: PageServerLoad = async (event) => {
 	const { locals, url } = event;
 	if (locals.member === null) error(401, 'Not signed in');
-	const [{ passkeys }, password, factors, { identities }, providers] = await Promise.all([
-		locals.grpc.api(PasskeyServiceDefinition).listPasskeys({}),
+	// Awaited first, so a failure here leaves no stream below unhandled.
+	const [password, factors, providers] = await Promise.all([
 		locals.grpc.api(PasswordServiceDefinition).getPassword({}),
 		locals.grpc.api(TotpServiceDefinition).getSecondFactors({}),
-		locals.grpc.api(UpstreamIdentityServiceDefinition).listUpstreamIdentities({}),
 		signInProviders(event)
 	]);
-	return {
-		passkeys: passkeys.map(({ id, name, createdAt, lastUsedAt, backedUp }) => ({
+	const passkeys = required(locals.grpc.api(PasskeyServiceDefinition).listPasskeys({})).then(({ passkeys }) =>
+		passkeys.map(({ id, name, createdAt, lastUsedAt, backedUp }) => ({
 			id,
 			name,
 			createdAt: createdAt ?? null,
 			lastUsedAt: lastUsedAt ?? null,
 			synced: backedUp
-		})),
+		}))
+	);
+	const identities = required(locals.grpc.api(UpstreamIdentityServiceDefinition).listUpstreamIdentities({})).then(
+		({ identities }) =>
+			identities.map(({ id, providerId, providerDisplayName, label, createdAt, lastUsedAt }) => ({
+				id,
+				providerId,
+				providerName: providerDisplayName,
+				label: label ?? null,
+				createdAt: createdAt ?? null,
+				lastUsedAt: lastUsedAt ?? null
+			}))
+	);
+	return {
+		passkeys,
 		passwordChangedAt: password.changedAt ?? null,
 		totp: factors.totpEnrolledAt
 			? { enrolledAt: factors.totpEnrolledAt, lastUsedAt: factors.totpLastUsedAt ?? null }
 			: null,
 		recoveryCodesLeft: factors.recoveryCodesLeft,
-		identities: identities.map(({ id, providerId, providerDisplayName, label, createdAt, lastUsedAt }) => ({
-			id,
-			providerId,
-			providerName: providerDisplayName,
-			label: label ?? null,
-			createdAt: createdAt ?? null,
-			lastUsedAt: lastUsedAt ?? null
-		})),
+		identities,
 		providers,
 		upstreamMessage: OUTCOMES.find((outcome) => outcome === url.searchParams.get('upstream')) ?? null
 	};

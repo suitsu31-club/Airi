@@ -1,26 +1,30 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { IconFingerprint, IconLink } from '@tabler/icons-svelte';
+	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import { formatDate } from '#lib/admin.js';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
+	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
 	import PasskeyButton from '#lib/components/passkey-button.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
-	import type { FormError } from '#lib/form-error.js';
+	import * as Item from '#lib/components/ui/item/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { formErrorMessage } from '#lib/form-error.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	/** A failure of the passkey ceremony in the browser. */
-	let clientError = $state<FormError | null>(null);
 	/** The authenticator being enrolled; it stays while a wrong code is retried. */
 	let enrolment = $state<{ uri: string; secret: string; qr: string } | null>(null);
 	$effect(() => {
@@ -28,57 +32,72 @@
 		else if (form?.recoveryCodes) enrolment = null;
 	});
 
-	const done = $derived(form?.done ?? null);
-	const recoveryCodes = $derived(form?.recoveryCodes ?? null);
-	const sessionsEnded = $derived(form?.sessionsEnded ?? 0);
-	const unlinked = $derived(
-		data.providers.filter(({ id }) => !data.identities.some(({ providerId }) => providerId === id))
+	toastResults(
+		() => form,
+		(result) => {
+			switch (result.done) {
+				case 'passkey_added':
+					return m.security_passkey_added();
+				case 'passkey_renamed':
+					return m.security_passkey_renamed();
+				case 'passkey_removed':
+					return m.security_passkey_removed();
+				case 'password_set':
+					return m.security_password_saved({ count: result.sessionsEnded ?? 0 });
+				case 'totp_removed':
+					return m.security_totp_removed();
+				case 'upstream_unlinked':
+					return m.security_upstream_unlinked();
+				default:
+					// A new authenticator or recovery codes: shown on the page.
+					return null;
+			}
+		}
 	);
+
+	// How linking an upstream account ended, once, as the provider sent the browser back.
+	onMount(() => {
+		switch (data.upstreamMessage) {
+			case null:
+				return;
+			case 'accepted':
+				toast.success(m.security_upstream_accepted());
+				return;
+			case 'rejected':
+				toast.error(m.security_upstream_rejected());
+				return;
+			case 'taken':
+				toast.error(m.upstream_taken());
+				return;
+			case 'cancelled':
+				toast.error(m.upstream_cancelled());
+				return;
+			default:
+				toast.error(m.upstream_failed());
+		}
+	});
+
+	const recoveryCodes = $derived(form?.recoveryCodes ?? null);
 </script>
 
 {#snippet when(date: Date | null)}
 	{date ? formatDate(date) : m.security_never()}
 {/snippet}
 
-<div class="flex flex-col gap-8" onsubmitcapture={() => (clientError = null)}>
+{#snippet rows(count: number)}
+	<div class="flex flex-col gap-2.5">
+		{#each { length: count }, row (row)}
+			<Skeleton class="h-16 w-full" />
+		{/each}
+	</div>
+{/snippet}
+
+<div class="flex flex-col gap-8">
 	<div class="flex flex-col gap-1">
 		<h1 class="text-2xl font-semibold">{m.security_title()}</h1>
 		<p class="text-muted-foreground">{m.security_description()}</p>
 	</div>
 
-	<FormAlert form={clientError ?? form} />
-	{#if done === 'passkey_added'}
-		<Alert.Root><Alert.Description>{m.security_passkey_added()}</Alert.Description></Alert.Root>
-	{:else if done === 'passkey_renamed'}
-		<Alert.Root><Alert.Description>{m.security_passkey_renamed()}</Alert.Description></Alert.Root>
-	{:else if done === 'passkey_removed'}
-		<Alert.Root><Alert.Description>{m.security_passkey_removed()}</Alert.Description></Alert.Root>
-	{:else if done === 'password_set'}
-		<Alert.Root>
-			<Alert.Description>{m.security_password_saved({ count: sessionsEnded })}</Alert.Description>
-		</Alert.Root>
-	{:else if done === 'totp_removed'}
-		<Alert.Root><Alert.Description>{m.security_totp_removed()}</Alert.Description></Alert.Root>
-	{:else if done === 'upstream_unlinked'}
-		<Alert.Root><Alert.Description>{m.security_upstream_unlinked()}</Alert.Description></Alert.Root>
-	{/if}
-	{#if form === null && data.upstreamMessage !== null}
-		<Alert.Root variant={data.upstreamMessage === 'accepted' ? 'default' : 'destructive'}>
-			<Alert.Description>
-				{#if data.upstreamMessage === 'accepted'}
-					{m.security_upstream_accepted()}
-				{:else if data.upstreamMessage === 'rejected'}
-					{m.security_upstream_rejected()}
-				{:else if data.upstreamMessage === 'taken'}
-					{m.upstream_taken()}
-				{:else if data.upstreamMessage === 'cancelled'}
-					{m.upstream_cancelled()}
-				{:else}
-					{m.upstream_failed()}
-				{/if}
-			</Alert.Description>
-		</Alert.Root>
-	{/if}
 	{#if recoveryCodes !== null}
 		<Alert.Root>
 			<Alert.Title>{m.security_recovery_codes()}</Alert.Title>
@@ -96,32 +115,33 @@
 			<Card.Description>{m.security_passkeys_description()}</Card.Description>
 		</Card.Header>
 		<Card.Content>
-			{#if data.passkeys.length === 0}
-				<p class="text-muted-foreground">{m.security_passkeys_none()}</p>
-			{:else}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head>{m.security_passkey_name()}</Table.Head>
-							<Table.Head>{m.created_at()}</Table.Head>
-							<Table.Head>{m.security_last_used()}</Table.Head>
-							<Table.Head><span class="sr-only">{m.actions()}</span></Table.Head>
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each data.passkeys as passkey (passkey.id)}
-							{@const fields = { passkey_id: passkey.id }}
-							<Table.Row>
-								<Table.Cell>
-									<span class="flex flex-wrap items-center gap-2">
-										{passkey.name}
-										{#if passkey.synced}<Badge variant="secondary">{m.security_passkey_synced()}</Badge>{/if}
-									</span>
-								</Table.Cell>
-								<Table.Cell class="text-muted-foreground">{@render when(passkey.createdAt)}</Table.Cell>
-								<Table.Cell class="text-muted-foreground">{@render when(passkey.lastUsedAt)}</Table.Cell>
-								<Table.Cell>
-									<div class="flex justify-end gap-2">
+			<Deferred value={data.passkeys}>
+				{#snippet skeleton()}{@render rows(2)}{/snippet}
+				{#snippet children(passkeys)}
+					{#if passkeys.length === 0}
+						<Empty.Root>
+							<Empty.Header>
+								<Empty.Media variant="icon"><IconFingerprint /></Empty.Media>
+								<Empty.Title>{m.security_passkeys_none()}</Empty.Title>
+							</Empty.Header>
+						</Empty.Root>
+					{:else}
+						<Item.Group>
+							{#each passkeys as passkey (passkey.id)}
+								{@const fields = { passkey_id: passkey.id }}
+								<Item.Root variant="outline" size="sm">
+									<Item.Media variant="icon"><IconFingerprint /></Item.Media>
+									<Item.Content>
+										<Item.Title>
+											{passkey.name}
+											{#if passkey.synced}<Badge variant="secondary">{m.security_passkey_synced()}</Badge>{/if}
+										</Item.Title>
+										<Item.Description>
+											{m.created_at()}: {@render when(passkey.createdAt)} · {m.security_last_used()}:
+											{@render when(passkey.lastUsedAt)}
+										</Item.Description>
+									</Item.Content>
+									<Item.Actions>
 										<FormDialog
 											action="?/rename_passkey"
 											label={m.security_passkey_rename()}
@@ -143,17 +163,23 @@
 											description={m.security_passkey_remove_description()}
 											{fields}
 										/>
-									</div>
-								</Table.Cell>
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
-			{/if}
+									</Item.Actions>
+								</Item.Root>
+							{/each}
+						</Item.Group>
+					{/if}
+				{/snippet}
+			</Deferred>
 		</Card.Content>
 		<Card.Footer>
 			<div class="w-full sm:w-auto">
-				<PasskeyButton mode="enrol" label={m.security_passkey_add()} onerror={(e) => (clientError = e)} />
+				<PasskeyButton
+					mode="enrol"
+					label={m.security_passkey_add()}
+					onerror={(e) => {
+						if (e !== null) toast.error(formErrorMessage(e));
+					}}
+				/>
 			</div>
 		</Card.Footer>
 	</Card.Root>
@@ -279,29 +305,38 @@
 			<Card.Title><h2>{m.security_upstream()}</h2></Card.Title>
 			<Card.Description>{m.security_upstream_description()}</Card.Description>
 		</Card.Header>
-		<Card.Content>
-			{#if data.identities.length === 0}
-				<p class="text-muted-foreground">{m.security_upstream_none()}</p>
-			{:else}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head>{m.security_upstream_provider()}</Table.Head>
-							<Table.Head>{m.security_upstream_account()}</Table.Head>
-							<Table.Head>{m.security_upstream_linked_at()}</Table.Head>
-							<Table.Head>{m.security_last_used()}</Table.Head>
-							<Table.Head><span class="sr-only">{m.actions()}</span></Table.Head>
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each data.identities as identity (identity.id)}
-							<Table.Row>
-								<Table.Cell>{identity.providerName}</Table.Cell>
-								<Table.Cell>{identity.label ?? '—'}</Table.Cell>
-								<Table.Cell class="text-muted-foreground">{@render when(identity.createdAt)}</Table.Cell>
-								<Table.Cell class="text-muted-foreground">{@render when(identity.lastUsedAt)}</Table.Cell>
-								<Table.Cell>
-									<div class="flex justify-end">
+		<Deferred value={data.identities}>
+			{#snippet skeleton()}
+				<Card.Content>{@render rows(1)}</Card.Content>
+			{/snippet}
+			{#snippet children(identities)}
+				{@const unlinked = data.providers.filter(
+					({ id }) => !identities.some(({ providerId }) => providerId === id)
+				)}
+				<Card.Content>
+					{#if identities.length === 0}
+						<Empty.Root>
+							<Empty.Header>
+								<Empty.Media variant="icon"><IconLink /></Empty.Media>
+								<Empty.Title>{m.security_upstream_none()}</Empty.Title>
+							</Empty.Header>
+						</Empty.Root>
+					{:else}
+						<Item.Group>
+							{#each identities as identity (identity.id)}
+								<Item.Root variant="outline" size="sm">
+									<Item.Media variant="icon"><IconLink /></Item.Media>
+									<Item.Content>
+										<Item.Title>{identity.providerName}</Item.Title>
+										{#if identity.label !== null}
+											<Item.Description>{identity.label}</Item.Description>
+										{/if}
+										<Item.Description>
+											{m.security_upstream_linked_at()}: {@render when(identity.createdAt)} · {m.security_last_used()}:
+											{@render when(identity.lastUsedAt)}
+										</Item.Description>
+									</Item.Content>
+									<Item.Actions>
 										<ConfirmForm
 											action="?/unlink_upstream"
 											label={m.security_upstream_unlink()}
@@ -309,25 +344,25 @@
 											description={m.security_upstream_unlink_description()}
 											fields={{ identity_id: identity.id }}
 										/>
-									</div>
-								</Table.Cell>
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
-			{/if}
-		</Card.Content>
-		{#if unlinked.length > 0}
-			<Card.Footer>
-				<!-- Not enhanced: the action redirects to the provider. -->
-				<form method="POST" action="?/link_upstream" class="flex flex-wrap gap-2">
-					{#each unlinked as provider (provider.id)}
-						<Button type="submit" variant="outline" name="provider" value={provider.id}>
-							{m.security_upstream_link({ provider: provider.displayName })}
-						</Button>
-					{/each}
-				</form>
-			</Card.Footer>
-		{/if}
+									</Item.Actions>
+								</Item.Root>
+							{/each}
+						</Item.Group>
+					{/if}
+				</Card.Content>
+				{#if unlinked.length > 0}
+					<Card.Footer>
+						<!-- Not enhanced: the action redirects to the provider. -->
+						<form method="POST" action="?/link_upstream" class="flex flex-wrap gap-2">
+							{#each unlinked as provider (provider.id)}
+								<Button type="submit" variant="outline" name="provider" value={provider.id}>
+									{m.security_upstream_link({ provider: provider.displayName })}
+								</Button>
+							{/each}
+						</form>
+					</Card.Footer>
+				{/if}
+			{/snippet}
+		</Deferred>
 	</Card.Root>
 </div>

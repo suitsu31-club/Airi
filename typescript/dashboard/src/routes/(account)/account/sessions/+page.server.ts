@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { SessionServiceDefinition } from 'app-protobuf/auth/api/session';
-import { SESSION_COOKIE, SIGN_IN_PAGE } from '#lib/server/session.js';
+import { clearSessionCookie, SIGN_IN_PAGE } from '#lib/server/session.js';
 import { field } from '#lib/server/sign-in.js';
 import { guarded } from '#lib/server/step-up.js';
 import { deviceOf } from '#lib/user-agent.js';
@@ -31,8 +31,7 @@ export const actions = {
 			return { done: 'revoked' as const };
 		});
 		if ('done' in revoked && field(data, 'current') === 'true') {
-			// `__Host-` needs `Secure` and `Path=/` on the removal too.
-			event.cookies.delete(SESSION_COOKIE, { path: '/', secure: true });
+			clearSessionCookie(event.cookies);
 			redirect(303, SIGN_IN_PAGE);
 		}
 		return revoked;

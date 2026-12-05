@@ -68,31 +68,31 @@ function senderOf(data: FormData) {
 	};
 }
 
-/** The transport, which sender notices go out as, and every sender. */
+/** The transport, which sender notices go out as, and every sender; the senders stream in after the page. */
 export const load: PageServerLoad = async ({ locals }) => {
 	const mail = locals.grpc.api(MailServiceDefinition);
-	const [settings, { senders }] = await Promise.all([
-		required(mail.getMailSettings({})),
-		required(mail.listMailSenders({}))
-	]);
+	// Awaited first: a failure here must not leave the streamed senders' rejection unhandled.
+	const settings = await required(mail.getMailSettings({}));
 	return {
 		settings: {
 			mode: nameOf(MODES, settings.mode),
 			noticeSender: settings.noticeSender ?? null,
 			secretKeySet: settings.secretKeySet
 		},
-		senders: senders.map((sender) => ({
-			id: sender.id,
-			name: sender.name,
-			address: sender.address,
-			host: sender.host,
-			port: sender.port,
-			tlsMode: nameOf(TLS_MODES, sender.tlsMode),
-			remark: sender.remark,
-			hasLogin: sender.hasLogin,
-			enabled: sender.enabled,
-			sendsNotices: sender.sendsNotices
-		}))
+		senders: required(mail.listMailSenders({})).then(({ senders }) =>
+			senders.map((sender) => ({
+				id: sender.id,
+				name: sender.name,
+				address: sender.address,
+				host: sender.host,
+				port: sender.port,
+				tlsMode: nameOf(TLS_MODES, sender.tlsMode),
+				remark: sender.remark,
+				hasLogin: sender.hasLogin,
+				enabled: sender.enabled,
+				sendsNotices: sender.sendsNotices
+			}))
+		)
 	};
 };
 

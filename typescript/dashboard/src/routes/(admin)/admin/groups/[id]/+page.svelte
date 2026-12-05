@@ -1,20 +1,24 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { IconHierarchy2 } from '@tabler/icons-svelte';
 	import { can, canInGroup } from '#lib/abilities.js';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
+	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
 	import GroupField from '#lib/components/group-field.svelte';
 	import GroupFormFields from '#lib/components/group-form-fields.svelte';
 	import Pager from '#lib/components/pager.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
+	import * as Item from '#lib/components/ui/item/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -29,17 +33,14 @@
 			canInGroup(data.abilities, 'membership.group.members.write', data.path)
 	);
 	const parent = $derived(data.ancestors.at(-1));
-	const done = $derived(form && 'done' in form ? form.done : null);
+
+	toastResults(
+		() => form,
+		(result) => (result.done === 'updated' ? m.group_updated() : m.group_moved())
+	);
 </script>
 
 <div class="flex flex-col gap-8">
-	<FormAlert {form} />
-	{#if done === 'updated'}
-		<Alert.Root><Alert.Description>{m.group_updated()}</Alert.Description></Alert.Root>
-	{:else if done === 'moved'}
-		<Alert.Root><Alert.Description>{m.group_moved()}</Alert.Description></Alert.Root>
-	{/if}
-
 	<div class="flex flex-wrap gap-2">
 		{#if mayInvite}
 			<Button href={`${resolve('/(admin)/admin/invitations/new')}?group=${group.id}`} variant="outline" size="sm">
@@ -122,23 +123,41 @@
 				</div>
 			{/if}
 		</div>
-		{#if data.children.length === 0}
-			<p class="text-muted-foreground">{m.group_subgroups_none()}</p>
-		{:else}
-			<ul class="flex flex-col gap-1">
-				{#each data.children as child (child.id)}
-					<li class="flex items-center gap-2">
-						<a
-							href={resolve('/(admin)/admin/groups/[id]', { id: child.id })}
-							class="font-medium underline-offset-4 hover:underline"
-						>
-							{child.name}
-						</a>
-						<span class="text-sm text-muted-foreground">{child.slug}</span>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-		<Pager next={data.nextPage} />
+		<Deferred value={data.subgroups}>
+			{#snippet skeleton()}
+				<div class="flex flex-col gap-2">
+					{#each { length: 3 }, row (row)}
+						<Skeleton class="h-16 w-full" />
+					{/each}
+				</div>
+			{/snippet}
+			{#snippet children({ groups, nextPage })}
+				{#if groups.length === 0}
+					<Empty.Root>
+						<Empty.Header>
+							<Empty.Media variant="icon"><IconHierarchy2 /></Empty.Media>
+							<Empty.Title>{m.group_subgroups_none()}</Empty.Title>
+						</Empty.Header>
+					</Empty.Root>
+				{:else}
+					<Item.Group>
+						{#each groups as subgroup (subgroup.id)}
+							<Item.Root variant="outline" size="sm">
+								{#snippet child({ props })}
+									<a href={resolve('/(admin)/admin/groups/[id]', { id: subgroup.id })} {...props}>
+										<Item.Media variant="icon"><IconHierarchy2 /></Item.Media>
+										<Item.Content>
+											<Item.Title>{subgroup.name}</Item.Title>
+											<Item.Description>{subgroup.slug}</Item.Description>
+										</Item.Content>
+									</a>
+								{/snippet}
+							</Item.Root>
+						{/each}
+					</Item.Group>
+				{/if}
+				<Pager next={nextPage} />
+			{/snippet}
+		</Deferred>
 	</section>
 </div>

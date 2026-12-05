@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { dateInputValue, formatDate } from '#lib/admin.js';
 	import CopyButton from '#lib/components/copy-button.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
+	import DateTimePicker from '#lib/components/date-time-picker.svelte';
 	import GroupField from '#lib/components/group-field.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -11,24 +11,30 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const created = $derived(form?.link && form.expiresAt ? { link: form.link, expiresAt: form.expiresAt } : null);
+
+	// The new link shows below, to copy before it is gone.
+	toastResults(
+		() => form,
+		() => null
+	);
 </script>
 
 {#snippet expiry(id: string)}
 	<Field.Field>
 		<Field.FieldLabel for={id}>{m.invitation_expiry()}</Field.FieldLabel>
-		<Input {id} name="expires_at" type="datetime-local" value={dateInputValue(data.defaultExpiry)} required />
+		<DateTimePicker {id} name="expires_at" value={dateInputValue(data.defaultExpiry)} required />
 		<Field.FieldDescription>{m.date_hint()}</Field.FieldDescription>
 	</Field.Field>
 {/snippet}
 
 <div class="flex flex-col gap-8">
 	<h1 class="text-2xl font-semibold">{m.invitation_create()}</h1>
-	<FormAlert {form} />
 
 	{#if created !== null}
 		<Alert.Root>

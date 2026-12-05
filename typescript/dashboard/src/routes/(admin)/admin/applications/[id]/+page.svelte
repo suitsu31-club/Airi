@@ -1,31 +1,37 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { IconKey } from '@tabler/icons-svelte';
 	import { can } from '#lib/abilities.js';
 	import { formatDate } from '#lib/admin.js';
 	import ApplicationFormFields from '#lib/components/application-form-fields.svelte';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const application = $derived(data.application);
 	const mayWrite = $derived(can(data.abilities, 'connection.applications.write'));
-	const saved = $derived(form && 'done' in form && form.done === 'saved');
 	const rotated = $derived(form?.rotated ?? null);
+
+	toastResults(
+		() => form,
+		(result) => (result.done === 'saved' ? m.application_saved() : null)
+	);
 </script>
 
 <div class="flex flex-col gap-6">
@@ -65,10 +71,6 @@
 		</div>
 	</div>
 
-	<FormAlert {form} />
-	{#if saved}
-		<Alert.Root><Alert.Description>{m.application_saved()}</Alert.Description></Alert.Root>
-	{/if}
 	{#if rotated !== null}
 		<Alert.Root>
 			<Alert.Title>{m.application_rotated()}</Alert.Title>
@@ -141,7 +143,12 @@
 			</Card.Header>
 			<Card.Content>
 				{#if application.secrets.length === 0}
-					<p class="text-sm text-muted-foreground">{m.application_secrets_none()}</p>
+					<Empty.Root>
+						<Empty.Header>
+							<Empty.Media variant="icon"><IconKey /></Empty.Media>
+							<Empty.Title>{m.application_secrets_none()}</Empty.Title>
+						</Empty.Header>
+					</Empty.Root>
 				{:else}
 					<Table.Root>
 						<Table.Header>

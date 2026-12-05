@@ -22,28 +22,14 @@ import type { Actions, PageServerLoad } from './$types';
 
 /**
  * A role, the permissions of its scope, and, for an organization role, who
- * holds it. Group roles are held in groups: each group's page lists them.
+ * holds it, streamed after the page (`null` when the member may not read
+ * that). Group roles are held in groups: each group's page lists them.
  */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const roles = locals.grpc.api(RoleServiceDefinition);
 	const [role, { permissions }] = await Promise.all([
 		required(roles.getRole({ roleId: params.id })),
 		required(roles.listPermissions({}))
-	]);
-	const listed =
-		role.scope === Scope.ORGANIZATION
-			? await allowed(roles.listOrganizationGrants({ roleId: role.id, page: pageOf(url) }))
-			: null;
-	const grantList = listed?.grants ?? [];
-	const [subjects, groups] = await Promise.all([
-		subjectViews(
-			locals.grpc,
-			grantList.map(({ subject }) => subject)
-		),
-		groupNames(
-			locals.grpc,
-			grantList.flatMap(({ groupId }) => groupId ?? [])
-		)
 	]);
 	return {
 		role: {
@@ -59,20 +45,38 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		permissions: permissions
 			.filter((permission) => permission.scope === role.scope)
 			.map(({ name, description }) => ({ name, description })),
-		grants:
-			listed === null
-				? null
-				: grantList.map(({ id, groupId, window }, i) => ({
-						id,
-						holder:
-							groupId === undefined
-								? subjects[i]
-								: { kind: 'group' as const, id: groupId, name: groups.get(groupId) ?? groupId },
-						window
-					})),
-		nextPage: listed?.nextPageToken || null
+		holders: role.scope === Scope.ORGANIZATION ? holders(locals, role.id, url) : null
 	};
 };
+
+/** The page of `url` of who holds the organization role `roleId`; `null` when the member may not read it. */
+async function holders(locals: App.Locals, roleId: string, url: URL) {
+	const listed = await allowed(
+		locals.grpc.api(RoleServiceDefinition).listOrganizationGrants({ roleId, page: pageOf(url) })
+	);
+	if (listed === null) return null;
+	const [subjects, groups] = await Promise.all([
+		subjectViews(
+			locals.grpc,
+			listed.grants.map(({ subject }) => subject)
+		),
+		groupNames(
+			locals.grpc,
+			listed.grants.flatMap(({ groupId }) => groupId ?? [])
+		)
+	]);
+	return {
+		grants: listed.grants.map(({ id, groupId, window }, i) => ({
+			id,
+			holder:
+				groupId === undefined
+					? subjects[i]
+					: { kind: 'group' as const, id: groupId, name: groups.get(groupId) ?? groupId },
+			window
+		})),
+		nextPage: listed.nextPageToken || null
+	};
+}
 
 /** The holder a form's `subject_kind` and `subject_id` name: a group, or a subject. */
 function holderOf(data: FormData): { groupId: string } | { subject: Subject } {

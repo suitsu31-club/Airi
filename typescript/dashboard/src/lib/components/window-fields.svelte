@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { dateInputValue, type WindowView } from '#lib/admin.js';
+	import DateTimePicker from '#lib/components/date-time-picker.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -15,14 +15,14 @@
 <Field.FieldSet>
 	<Field.FieldLegend variant="label">{m.window_legend()}</Field.FieldLegend>
 	<Field.FieldDescription>{m.window_hint()}</Field.FieldDescription>
-	<div class="grid gap-4 sm:grid-cols-2">
+	<div class="grid gap-4">
 		<Field.Field>
 			<Field.FieldLabel for="{id}-from">{m.window_from()}</Field.FieldLabel>
-			<Input id="{id}-from" name="valid_from" type="datetime-local" value={dateInputValue(window?.validFrom)} />
+			<DateTimePicker id="{id}-from" name="valid_from" value={dateInputValue(window?.validFrom)} />
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="{id}-until">{m.window_until()}</Field.FieldLabel>
-			<Input id="{id}-until" name="valid_until" type="datetime-local" value={dateInputValue(window?.validUntil)} />
+			<DateTimePicker id="{id}-until" name="valid_until" value={dateInputValue(window?.validUntil)} />
 		</Field.Field>
 	</div>
 </Field.FieldSet>

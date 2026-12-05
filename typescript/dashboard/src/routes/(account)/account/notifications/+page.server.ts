@@ -2,7 +2,7 @@ import { error, fail } from '@sveltejs/kit';
 import { InboxServiceDefinition } from 'app-protobuf/notification/api/inbox';
 import { Category, PreferenceServiceDefinition } from 'app-protobuf/notification/api/preference';
 import type { FormError } from '#lib/form-error.js';
-import { attempt, pageOf } from '#lib/server/admin.js';
+import { attempt, pageOf, required } from '#lib/server/admin.js';
 import { field } from '#lib/server/sign-in.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -24,13 +24,24 @@ function settingOf(enabled: boolean | undefined): Setting {
 	return enabled ? 'on' : 'off';
 }
 
-/** The member's notice preferences, and a page of its inbox. */
+/** The member's notice preferences, and a page of its inbox, which streams in after the page. */
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.member === null) error(401, 'Not signed in');
-	const [preferences, inbox] = await Promise.all([
-		locals.grpc.api(PreferenceServiceDefinition).getPreferences({}),
-		locals.grpc.api(InboxServiceDefinition).listInboxItems({ page: pageOf(url) })
-	]);
+	// Awaited: the preference forms open with these values. The inbox starts
+	// after, so a failure here leaves no stream unhandled.
+	const preferences = await locals.grpc.api(PreferenceServiceDefinition).getPreferences({});
+	const inbox = required(locals.grpc.api(InboxServiceDefinition).listInboxItems({ page: pageOf(url) })).then(
+		({ items, nextPageToken }) => ({
+			items: items.map(({ id, title, body, createdAt, readAt }) => ({
+				id,
+				title,
+				body,
+				createdAt: createdAt ?? null,
+				unread: readAt === undefined
+			})),
+			nextPage: nextPageToken || null
+		})
+	);
 	return {
 		preferences: preferences.categories.flatMap(({ category, channels }) => {
 			const name = CATEGORIES[category as keyof typeof CATEGORIES];
@@ -41,14 +52,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				setting: settingOf(enabled)
 			}));
 		}),
-		items: inbox.items.map(({ id, title, body, createdAt, readAt }) => ({
-			id,
-			title,
-			body,
-			createdAt: createdAt ?? null,
-			unread: readAt === undefined
-		})),
-		nextPage: inbox.nextPageToken || null
+		inbox
 	};
 };
 

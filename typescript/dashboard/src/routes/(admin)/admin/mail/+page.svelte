@@ -3,7 +3,7 @@
 	import { IconMail } from '@tabler/icons-svelte';
 	import { can } from '#lib/abilities.js';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
+	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -17,15 +17,15 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const mayWrite = $derived(can(data.abilities, 'notification.mail.write'));
-	const done = $derived(form?.done ?? null);
 	const tested = $derived(form?.tested ?? null);
 
-	type Sender = (typeof data.senders)[number];
+	type Sender = Awaited<typeof data.senders>[number];
 
 	const DONE = {
 		saved: m.mail_saved,
@@ -40,6 +40,12 @@
 		implicit_tls: m.mail_tls_implicit,
 		plaintext: m.mail_tls_plaintext
 	};
+
+	// A test's result stays on the page: the relay's reply is for reading.
+	toastResults(
+		() => form,
+		(result) => (result.done === undefined ? null : DONE[result.done]())
+	);
 </script>
 
 {#snippet senderFields(id: string, sender?: Sender)}
@@ -92,10 +98,6 @@
 	{#if !data.settings.secretKeySet}
 		<Alert.Root variant="destructive"><Alert.Description>{m.error_no_login_key()}</Alert.Description></Alert.Root>
 	{/if}
-	<FormAlert {form} />
-	{#if done !== null}
-		<Alert.Root><Alert.Description>{DONE[done]()}</Alert.Description></Alert.Root>
-	{/if}
 	{#if tested !== null}
 		<Alert.Root variant={tested.accepted ? 'default' : 'destructive'}>
 			<Alert.Title>{tested.accepted ? m.mail_test_accepted() : m.mail_test_refused()}</Alert.Title>
@@ -110,36 +112,44 @@
 			<Card.Title><h2>{m.mail_settings()}</h2></Card.Title>
 		</Card.Header>
 		<Card.Content>
-			<form method="POST" action={formAction('settings')} use:enhance={() => ({ update }) => update({ reset: false })}>
-				<Field.FieldGroup>
-					<Field.Field>
-						<Field.FieldLabel for="mode">{m.mail_mode()}</Field.FieldLabel>
-						<NativeSelect.Root id="mode" name="mode" value={data.settings.mode ?? ''} disabled={!mayWrite}>
-							<NativeSelect.Option value="mocked">{m.mail_mode_mocked()}</NativeSelect.Option>
-							<NativeSelect.Option value="smtp">{m.mail_mode_smtp()}</NativeSelect.Option>
-						</NativeSelect.Root>
-						<Field.FieldDescription>{m.mail_mode_hint()}</Field.FieldDescription>
-					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="notice_sender">{m.mail_notice_sender()}</Field.FieldLabel>
-						<NativeSelect.Root
-							id="notice_sender"
-							name="notice_sender"
-							value={data.settings.noticeSender ?? ''}
-							disabled={!mayWrite}
-						>
-							<NativeSelect.Option value="">{m.mail_notice_sender_none()}</NativeSelect.Option>
-							{#each data.senders.filter(({ enabled }) => enabled) as sender (sender.id)}
-								<NativeSelect.Option value={sender.name}>{sender.name}</NativeSelect.Option>
-							{/each}
-						</NativeSelect.Root>
-						<Field.FieldDescription>{m.mail_notice_sender_hint()}</Field.FieldDescription>
-					</Field.Field>
-					{#if mayWrite}
-						<Button type="submit" class="self-start">{m.save()}</Button>
-					{/if}
-				</Field.FieldGroup>
-			</form>
+			<Deferred value={data.senders} rows={2}>
+				{#snippet children(senders)}
+					<form
+						method="POST"
+						action={formAction('settings')}
+						use:enhance={() => ({ update }) => update({ reset: false })}
+					>
+						<Field.FieldGroup>
+							<Field.Field>
+								<Field.FieldLabel for="mode">{m.mail_mode()}</Field.FieldLabel>
+								<NativeSelect.Root id="mode" name="mode" value={data.settings.mode ?? ''} disabled={!mayWrite}>
+									<NativeSelect.Option value="mocked">{m.mail_mode_mocked()}</NativeSelect.Option>
+									<NativeSelect.Option value="smtp">{m.mail_mode_smtp()}</NativeSelect.Option>
+								</NativeSelect.Root>
+								<Field.FieldDescription>{m.mail_mode_hint()}</Field.FieldDescription>
+							</Field.Field>
+							<Field.Field>
+								<Field.FieldLabel for="notice_sender">{m.mail_notice_sender()}</Field.FieldLabel>
+								<NativeSelect.Root
+									id="notice_sender"
+									name="notice_sender"
+									value={data.settings.noticeSender ?? ''}
+									disabled={!mayWrite}
+								>
+									<NativeSelect.Option value="">{m.mail_notice_sender_none()}</NativeSelect.Option>
+									{#each senders.filter(({ enabled }) => enabled) as sender (sender.id)}
+										<NativeSelect.Option value={sender.name}>{sender.name}</NativeSelect.Option>
+									{/each}
+								</NativeSelect.Root>
+								<Field.FieldDescription>{m.mail_notice_sender_hint()}</Field.FieldDescription>
+							</Field.Field>
+							{#if mayWrite}
+								<Button type="submit" class="self-start">{m.save()}</Button>
+							{/if}
+						</Field.FieldGroup>
+					</form>
+				{/snippet}
+			</Deferred>
 		</Card.Content>
 	</Card.Root>
 
@@ -167,113 +177,117 @@
 			{/if}
 		</div>
 
-		{#if data.senders.length === 0}
-			<Empty.Root>
-				<Empty.Header>
-					<Empty.Media variant="icon"><IconMail /></Empty.Media>
-					<Empty.Title>{m.mail_senders_none()}</Empty.Title>
-				</Empty.Header>
-			</Empty.Root>
-		{:else}
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{m.mail_sender_name()}</Table.Head>
-						<Table.Head>{m.mail_sender_address()}</Table.Head>
-						<Table.Head>{m.mail_sender_server()}</Table.Head>
-						<Table.Head>{m.mail_sender_remark()}</Table.Head>
-						<Table.Head><span class="sr-only">{m.members_state()}</span></Table.Head>
-						{#if mayWrite}<Table.Head><span class="sr-only">{m.actions()}</span></Table.Head>{/if}
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each data.senders as sender (sender.id)}
-						{@const fields = { id: sender.id }}
-						<Table.Row>
-							<Table.Cell class="font-medium">{sender.name}</Table.Cell>
-							<Table.Cell>{sender.address}</Table.Cell>
-							<Table.Cell class="text-muted-foreground">
-								{sender.host}:{sender.port}
-								{#if sender.tlsMode !== null}· {TLS[sender.tlsMode]()}{/if}
-							</Table.Cell>
-							<Table.Cell class="text-muted-foreground">{sender.remark}</Table.Cell>
-							<Table.Cell>
-								<div class="flex flex-wrap gap-1">
-									<Badge variant={sender.enabled ? 'default' : 'outline'}>
-										{sender.enabled ? m.mail_sender_enabled() : m.mail_sender_disabled()}
-									</Badge>
-									{#if sender.hasLogin}<Badge variant="secondary">{m.mail_sender_has_login()}</Badge>{/if}
-									{#if sender.sendsNotices}<Badge variant="secondary">{m.mail_sender_notices()}</Badge>{/if}
-								</div>
-							</Table.Cell>
-							{#if mayWrite}
-								<Table.Cell>
-									<div class="flex flex-wrap justify-end gap-2">
-										<FormDialog
-											action="?/update"
-											label={m.mail_sender_edit()}
-											title={m.mail_sender_edit_title({ name: sender.name })}
-											submit={m.save()}
-											{fields}
-										>
-											{@render senderFields(`edit-${sender.id}`, sender)}
-										</FormDialog>
-										<FormDialog
-											action="?/login"
-											label={m.mail_sender_set_login()}
-											title={m.mail_sender_set_login_title({ name: sender.name })}
-											submit={m.save()}
-											{fields}
-										>
-											{@render loginFields(`login-${sender.id}`, true)}
-										</FormDialog>
-										{#if sender.hasLogin}
-											<ConfirmForm
-												action="?/login"
-												label={m.mail_sender_remove_login()}
-												title={m.mail_sender_remove_login_title({ name: sender.name })}
-												description={m.mail_sender_remove_login_description()}
-												{fields}
-											/>
-										{/if}
-										<FormDialog
-											action="?/test"
-											label={m.mail_sender_test()}
-											title={m.mail_sender_test_title({ name: sender.name })}
-											description={m.mail_sender_test_description()}
-											submit={m.mail_sender_test_send()}
-											{fields}
-										>
-											<Field.Field>
-												<Field.FieldLabel for="test-{sender.id}">{m.mail_sender_test_to()}</Field.FieldLabel>
-												<Input id="test-{sender.id}" name="to_address" type="email" autocomplete="off" required />
-											</Field.Field>
-										</FormDialog>
-										{#if sender.enabled}
-											<ConfirmForm
-												action="?/enable"
-												label={m.mail_sender_disable()}
-												title={m.mail_sender_disable_title({ name: sender.name })}
-												description={m.mail_sender_disable_description()}
-												fields={{ id: sender.id, enabled: 'false' }}
-											/>
-										{:else}
-											<ConfirmForm
-												action="?/enable"
-												label={m.mail_sender_enable()}
-												title={m.mail_sender_enable_title({ name: sender.name })}
-												description={m.mail_sender_enable_description()}
-												fields={{ id: sender.id, enabled: 'true' }}
-												variant="outline"
-											/>
-										{/if}
-									</div>
-								</Table.Cell>
-							{/if}
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
-		{/if}
+		<Deferred value={data.senders}>
+			{#snippet children(senders)}
+				{#if senders.length === 0}
+					<Empty.Root>
+						<Empty.Header>
+							<Empty.Media variant="icon"><IconMail /></Empty.Media>
+							<Empty.Title>{m.mail_senders_none()}</Empty.Title>
+						</Empty.Header>
+					</Empty.Root>
+				{:else}
+					<Table.Root>
+						<Table.Header>
+							<Table.Row>
+								<Table.Head>{m.mail_sender_name()}</Table.Head>
+								<Table.Head>{m.mail_sender_address()}</Table.Head>
+								<Table.Head>{m.mail_sender_server()}</Table.Head>
+								<Table.Head>{m.mail_sender_remark()}</Table.Head>
+								<Table.Head><span class="sr-only">{m.members_state()}</span></Table.Head>
+								{#if mayWrite}<Table.Head><span class="sr-only">{m.actions()}</span></Table.Head>{/if}
+							</Table.Row>
+						</Table.Header>
+						<Table.Body>
+							{#each senders as sender (sender.id)}
+								{@const fields = { id: sender.id }}
+								<Table.Row>
+									<Table.Cell class="font-medium">{sender.name}</Table.Cell>
+									<Table.Cell>{sender.address}</Table.Cell>
+									<Table.Cell class="text-muted-foreground">
+										{sender.host}:{sender.port}
+										{#if sender.tlsMode !== null}· {TLS[sender.tlsMode]()}{/if}
+									</Table.Cell>
+									<Table.Cell class="text-muted-foreground">{sender.remark}</Table.Cell>
+									<Table.Cell>
+										<div class="flex flex-wrap gap-1">
+											<Badge variant={sender.enabled ? 'default' : 'outline'}>
+												{sender.enabled ? m.mail_sender_enabled() : m.mail_sender_disabled()}
+											</Badge>
+											{#if sender.hasLogin}<Badge variant="secondary">{m.mail_sender_has_login()}</Badge>{/if}
+											{#if sender.sendsNotices}<Badge variant="secondary">{m.mail_sender_notices()}</Badge>{/if}
+										</div>
+									</Table.Cell>
+									{#if mayWrite}
+										<Table.Cell>
+											<div class="flex flex-wrap justify-end gap-2">
+												<FormDialog
+													action="?/update"
+													label={m.mail_sender_edit()}
+													title={m.mail_sender_edit_title({ name: sender.name })}
+													submit={m.save()}
+													{fields}
+												>
+													{@render senderFields(`edit-${sender.id}`, sender)}
+												</FormDialog>
+												<FormDialog
+													action="?/login"
+													label={m.mail_sender_set_login()}
+													title={m.mail_sender_set_login_title({ name: sender.name })}
+													submit={m.save()}
+													{fields}
+												>
+													{@render loginFields(`login-${sender.id}`, true)}
+												</FormDialog>
+												{#if sender.hasLogin}
+													<ConfirmForm
+														action="?/login"
+														label={m.mail_sender_remove_login()}
+														title={m.mail_sender_remove_login_title({ name: sender.name })}
+														description={m.mail_sender_remove_login_description()}
+														{fields}
+													/>
+												{/if}
+												<FormDialog
+													action="?/test"
+													label={m.mail_sender_test()}
+													title={m.mail_sender_test_title({ name: sender.name })}
+													description={m.mail_sender_test_description()}
+													submit={m.mail_sender_test_send()}
+													{fields}
+												>
+													<Field.Field>
+														<Field.FieldLabel for="test-{sender.id}">{m.mail_sender_test_to()}</Field.FieldLabel>
+														<Input id="test-{sender.id}" name="to_address" type="email" autocomplete="off" required />
+													</Field.Field>
+												</FormDialog>
+												{#if sender.enabled}
+													<ConfirmForm
+														action="?/enable"
+														label={m.mail_sender_disable()}
+														title={m.mail_sender_disable_title({ name: sender.name })}
+														description={m.mail_sender_disable_description()}
+														fields={{ id: sender.id, enabled: 'false' }}
+													/>
+												{:else}
+													<ConfirmForm
+														action="?/enable"
+														label={m.mail_sender_enable()}
+														title={m.mail_sender_enable_title({ name: sender.name })}
+														description={m.mail_sender_enable_description()}
+														fields={{ id: sender.id, enabled: 'true' }}
+														variant="outline"
+													/>
+												{/if}
+											</div>
+										</Table.Cell>
+									{/if}
+								</Table.Row>
+							{/each}
+						</Table.Body>
+					</Table.Root>
+				{/if}
+			{/snippet}
+		</Deferred>
 	</section>
 </div>

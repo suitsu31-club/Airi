@@ -17,35 +17,38 @@ function requestView(request: JoinRequest) {
  * The pending requests of `?group=`, a page at a time. Without it, those of
  * every group that accepts requests and whose requests the member may
  * decide; a group that stopped accepting them is reached from its page.
+ * The requests stream in after the page.
  */
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const joinRequests = locals.grpc.api(JoinRequestServiceDefinition);
 	const groupId = url.searchParams.get('group');
 	if (groupId) {
-		const [group, listed] = await Promise.all([
-			required(locals.grpc.api(GroupServiceDefinition).getGroup({ groupId })),
-			required(joinRequests.listGroupJoinRequests({ groupId, page: pageOf(url) }))
-		]);
+		const group = await required(locals.grpc.api(GroupServiceDefinition).getGroup({ groupId }));
 		return {
 			group: { id: group.id, name: group.name },
-			groups: [{ id: group.id, name: group.name, requests: listed.requests.map(requestView), more: false }],
-			nextPage: listed.nextPageToken || null
+			listing: required(joinRequests.listGroupJoinRequests({ groupId, page: pageOf(url) })).then((listed) => ({
+				groups: [{ id: group.id, name: group.name, requests: listed.requests.map(requestView), more: false }],
+				nextPage: listed.nextPageToken || null
+			}))
 		};
 	}
-	const joinable = await required(joinRequests.listJoinableGroups({ page: pageOf(url) }));
-	const lists = await Promise.all(
-		joinable.groups.map(({ id }) =>
-			allowed(joinRequests.listGroupJoinRequests({ groupId: id, page: { pageSize: PAGE_SIZE, pageToken: '' } }))
-		)
-	);
 	return {
 		group: null,
-		groups: joinable.groups.flatMap(({ id, name }, i) => {
-			const list = lists[i];
-			if (list === null || list.requests.length === 0) return [];
-			return [{ id, name, requests: list.requests.map(requestView), more: list.nextPageToken !== '' }];
-		}),
-		nextPage: joinable.nextPageToken || null
+		listing: required(joinRequests.listJoinableGroups({ page: pageOf(url) })).then(async (joinable) => {
+			const lists = await Promise.all(
+				joinable.groups.map(({ id }) =>
+					allowed(joinRequests.listGroupJoinRequests({ groupId: id, page: { pageSize: PAGE_SIZE, pageToken: '' } }))
+				)
+			);
+			return {
+				groups: joinable.groups.flatMap(({ id, name }, i) => {
+					const list = lists[i];
+					if (list === null || list.requests.length === 0) return [];
+					return [{ id, name, requests: list.requests.map(requestView), more: list.nextPageToken !== '' }];
+				}),
+				nextPage: joinable.nextPageToken || null
+			};
+		})
 	};
 };
 

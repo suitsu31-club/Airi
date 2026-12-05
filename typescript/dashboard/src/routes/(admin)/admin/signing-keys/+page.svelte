@@ -3,18 +3,17 @@
 	import { can } from '#lib/abilities.js';
 	import { formatDate } from '#lib/admin.js';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
-	import FormAlert from '#lib/components/form-alert.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import Deferred from '#lib/components/deferred.svelte';
 	import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const mayWrite = $derived(can(data.abilities, 'connection.signing_keys.write'));
-	const rotated = $derived(form && 'done' in form && form.done === 'rotated');
 
 	const LABELS = {
 		pending: m.signing_keys_state_pending,
@@ -28,6 +27,11 @@
 		retiring: 'outline',
 		retired: 'outline'
 	};
+
+	toastResults(
+		() => form,
+		() => m.signing_keys_rotated()
+	);
 </script>
 
 <div class="flex flex-col gap-6">
@@ -49,58 +53,57 @@
 		{/if}
 	</div>
 
-	<FormAlert {form} />
-	{#if rotated}
-		<Alert.Root><Alert.Description>{m.signing_keys_rotated()}</Alert.Description></Alert.Root>
-	{/if}
-
-	{#if data.keys.length === 0}
-		<Empty.Root>
-			<Empty.Header>
-				<Empty.Media variant="icon"><IconKey /></Empty.Media>
-				<Empty.Title>{m.signing_keys_none()}</Empty.Title>
-			</Empty.Header>
-		</Empty.Root>
-	{:else}
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.signing_keys_kid()}</Table.Head>
-					<Table.Head>{m.signing_keys_state()}</Table.Head>
-					<Table.Head>{m.created_at()}</Table.Head>
-					<Table.Head>{m.signing_keys_activated()}</Table.Head>
-					<Table.Head>{m.signing_keys_retired()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each data.keys as key (key.id)}
-					<Table.Row>
-						<Table.Cell><code class="text-xs">{key.id}</code></Table.Cell>
-						<Table.Cell>
-							{#if key.state !== null}
-								<Badge variant={VARIANTS[key.state]}>{LABELS[key.state]()}</Badge>
-							{/if}
-						</Table.Cell>
-						<Table.Cell class="text-muted-foreground">
-							{key.createdAt ? formatDate(key.createdAt) : ''}
-						</Table.Cell>
-						<Table.Cell class="text-muted-foreground">
-							{#if key.activatedAt}
-								{formatDate(key.activatedAt)}
-							{:else if key.activatesAt}
-								{m.signing_keys_scheduled({ date: formatDate(key.activatesAt) })}
-							{/if}
-						</Table.Cell>
-						<Table.Cell class="text-muted-foreground">
-							{#if key.retiredAt}
-								{formatDate(key.retiredAt)}
-							{:else if key.retireAt}
-								{m.signing_keys_scheduled({ date: formatDate(key.retireAt) })}
-							{/if}
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	{/if}
+	<Deferred value={data.keys}>
+		{#snippet children(keys)}
+			{#if keys.length === 0}
+				<Empty.Root>
+					<Empty.Header>
+						<Empty.Media variant="icon"><IconKey /></Empty.Media>
+						<Empty.Title>{m.signing_keys_none()}</Empty.Title>
+					</Empty.Header>
+				</Empty.Root>
+			{:else}
+				<Table.Root>
+					<Table.Header>
+						<Table.Row>
+							<Table.Head>{m.signing_keys_kid()}</Table.Head>
+							<Table.Head>{m.signing_keys_state()}</Table.Head>
+							<Table.Head>{m.created_at()}</Table.Head>
+							<Table.Head>{m.signing_keys_activated()}</Table.Head>
+							<Table.Head>{m.signing_keys_retired()}</Table.Head>
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
+						{#each keys as key (key.id)}
+							<Table.Row>
+								<Table.Cell><code class="text-xs">{key.id}</code></Table.Cell>
+								<Table.Cell>
+									{#if key.state !== null}
+										<Badge variant={VARIANTS[key.state]}>{LABELS[key.state]()}</Badge>
+									{/if}
+								</Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									{key.createdAt ? formatDate(key.createdAt) : ''}
+								</Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									{#if key.activatedAt}
+										{formatDate(key.activatedAt)}
+									{:else if key.activatesAt}
+										{m.signing_keys_scheduled({ date: formatDate(key.activatesAt) })}
+									{/if}
+								</Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									{#if key.retiredAt}
+										{formatDate(key.retiredAt)}
+									{:else if key.retireAt}
+										{m.signing_keys_scheduled({ date: formatDate(key.retireAt) })}
+									{/if}
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			{/if}
+		{/snippet}
+	</Deferred>
 </div>
