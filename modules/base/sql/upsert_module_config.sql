@@ -6,6 +6,6 @@ WITH "upserted" AS (
         "last_updated_at" = now() AT TIME ZONE 'UTC'
     RETURNING "key", "last_updated_at"
 )
-INSERT INTO "base"."audit_record" ("id", "occurred_at", "action", "details")
-SELECT $3, "last_updated_at", 'base.config.changed', jsonb_build_object('key', "key")
+INSERT INTO "base"."audit_record" ("id", "occurred_at", "action", "actor_id", "actor_kind", "credential_id", "details")
+SELECT $3, "last_updated_at", 'base.config.changed', $4, $5, $6, jsonb_build_object('key', "key")
 FROM "upserted"

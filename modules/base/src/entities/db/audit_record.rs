@@ -37,7 +37,7 @@ pub struct AuditRecordEntity {
 impl Entity for AuditRecordEntity {}
 
 /// The `"<x>_kind"` text of `subject`.
-const fn kind(subject: Subject) -> &'static str {
+pub(super) const fn kind(subject: Subject) -> &'static str {
     match subject {
         Subject::Member(_) => "member",
         Subject::ServiceAccount(_) => "service_account",

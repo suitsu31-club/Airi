@@ -36,7 +36,7 @@ use auth::services::upstream::UpstreamService;
 use auth::services::upstream::protocol::ProviderClient;
 use auth::services::upstream::provider::UpstreamProviderService;
 use base::entities::redis::RedisDb;
-use base::services::config::ConfigLoader;
+use base::services::config::{ConfigLoader, ConfigUpdater};
 use clap::ValueEnum;
 use connection::services::application::ApplicationService;
 use connection::services::authorization::AuthorizationService;
@@ -161,6 +161,7 @@ pub type Services = registry![
     MailerService,
     MailDeliveryService,
     // base
+    ConfigUpdater,
     ConfigLoader,
     // shared dependencies
     Publisher,
@@ -192,6 +193,12 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
     .compose_subservice(|s| {
         ConfigLoader::new(
             s.provide::<Db<PgSource, ReadOnly>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        ConfigUpdater::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
             s.provide::<RedisDb<ReadWrite>, _>().clone(),
         )
     })

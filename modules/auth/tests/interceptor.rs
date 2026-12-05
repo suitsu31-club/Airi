@@ -411,6 +411,7 @@ async fn a_root_holder_is_rejected_while_root_sign_in_is_forbidden(pool: PgPool)
     env.updater
         .process(UpdateConfig {
             value: PolicyConfig::default(),
+            by: None,
         })
         .await
         .unwrap();
@@ -425,6 +426,7 @@ async fn a_root_holder_is_rejected_while_root_sign_in_is_forbidden(pool: PgPool)
                 permit_root_sign_in: false,
                 ..PolicyConfig::default()
             },
+            by: None,
         })
         .await
         .unwrap();
@@ -433,6 +435,7 @@ async fn a_root_holder_is_rejected_while_root_sign_in_is_forbidden(pool: PgPool)
     env.updater
         .process(UpdateConfig {
             value: PolicyConfig::default(),
+            by: None,
         })
         .await
         .unwrap();

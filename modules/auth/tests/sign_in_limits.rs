@@ -112,7 +112,10 @@ async fn failures_until_locked(sign_in: &SignInService, tries: u32) -> Option<u3
 async fn the_setting_decides_how_many_failures_lock_and_whether_any_does(pool: PgPool) {
     let (sign_in, updater) = services(&pool).await;
     let set = async |value: FailToBanConfig| {
-        updater.process(UpdateConfig { value }).await.unwrap();
+        updater
+            .process(UpdateConfig { value, by: None })
+            .await
+            .unwrap();
     };
 
     set(FailToBanConfig {
