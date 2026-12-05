@@ -1,0 +1,43 @@
+import type { RequestEvent } from '@sveltejs/kit';
+import { MemberServiceDefinition, type Member } from 'app-protobuf/membership/api/member';
+import { ClientError, Status, type Backend, type Clients, type EndUser } from 'grpc-client';
+
+/**
+ * The session cookie. `auth` owns its name and format
+ * (`modules/auth/src/rpc/http/mod.rs`), because Rust reads it too: `ses_`
+ * and 43 base64url characters, `HttpOnly; Secure; SameSite=Lax; Path=/`.
+ */
+export const SESSION_COOKIE = '__Host-airi_session';
+
+const SESSION_TOKEN = /^ses_[A-Za-z0-9_-]{43}$/;
+
+/** The signed-in member of a request, and the clients that call app-server for it. */
+export interface Session {
+	member: Member | null;
+	grpc: Clients;
+}
+
+/**
+ * Resolve the request's session cookie. A cookie app-server no longer accepts
+ * (expired, revoked, or its member inactive) is cleared, and the request
+ * goes on signed out; any other failure is the request's.
+ */
+export async function resolveSession(backend: Backend, event: RequestEvent): Promise<Session> {
+	const user: EndUser = {
+		ip: event.getClientAddress(),
+		userAgent: event.request.headers.get('user-agent') ?? undefined
+	};
+	const token = event.cookies.get(SESSION_COOKIE);
+	if (token === undefined || !SESSION_TOKEN.test(token)) return { member: null, grpc: backend.as(user) };
+
+	const grpc = backend.as({ ...user, sessionToken: token });
+	try {
+		return { member: await grpc.api(MemberServiceDefinition).getSelf({}), grpc };
+	} catch (error) {
+		if (!(error instanceof ClientError && error.code === Status.UNAUTHENTICATED)) throw error;
+		// `__Host-` needs `Secure` and `Path=/` on the removal too.
+		event.cookies.delete(SESSION_COOKIE, { path: '/', secure: true });
+		return { member: null, grpc: backend.as(user) };
+	}
+}
+
