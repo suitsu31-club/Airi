@@ -40,7 +40,7 @@ Every setting is a flag or an environment variable (`app-server --help`).
 | `HEALTH_LISTEN` | `0.0.0.0:8080` | HTTP probes, served in every mode. |
 | `SHUTDOWN_TIMEOUT_SECS` | `30` | Time the workers get to drain after SIGTERM. |
 | `LOG_FORMAT` | `text` | `text` or `json`; the filter is `RUST_LOG` (default `info`). |
-| `MAILER_SECRET_KEY` | unset | Read by the `mailer` module: the key of the SMTP credentials. |
+| `MAILER_SECRET_KEY` | unset | The key of every secret stored encrypted: 32 bytes in standard base64. Read by `mailer` for the SMTP credentials and by `auth` for the upstream providers' client secrets; without it, neither can be stored or used. |
 
 `app-server` neither migrates the database nor creates the Iggy stream and
 topics. `manage-tool` will provision them (#6); until then, apply
@@ -78,11 +78,12 @@ forwards the end user's session token, when there is one, as
 ## HTTP listener
 
 Endpoints an external specification defines (OIDC discovery, JWKS,
-authorization, …) are plain HTTP handlers in a module's `rpc` layer, with no
-proto, served on `HTTP_LISTEN`. Publish it on the web origin's host through
-a reverse proxy, so the browser sends it the `__Host-` session cookie. Paths
-are relative to the listener root; a proxy may strip a path prefix the
-issuer URL carries.
+authorization, the upstream providers' OAuth callback `/upstream/callback`,
+…) are plain HTTP handlers in a module's `rpc` layer, with no proto, served
+on `HTTP_LISTEN`. Publish it on the web origin's host through a reverse
+proxy, so the browser sends it the `__Host-` cookies (the session, and the
+binding of an upstream sign-in to its browser). Paths are relative to the
+listener root; a proxy may strip a path prefix the issuer URL carries.
 
 ## Health
 

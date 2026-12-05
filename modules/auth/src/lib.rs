@@ -22,6 +22,13 @@
 //!   it in, as one factor, and reset a forgotten password that way; a
 //!   link opened in another browser asks to confirm first; a code mailed to
 //!   an unverified contact address verifies it;
+//! - **upstream providers**: an account at an OpenID provider, Google,
+//!   GitHub or Discord ([`UpstreamService`](services::upstream::UpstreamService))
+//!   signs in the member it is linked to, through the authorization code
+//!   flow with PKCE, bound to the browser that began it; an invited member
+//!   enrols one as its first credential; administrators configure the
+//!   providers at run time
+//!   ([`UpstreamProviderService`](services::upstream::provider::UpstreamProviderService));
 //! - **service-account secrets**: a service account holds named secrets,
 //!   each with an optional expiry, rotated with an overlap;
 //! - **the Caller layer**: [`AuthLayer`](rpc::interceptor::AuthLayer)
@@ -32,20 +39,22 @@
 //!
 //! - [`entities`] — the `auth` tables ([`entities::db`]), the credential
 //!   caches, the sign-in flow's state, the passkey ceremonies, the TOTP
-//!   enrolments and the mailed codes ([`entities::redis`]).
+//!   enrolments, the mailed codes and the upstream authorizations
+//!   ([`entities::redis`]).
 //! - [`services`] — the operations, and the
 //!   [`Authenticator`](services::authenticate::Authenticator).
-//! - [`rpc`] — the gRPC services of both classes and the Caller layer.
+//! - [`rpc`] — the gRPC services of both classes, the Caller layer, the
+//!   cookies and the upstream providers' HTTP callback.
 //! - [`events`] — sessions that ended, identifiers that were locked,
 //!   passwords that were set and codes to mail, for other modules.
 //! - [`hooks`] — the reaction to the member lifecycle, and the cleanup job.
 //! - [`config`] — session lifetimes, the sign-in policy, the limits on
-//!   failed attempts, the password rule and hashing cost, and the limits on
-//!   mailed codes.
+//!   failed attempts, the password rule and hashing cost, the limits on
+//!   mailed codes, and the upstream redirection URI.
 //! - [`permissions`] — the permissions this module checks.
 //! - [`utils`] — tokens, methods and their factors, credential names,
-//!   passwords, TOTP, recovery and email codes, return targets, and time
-//!   conversion.
+//!   passwords, TOTP, recovery and email codes, return targets, time
+//!   conversion, and the I/O-free parts of upstream sign-in.
 //!
 //! See `AGENTS.md` at the workspace root for the full authoring guide.
 

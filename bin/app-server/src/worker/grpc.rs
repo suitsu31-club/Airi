@@ -27,11 +27,14 @@ use app_protobuf::auth::api::password_service_server::PasswordServiceServer;
 use app_protobuf::auth::api::service_account_secret_service_server::ServiceAccountSecretServiceServer;
 use app_protobuf::auth::api::session_service_server::SessionServiceServer;
 use app_protobuf::auth::api::totp_service_server::TotpServiceServer;
+use app_protobuf::auth::api::upstream_identity_service_server::UpstreamIdentityServiceServer;
+use app_protobuf::auth::api::upstream_provider_service_server::UpstreamProviderServiceServer;
 use app_protobuf::auth::edge::email_code_sign_in_service_server::EmailCodeSignInServiceServer;
 use app_protobuf::auth::edge::passkey_sign_in_service_server::PasskeySignInServiceServer;
 use app_protobuf::auth::edge::password_sign_in_service_server::PasswordSignInServiceServer;
 use app_protobuf::auth::edge::sign_in_service_server::SignInServiceServer;
 use app_protobuf::auth::edge::totp_sign_in_service_server::TotpSignInServiceServer;
+use app_protobuf::auth::edge::upstream_sign_in_service_server::UpstreamSignInServiceServer;
 use app_protobuf::connection::api::application_service_server::ApplicationServiceServer;
 use app_protobuf::connection::api::signing_key_service_server::SigningKeyServiceServer;
 use app_protobuf::connection::edge::authorization_service_server::AuthorizationServiceServer;
@@ -47,9 +50,11 @@ use app_protobuf::notification::api::inbox_service_server::InboxServiceServer;
 use app_protobuf::notification::api::preference_service_server::PreferenceServiceServer;
 use auth::rpc::api::{
     ContactVerificationRpc, PasskeyRpc, PasswordRpc, ServiceAccountSecretRpc, SessionRpc, TotpRpc,
+    UpstreamIdentityRpc, UpstreamProviderRpc,
 };
 use auth::rpc::edge::{
     EmailCodeSignInRpc, PasskeySignInRpc, PasswordSignInRpc, SignInRpc, TotpSignInRpc,
+    UpstreamSignInRpc,
 };
 use auth::rpc::interceptor::AuthLayer;
 use auth::services::authenticate::Authenticator;
@@ -60,6 +65,8 @@ use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
 use auth::services::sign_in::SignInService;
 use auth::services::totp::TotpService;
+use auth::services::upstream::UpstreamService;
+use auth::services::upstream::provider::UpstreamProviderService;
 use base::rpc::edge::EdgeAuth;
 use connection::rpc::api::{ApplicationRpc, SigningKeyRpc};
 use connection::rpc::edge::AuthorizationEdgeRpc;
@@ -223,6 +230,18 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })
+        .compose_grpc_service(|s| {
+            UpstreamIdentityServiceServer::new(UpstreamIdentityRpc::new(
+                s.provide::<UpstreamService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            UpstreamProviderServiceServer::new(UpstreamProviderRpc::new(
+                s.provide::<UpstreamProviderService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
         // connection
         .compose_grpc_service(|s| {
             ApplicationServiceServer::new(ApplicationRpc::new(
@@ -292,6 +311,12 @@ fn edge_router(services: &Services, health: &HealthCheck, auth: EdgeAuth) -> Rou
         .compose_grpc_service(|s| {
             EmailCodeSignInServiceServer::new(EmailCodeSignInRpc::new(
                 s.provide::<EmailCodeService, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            UpstreamSignInServiceServer::new(UpstreamSignInRpc::new(
+                s.provide::<UpstreamService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
             ))
         })
         // connection

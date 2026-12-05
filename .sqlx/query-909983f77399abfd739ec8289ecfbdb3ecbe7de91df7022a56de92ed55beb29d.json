@@ -1,0 +1,144 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO \"auth\".\"upstream_provider\"\n                (\"id\", \"kind\", \"display_name\", \"issuer\", \"client_id\", \"client_secret_encrypted\",\n                 \"link_by_verified_email\", \"enabled\", \"created_at\", \"updated_at\")\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)\n            RETURNING\n                \"id\" AS \"id: UpstreamProviderId\", \"kind\" AS \"kind: UpstreamKind\",\n                \"display_name\", \"issuer\", \"client_id\",\n                \"client_secret_encrypted\" AS \"client_secret_encrypted: ClientSecret\",\n                \"link_by_verified_email\", \"enabled\", \"created_at\", \"updated_at\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: UpstreamProviderId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "auth.upstream_provider",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: UpstreamKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth.upstream_provider",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth.upstream_provider",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "issuer",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth.upstream_provider",
+            "name": "issuer"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "client_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth.upstream_provider",
+            "name": "client_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "client_secret_encrypted: ClientSecret",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "auth.upstream_provider",
+            "name": "client_secret_encrypted"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "link_by_verified_email",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "auth.upstream_provider",
+            "name": "link_by_verified_email"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "auth.upstream_provider",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.upstream_provider",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "auth.upstream_provider",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Bool",
+        "Bool",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "909983f77399abfd739ec8289ecfbdb3ecbe7de91df7022a56de92ed55beb29d"
+}

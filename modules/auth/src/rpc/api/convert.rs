@@ -1,9 +1,12 @@
 //! Conversions between the wire types of `app.auth.api` and the domain
 //! types of the services. Every malformed value is [`Error::InvalidInput`].
 
+use crate::entities::db::upstream_provider::UpstreamKind;
 use crate::services::passkey::PasskeyView;
 use crate::services::secret::SecretView;
 use crate::services::session::SessionView;
+use crate::services::upstream::IdentityView;
+use crate::services::upstream::provider::ProviderView;
 use app_protobuf::auth::api as pb;
 use base::Error;
 use base::rpc::convert::timestamp;
@@ -87,6 +90,44 @@ pub(crate) fn passkey(passkey: PasskeyView) -> pb::Passkey {
         last_used_at: passkey.last_used_at.map(timestamp),
         backup_eligible: passkey.backup_eligible,
         backed_up: passkey.backup_state,
+    }
+}
+
+/// The wire form of a provider's kind.
+pub(crate) const fn upstream_kind_proto(kind: UpstreamKind) -> pb::UpstreamProviderKind {
+    match kind {
+        UpstreamKind::Oidc => pb::UpstreamProviderKind::Oidc,
+        UpstreamKind::Google => pb::UpstreamProviderKind::Google,
+        UpstreamKind::Github => pb::UpstreamProviderKind::Github,
+        UpstreamKind::Discord => pb::UpstreamProviderKind::Discord,
+    }
+}
+
+/// The wire form of an upstream provider, without its client secret.
+pub(crate) fn upstream_provider(provider: ProviderView) -> pb::UpstreamProvider {
+    pb::UpstreamProvider {
+        id: provider.id.0.to_string(),
+        kind: upstream_kind_proto(provider.kind).into(),
+        display_name: provider.display_name,
+        issuer: provider.issuer,
+        client_id: provider.client_id,
+        link_by_verified_email: provider.link_by_verified_email,
+        enabled: provider.enabled,
+        created_at: Some(timestamp(provider.created_at)),
+        updated_at: Some(timestamp(provider.updated_at)),
+    }
+}
+
+/// The wire form of a linked upstream account.
+pub(crate) fn upstream_identity(identity: IdentityView) -> pb::UpstreamIdentity {
+    pb::UpstreamIdentity {
+        id: identity.id.to_string(),
+        provider_id: identity.provider_id.0.to_string(),
+        provider_kind: upstream_kind_proto(identity.provider_kind).into(),
+        provider_display_name: identity.provider_display_name,
+        label: identity.label,
+        created_at: Some(timestamp(identity.created_at)),
+        last_used_at: identity.last_used_at.map(timestamp),
     }
 }
 

@@ -10,6 +10,8 @@ pub const PERMISSIONS: &[PermissionSpec] = &[
     PermissionSpec::of::<WriteSessions>(),
     PermissionSpec::of::<ReadServiceAccountSecrets>(),
     PermissionSpec::of::<WriteServiceAccountSecrets>(),
+    PermissionSpec::of::<ReadUpstreamProviders>(),
+    PermissionSpec::of::<WriteUpstreamProviders>(),
 ];
 
 /// A unit type implementing [`Permission`], documented with its description.
@@ -60,4 +62,20 @@ permission!(
     Write,
     IdentityAdmin,
     "Issue, rotate and revoke a service account's secrets."
+);
+permission!(
+    ReadUpstreamProviders,
+    "auth.upstream_providers.read",
+    Organization,
+    Read,
+    IdentityAdmin,
+    "List the upstream identity providers members sign in through, with their settings."
+);
+permission!(
+    WriteUpstreamProviders,
+    "auth.upstream_providers.write",
+    Organization,
+    Write,
+    IdentityAdmin,
+    "Add, change, disable and delete upstream identity providers, and set their client secrets."
 );

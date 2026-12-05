@@ -30,6 +30,9 @@ use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
 use auth::services::sign_in::SignInService;
 use auth::services::totp::TotpService;
+use auth::services::upstream::UpstreamService;
+use auth::services::upstream::protocol::ProviderClient;
+use auth::services::upstream::provider::UpstreamProviderService;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use clap::ValueEnum;
@@ -128,6 +131,8 @@ pub type Services = registry![
     ClientSecretService,
     ApplicationService,
     // auth
+    UpstreamProviderService,
+    UpstreamService,
     EmailCodeService,
     TotpService,
     PasswordService,
@@ -162,9 +167,12 @@ pub type Services = registry![
 
 /// Build every module's services from the shared dependencies.
 pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
-    let mailer_secret_key = secret_key_from_env()
+    // The key of every secret stored encrypted: SMTP credentials and
+    // upstream client secrets.
+    let secret_key = secret_key_from_env()
         .context("reading MAILER_SECRET_KEY")?
         .map(Arc::new);
+    let upstream_client = ProviderClient::new().context("building the upstream HTTP client")?;
 
     let services = ServiceBuilder::new(Db::<PgSource, ReadWrite>::new(PgSource::new(
         deps.pg.clone(),
@@ -189,7 +197,7 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
             s.provide::<Publisher, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
-            mailer_secret_key,
+            secret_key.clone(),
         )
     })
     .compose_subservice(|s| {
@@ -343,6 +351,24 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<SignInService, _>().clone(),
             s.provide::<MembershipQueryService, _>().clone(),
             s.provide::<MemberService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        UpstreamService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<SignInService, _>().clone(),
+            s.provide::<MembershipQueryService, _>().clone(),
+            s.provide::<MemberService, _>().clone(),
+            upstream_client,
+            secret_key.clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        UpstreamProviderService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            secret_key,
         )
     })
     // connection

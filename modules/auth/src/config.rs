@@ -14,6 +14,7 @@ pub const CONFIGS: &[ConfigEntry] = &[
     ConfigEntry::of::<FailToBanConfig>(),
     ConfigEntry::of::<PasswordConfig>(),
     ConfigEntry::of::<EmailCodeConfig>(),
+    ConfigEntry::of::<UpstreamConfig>(),
 ];
 
 /// `@auth/session`: how long a session lives.
@@ -234,4 +235,35 @@ impl Default for EmailCodeConfig {
 impl ModuleConfig for EmailCodeConfig {
     const CONFIG_PREFIX: &'static str = "@auth";
     const CONFIG_KEY: &'static str = "email_code";
+}
+
+/// `@auth/upstream`: where upstream providers send the browser back.
+///
+/// The providers themselves are rows an administrator manages
+/// (`app.auth.api.UpstreamProviderService`), not settings.
+#[derive(Debug, Clone, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct UpstreamConfig {
+    /// The redirection URI registered with every provider: the public
+    /// `http` listener's `/upstream/callback`, as browsers reach it. Its host
+    /// must be `@base/site_metadata`'s `web_origin` host, so the browser
+    /// sends the cookie that binds an authorization to it there (a reverse
+    /// proxy routes the path to the listener); an authorization refuses to
+    /// begin otherwise. Changing it strands the authorizations in progress.
+    pub redirect_uri: String,
+}
+
+impl Default for UpstreamConfig {
+    fn default() -> Self {
+        Self {
+            // The default `HTTP_LISTEN` port on the development machine,
+            // the host of the default `web_origin`.
+            redirect_uri: "http://localhost:8000/upstream/callback".to_owned(),
+        }
+    }
+}
+
+impl ModuleConfig for UpstreamConfig {
+    const CONFIG_PREFIX: &'static str = "@auth";
+    const CONFIG_KEY: &'static str = "upstream";
 }

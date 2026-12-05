@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package app.auth.api;
+
+import "auth/api/upstream_provider.proto";
+import "google/protobuf/timestamp.proto";
+
+// The caller's own accounts at upstream providers. IDs are UUID strings.
+// Linking one goes through the browser:
+// app.auth.edge.UpstreamSignInService/BeginUpstreamLink.
+//
+// A service account has none: INVALID_ARGUMENT. Unlinking needs an
+// authentication within the last five minutes: FAILED_PRECONDITION
+// `step-up required` otherwise.
+service UpstreamIdentityService {
+  // The caller's linked accounts, oldest first.
+  rpc ListUpstreamIdentities(ListUpstreamIdentitiesRequest) returns (ListUpstreamIdentitiesResponse);
+  // FAILED_PRECONDITION when it is the caller's last way to sign in (no
+  // other link, passkey or password).
+  rpc UnlinkUpstreamIdentity(UnlinkUpstreamIdentityRequest) returns (UnlinkUpstreamIdentityResponse);
+}
+
+message UpstreamIdentity {
+  string id = 1;
+  string provider_id = 2;
+  UpstreamProviderKind provider_kind = 3;
+  string provider_display_name = 4;
+  // What the provider called the account at its last sign-in: a username or
+  // an address. Unset when it gave none.
+  optional string label = 5;
+  google.protobuf.Timestamp created_at = 6;
+  // Unset: never used to sign in since it was linked.
+  google.protobuf.Timestamp last_used_at = 7;
+}
+
+message ListUpstreamIdentitiesRequest {}
+message ListUpstreamIdentitiesResponse { repeated UpstreamIdentity identities = 1; }
+message UnlinkUpstreamIdentityRequest { string identity_id = 1; }
+message UnlinkUpstreamIdentityResponse {}

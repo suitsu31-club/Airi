@@ -1,4 +1,6 @@
 //! `MAILER_SECRET_KEY`: the key every SMTP credential is encrypted with.
+//! `app-server` hands the same key to `auth`, which encrypts the upstream
+//! providers' client secrets with it: one key for every secret at rest.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;

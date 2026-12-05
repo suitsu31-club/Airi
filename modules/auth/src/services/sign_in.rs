@@ -23,7 +23,9 @@
 //! Mailed codes (`email_code`, `magic_link`) need two more calls, both for
 //! [`EmailCodeService`](crate::services::email_code::EmailCodeService):
 //! [`PrepareEmailCode`] before a code is drawn, and [`TakeOverFlow`] when a
-//! link opened in another browser moves the flow there.
+//! link opened in another browser moves the flow there. An upstream
+//! provider's callback, which names a flow only by the hash its
+//! authorization kept, begins its attempt with [`ResumeAttempt`].
 //!
 //! **Nothing here tells a visitor whether an identifier exists.** A flow
 //! begins the same way and offers the same methods whatever was typed, and
@@ -244,8 +246,19 @@ pub struct BeginAttempt {
     pub ip: IpAddr,
 }
 
-/// Leave to check one credential. Only [`BeginAttempt`] makes one, so no
-/// result reaches a flow past the limits.
+/// [`BeginAttempt`] on the flow whose ID hashes to `flow`. Not exposed over
+/// RPC: for a method whose check returns through a request that can't
+/// carry the flow's ID (an upstream provider's callback), which kept its
+/// hash instead.
+pub struct ResumeAttempt {
+    pub flow: TokenHash,
+    pub method: SignInMethod,
+    pub ip: IpAddr,
+}
+
+/// Leave to check one credential. Only [`BeginAttempt`] (or
+/// [`ResumeAttempt`]) makes one, so no result reaches a flow past the
+/// limits.
 #[derive(Debug)]
 pub struct Attempt {
     flow: TokenHash,
@@ -667,6 +680,12 @@ impl SignInService {
         self.attempt(flow, &state, input.method, input.ip).await
     }
 
+    async fn resume_attempt(&self, input: ResumeAttempt) -> Result<Attempt, SignInError> {
+        let state = self.flow(&input.flow).await?;
+        self.attempt(input.flow, &state, input.method, input.ip)
+            .await
+    }
+
     async fn prepare_email_code(
         &self,
         input: PrepareEmailCode,
@@ -852,6 +871,16 @@ impl Processor<BeginAttempt> for SignInService {
     #[tracing::instrument(skip_all)]
     async fn process(&self, input: BeginAttempt) -> Result<Attempt, SignInError> {
         logged(self.begin_attempt(input).await)
+    }
+}
+
+impl Processor<ResumeAttempt> for SignInService {
+    type Output = Attempt;
+    type Error = SignInError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: ResumeAttempt) -> Result<Attempt, SignInError> {
+        logged(self.resume_attempt(input).await)
     }
 }
 

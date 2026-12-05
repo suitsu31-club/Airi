@@ -22,13 +22,16 @@
 //! A member registers and removes passkeys only after authenticating within
 //! [`STEP_UP_MAX_AGE_SECS`](crate::services::STEP_UP_MAX_AGE_SECS), and
 //! can't remove its last way to sign in: its last passkey goes only while
-//! it has a password.
+//! it has a password or a linked upstream account.
 
 use crate::entities::db::passkey::{
     DeletePasskey, FindPasskeyByCredentialId, InsertPasskey, ListPasskeysOfMember,
     LockPasskeysOfMember, PasskeyEntity, RecordPasskeyUse, SetPasskeyName,
 };
 use crate::entities::db::password::{FindPassword, PasswordEntity};
+use crate::entities::db::upstream_identity::{
+    LockUpstreamIdentitiesOfMember, UpstreamIdentityEntity,
+};
 use crate::entities::redis::SessionKey;
 use crate::entities::redis::passkey::{
     ASSERTIONS, AUTHENTICATOR_TIMEOUT, PendingCeremony, REGISTRATIONS,
@@ -502,7 +505,7 @@ enum RemoveFlow {
 }
 
 tx_effect! {
-    enum RemoveEffect { write PasskeyEntity, read PasswordEntity }
+    enum RemoveEffect { write PasskeyEntity, write UpstreamIdentityEntity, read PasswordEntity }
 }
 
 impl From<TxEnd<RemoveFlow>> for RemoveFlow {
@@ -531,7 +534,8 @@ impl TxFlow for RemoveFlow {
             end @ Self::End(_) => return tx.end(end).await,
         };
         // Locking every passkey of the member serializes removals, so two
-        // at once can't take the last two.
+        // at once can't take the last two. Unlinking an upstream account
+        // takes the same lock first.
         let (mut tx, locked) = tx.run(LockPasskeysOfMember { member_id: member }).await;
         let locked = match locked {
             Ok(locked) => locked,
@@ -541,11 +545,20 @@ impl TxFlow for RemoveFlow {
             return tx.end(refuse(Error::NotFound.into())).await;
         }
         if locked.len() < 2 {
+            let (next, linked) = tx
+                .run(LockUpstreamIdentitiesOfMember { member_id: member })
+                .await;
+            tx = next;
+            let linked = match linked {
+                Ok(linked) => !linked.is_empty(),
+                Err(error) => return tx.end(refuse(error.into())).await,
+            };
             // A password is never removed, so it needs no lock.
             let (next, password) = tx.run(FindPassword { member_id: member }).await;
             tx = next;
             match password {
                 Ok(Some(_)) => {}
+                Ok(None) if linked => {}
                 Ok(None) => return tx.end(refuse(PasskeyError::LastSignInMethod)).await,
                 Err(error) => return tx.end(refuse(error.into())).await,
             }

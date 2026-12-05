@@ -5,6 +5,8 @@
 use super::Services;
 use crate::settings::Settings;
 use anyhow::Context;
+use auth::rpc::http::UpstreamHttp;
+use auth::services::upstream::UpstreamService;
 use connection::rpc::http::OidcHttp;
 use connection::services::authorization::AuthorizationService;
 use connection::services::oidc_metadata::OidcMetadataService;
@@ -39,4 +41,5 @@ fn router(services: &Services) -> axum::Router {
         services.provide::<AuthorizationService, _>().clone(),
     )
     .router()
+    .merge(UpstreamHttp::new(services.provide::<UpstreamService, _>().clone()).router())
 }

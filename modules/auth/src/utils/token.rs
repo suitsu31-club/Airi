@@ -1,5 +1,6 @@
 //! Bearer tokens: a session token, a service-account secret, the ID of a
-//! sign-in flow, or the token of an emailed link.
+//! sign-in flow, the token of an emailed link, or the `state` of an
+//! upstream authorization and the cookie binding it to its browser.
 //!
 //! A token is its kind's prefix and 32 random bytes in unpadded base64url
 //! (43 characters). Only the [`TokenHash`] of the whole string is stored.
@@ -15,6 +16,10 @@ pub const SERVICE_SECRET_PREFIX: &str = "svc_";
 pub const FLOW_PREFIX: &str = "flw_";
 /// The prefix of the token an emailed link holds.
 pub const MAGIC_LINK_PREFIX: &str = "mln_";
+/// The prefix of the `state` an upstream authorization request carries.
+pub const UPSTREAM_STATE_PREFIX: &str = "ust_";
+/// The prefix of the browser binding of an upstream authorization.
+pub const UPSTREAM_BINDING_PREFIX: &str = "upb_";
 
 /// The BLAKE3 hash of a token: what the database and the caches key it by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, sqlx::Type)]
