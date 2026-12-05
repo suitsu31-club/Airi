@@ -23,7 +23,7 @@ import {
 } from 'nice-grpc';
 
 export { ClientError, Status } from 'nice-grpc';
-export type { Client } from 'nice-grpc';
+export type { Client, Metadata } from 'nice-grpc';
 
 /** Where app-server listens, and the secret its edge listener checks. */
 export interface BackendConfig {
@@ -109,4 +109,23 @@ const HTTP_STATUS: Record<Status, number> = {
 /** The HTTP status of a gRPC status, as `google.rpc.Code` documents it. */
 export function httpStatus(code: Status): number {
 	return HTTP_STATUS[code];
+}
+
+/**
+ * The seconds app-server asks to wait, from the `retry-after` trailer it
+ * sends with RESOURCE_EXHAUSTED (`base::rpc::RETRY_AFTER_METADATA`). Pass
+ * {@link RetryAfter.options} to the call, and read {@link RetryAfter.seconds}
+ * after it failed: `undefined` when app-server said nothing, or waiting
+ * won't help.
+ */
+export class RetryAfter {
+	seconds: number | undefined;
+
+	readonly options = {
+		onTrailer: (trailer: Metadata) => {
+			const value = trailer.get('retry-after');
+			const seconds = value === undefined ? Number.NaN : Number.parseInt(value, 10);
+			this.seconds = Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+		}
+	};
 }
