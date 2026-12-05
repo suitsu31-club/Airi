@@ -24,8 +24,7 @@
 <section class="flex flex-col gap-4">
 	<div class="flex items-center gap-3">
 		<h2 class="text-xl font-semibold">{m.group_tab_members()}</h2>
-		<!-- Naming the member takes a member lookup: `membership.members.read`. -->
-		{#if mayWrite && can(data.abilities, 'membership.members.read')}
+		{#if mayWrite}
 			<div class="ms-auto">
 				<FormDialog
 					action="?/add"
