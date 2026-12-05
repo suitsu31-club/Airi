@@ -2964,6 +2964,7 @@ dependencies = [
  "lettre",
  "prost",
  "prost-types",
+ "rebac",
  "redis",
  "rkyv 0.8.18",
  "rust_decimal",
@@ -3197,6 +3198,7 @@ dependencies = [
  "type_safe_data",
  "uuid",
  "wakuwaku",
+ "zeroize",
 ]
 
 [[package]]

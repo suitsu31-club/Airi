@@ -48,6 +48,7 @@ use connection::services::portal::PortalService;
 use connection::services::signing_key::SigningKeyService;
 use mailer::services::delivery::MailDeliveryService;
 use mailer::services::mailer::MailerService;
+use mailer::services::manage::MailerManageService;
 use mailer::utils::secret_key::secret_key_from_env;
 use membership::services::access_rule::{AccessRuleService, ResourceAccessService};
 use membership::services::authz_cache::{MembershipDb, membership_db};
@@ -64,6 +65,7 @@ use notification::services::channel::ChannelKeys;
 use notification::services::deliver::NotificationService;
 use notification::services::email::EmailChannel;
 use notification::services::inbox::{InboxChannel, InboxService};
+use notification::services::mail::MailAdminService;
 use notification::services::preference::PreferenceService;
 use std::sync::Arc;
 use tokio::task::JoinSet;
@@ -123,6 +125,7 @@ pub type Channels = (EmailChannel, InboxChannel);
 /// chain there; the compiler rejects any difference.
 pub type Services = registry![
     // notification
+    MailAdminService,
     InboxService,
     PreferenceService,
     NotificationService<Channels>,
@@ -164,6 +167,7 @@ pub type Services = registry![
     PermissionResolver,
     MembershipDb,
     // mailer
+    MailerManageService,
     MailerService,
     MailDeliveryService,
     // base
@@ -221,6 +225,14 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         MailerService::new(
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
             s.provide::<Publisher, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        MailerManageService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            secret_key.clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<ConfigUpdater, _>().clone(),
         )
     })
     // membership: writes run through the cache-invalidating handle; the
@@ -490,7 +502,16 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             <Channels as ChannelKeys>::KEYS,
         )
     })
-    .compose_subservice(|s| InboxService::new(s.provide::<Db<PgSource, ReadWrite>, _>().clone()));
+    .compose_subservice(|s| InboxService::new(s.provide::<Db<PgSource, ReadWrite>, _>().clone()))
+    .compose_subservice(|s| {
+        MailAdminService::new(
+            s.provide::<MailerManageService, _>().clone(),
+            s.provide::<MailerService, _>().clone(),
+            s.provide::<MailDeliveryService, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<ConfigUpdater, _>().clone(),
+        )
+    });
     Ok(services)
 }
 

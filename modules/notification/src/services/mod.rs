@@ -59,4 +59,5 @@ pub mod email;
 pub mod inbox;
 pub mod kind;
 pub mod kinds;
+pub mod mail;
 pub mod preference;

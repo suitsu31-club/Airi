@@ -10,7 +10,7 @@ license.workspace = true
 app_protobuf = { path = "../../lib/app_protobuf" }
 auth = { path = "../auth" }
 base = { path = "../base" }
-mailer = { path = "../mailer" }
+mailer = { path = "../mailer", features = ["delivery"] }
 membership = { path = "../membership" }
 rebac = { path = "../../lib/rebac" }
 type_safe_data = { path = "../../lib/type_safe_data" }
@@ -56,3 +56,6 @@ blake3 = { workspace = true }
 
 # Templates
 askama = { workspace = true }
+
+# Secrets
+zeroize = { workspace = true }

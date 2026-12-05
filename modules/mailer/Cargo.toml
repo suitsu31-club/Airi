@@ -14,6 +14,7 @@ delivery = ["dep:lettre"]
 # Internal
 app_protobuf = { path = "../../lib/app_protobuf" }
 base = { path = "../base" }
+rebac = { path = "../../lib/rebac" }
 type_safe_data = {path = "../../lib/type_safe_data"}
 
 # Framework

@@ -30,10 +30,12 @@
 //! - [`entities`] — the `notification.delivery`, `notification.preference`
 //!   and `notification.inbox_item` tables.
 //! - [`services`] — kinds, channels, the email and inbox channels,
-//!   `Deliver`, preferences and the inbox.
+//!   `Deliver`, preferences, the inbox and mail administration.
 //! - [`hooks`] — the hooks that turn other modules' events into notices,
 //!   and the retention jobs.
-//! - [`rpc`] — the `api` services: the caller's own preferences and inbox.
+//! - [`rpc`] — the `api` services: the caller's own preferences and inbox,
+//!   and mail administration.
+//! - [`permissions`] — the mail administration permissions.
 //! - [`config`] — the email sender and the retention periods.
 //! - [`utils`] — locale selection and time conversion.
 //!
@@ -48,6 +50,7 @@ pub mod config;
 pub mod entities;
 pub mod events;
 pub mod hooks;
+pub mod permissions;
 pub mod rpc;
 pub mod services;
 pub mod utils;

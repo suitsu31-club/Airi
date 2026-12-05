@@ -29,6 +29,7 @@ const PERMISSIONS: &[&[PermissionSpec]] = &[
     auth::permissions::PERMISSIONS,
     connection::permissions::PERMISSIONS,
     membership::permissions::PERMISSIONS,
+    notification::permissions::PERMISSIONS,
 ];
 
 /// Every setting of every module.

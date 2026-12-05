@@ -5,14 +5,19 @@
 //! its guards are proven with:
 //!
 //! - [`InboxRpc`] — `InboxService`;
+//! - [`MailRpc`] — `MailService`;
 //! - [`PreferenceRpc`] — `PreferenceService`.
 //!
-//! Every operation acts on the caller's own data: a handler proves
-//! `IsSelf` on the calling subject, then calls the service.
+//! The inbox and preference operations act on the caller's own data: a
+//! handler proves `IsSelf` on the calling subject, then calls the service.
+//! Mail administration needs `notification.mail.read` or
+//! `notification.mail.write` on the organization.
 
 mod convert;
 mod inbox;
+mod mail;
 mod preference;
 
 pub use inbox::InboxRpc;
+pub use mail::MailRpc;
 pub use preference::PreferenceRpc;

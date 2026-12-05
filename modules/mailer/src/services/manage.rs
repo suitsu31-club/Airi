@@ -20,6 +20,7 @@
 //! `MAILER_SECRET_KEY` and no output carries them back, not even encrypted.
 //! [`RotateSecretKey`] is the only operation that decrypts them.
 
+use crate::config::MailerConfig;
 use crate::entities::db::sender::{
     FindSmtpSenderById, InsertSmtpSender, ListSmtpSenders, ReencryptedCredentials,
     ReplaceSmtpSenderCredentials, SetSmtpSenderCredentials, SetSmtpSenderEnabled, SmtpCredentials,
@@ -27,6 +28,7 @@ use crate::entities::db::sender::{
 };
 use anyhow::anyhow;
 use base::Error;
+use base::services::config::{ConfigLoader, ConfigUpdater, LoadConfig, UpdateConfig};
 use kanau::processor::Processor;
 use std::convert::Infallible;
 use std::fmt::{self, Debug, Formatter};
@@ -39,23 +41,103 @@ use wakuwaku::entity::{Db, ReadWrite};
 use wakuwaku::proof::{DeniedReason, Proven, PureVerifier, ValidateError};
 use zeroize::Zeroizing;
 
+pub use crate::config::MailerMode;
 pub use crate::entities::db::sender::{SmtpSenderId, SmtpTlsMode};
 
-/// Creates, changes and lists senders, and owns the key their credentials
-/// are encrypted with.
+/// Creates, changes and lists senders, owns the key their credentials are
+/// encrypted with, and switches the transport mode.
 #[derive(Clone)]
 pub struct MailerManageService {
     db: Db<PgSource, ReadWrite>,
     /// `None` without `MAILER_SECRET_KEY`: senders without credentials can
     /// still be managed.
     secret_key: Option<Arc<Key256>>,
+    config: ConfigLoader,
+    updater: ConfigUpdater,
 }
 
 impl MailerManageService {
     /// `secret_key` is the key from
     /// [`secret_key_from_env`](crate::utils::secret_key::secret_key_from_env).
-    pub const fn new(db: Db<PgSource, ReadWrite>, secret_key: Option<Arc<Key256>>) -> Self {
-        Self { db, secret_key }
+    pub const fn new(
+        db: Db<PgSource, ReadWrite>,
+        secret_key: Option<Arc<Key256>>,
+        config: ConfigLoader,
+        updater: ConfigUpdater,
+    ) -> Self {
+        Self {
+            db,
+            secret_key,
+            config,
+            updater,
+        }
+    }
+}
+
+/// The transport as operators see it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransportView {
+    pub mode: MailerMode,
+    /// `MAILER_SECRET_KEY` is set, so sender credentials can be stored.
+    pub secret_key_set: bool,
+}
+
+/// The current transport mode.
+#[derive(Debug, Clone, Copy)]
+pub struct GetTransport;
+
+impl Processor<GetTransport> for MailerManageService {
+    type Output = TransportView;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, _: GetTransport) -> Result<TransportView, Error> {
+        let config = self
+            .config
+            .process(LoadConfig::<MailerConfig>::new())
+            .await?;
+        Ok(self.view(config.mode))
+    }
+}
+
+/// Switch the transport mode; every other `@mailer/transport` setting stays.
+#[derive(Debug, Clone)]
+pub struct SetTransportMode {
+    pub mode: MailerMode,
+    /// Who changed it; `None` for an operator's CLI.
+    pub by: Option<rebac::Caller>,
+}
+
+impl Processor<SetTransportMode> for MailerManageService {
+    type Output = TransportView;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: SetTransportMode) -> Result<TransportView, Error> {
+        let config = self
+            .config
+            .process(LoadConfig::<MailerConfig>::new())
+            .await?;
+        let value = MailerConfig {
+            mode: input.mode,
+            ..config
+        };
+        self.updater
+            .process(UpdateConfig {
+                value,
+                by: input.by,
+            })
+            .await?;
+        Ok(self.view(input.mode))
+    }
+}
+
+impl MailerManageService {
+    const fn view(&self, mode: MailerMode) -> TransportView {
+        TransportView {
+            mode,
+            secret_key_set: self.secret_key.is_some(),
+        }
     }
 }
 
