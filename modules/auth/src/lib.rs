@@ -46,6 +46,8 @@
 //! - [`utils`] — tokens, methods and their factors, credential names,
 //!   passwords, TOTP, recovery and email codes, return targets, and time
 //!   conversion.
+//!
+//! See `AGENTS.md` at the workspace root for the full authoring guide.
 
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
