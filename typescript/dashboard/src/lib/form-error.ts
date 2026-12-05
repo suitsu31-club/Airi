@@ -18,7 +18,11 @@ export type FormErrorCode =
 	| 'not_found'
 	| 'conflict'
 	| 'no_such_member'
-	| 'register_mode';
+	| 'register_mode'
+	| 'last_method'
+	| 'provider_in_use'
+	| 'confirm_origin'
+	| 'no_login_key';
 
 /** What a failed form action returns (`fail(status, FormError)`). */
 export type FormError = {
@@ -68,5 +72,13 @@ export function formErrorMessage(e: FormError): string {
 			return m.error_no_such_member();
 		case 'register_mode':
 			return m.error_register_mode();
+		case 'last_method':
+			return m.error_last_method();
+		case 'provider_in_use':
+			return m.error_provider_in_use();
+		case 'confirm_origin':
+			return m.error_confirm_origin();
+		case 'no_login_key':
+			return m.error_no_login_key();
 	}
 }

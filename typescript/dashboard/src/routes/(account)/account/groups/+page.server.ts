@@ -1,5 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
+import { GroupServiceDefinition } from 'app-protobuf/membership/api/group';
 import { JoinRequestServiceDefinition, JoinRequestState } from 'app-protobuf/membership/api/join_request';
+import { RoleServiceDefinition } from 'app-protobuf/membership/api/role';
 import { RetryAfter, Status } from 'grpc-client';
 import type { FormError } from '#lib/form-error.js';
 import { field, statusOf } from '#lib/server/sign-in.js';
@@ -12,15 +14,43 @@ const STATES = {
 	[JoinRequestState.EXPIRED]: 'expired'
 } as const satisfies Partial<Record<JoinRequestState, string>>;
 
-/** The groups that accept join requests, and the member's own requests. */
+/**
+ * The member's own groups and roles, the groups that accept join requests,
+ * and the member's own requests.
+ */
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.member === null) error(401, 'Not signed in');
+	const subject = { memberId: locals.member.id };
 	const joinRequests = locals.grpc.api(JoinRequestServiceDefinition);
-	const [joinable, mine] = await Promise.all([
+	const [joinable, mine, memberships, grants] = await Promise.all([
 		joinRequests.listJoinableGroups({ page: { pageSize: 50, pageToken: url.searchParams.get('page') ?? '' } }),
-		joinRequests.listMemberJoinRequests({ memberId: locals.member.id, page: { pageSize: 50, pageToken: '' } })
+		joinRequests.listMemberJoinRequests({ memberId: locals.member.id, page: { pageSize: 50, pageToken: '' } }),
+		locals.grpc.api(GroupServiceDefinition).listSubjectGroups({ subject }),
+		locals.grpc.api(RoleServiceDefinition).listSubjectGrants({ subject })
 	]);
 	return {
+		memberships: memberships.direct.map((membership) => ({
+			groupId: membership.groupId,
+			groupName: membership.groupName ?? membership.groupId,
+			window: membership.window
+		})),
+		roles: [
+			...grants.organizationGrants.map((grant) => ({
+				id: grant.id,
+				roleName: grant.roleName ?? grant.roleId,
+				where:
+					grant.groupId === undefined
+						? { kind: 'organization' as const }
+						: { kind: 'through' as const, group: grant.groupName ?? grant.groupId },
+				window: grant.window
+			})),
+			...grants.groupGrants.map((grant) => ({
+				id: grant.id,
+				roleName: grant.roleName ?? grant.roleId,
+				where: { kind: 'in' as const, group: grant.groupName ?? grant.groupId },
+				window: grant.window
+			}))
+		],
 		groups: joinable.groups.map(({ id, name, description }) => ({ id, name, description })),
 		nextPage: joinable.nextPageToken || null,
 		requests: mine.requests.flatMap((request) => {
@@ -32,7 +62,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 					groupId: request.groupId,
 					groupName: request.groupName,
 					state,
-					createdAt: request.createdAt?.toISOString() ?? null
+					createdAt: request.createdAt ?? null
 				}
 			];
 		})
