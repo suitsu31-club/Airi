@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package app.auth.api;
+
+import "google/protobuf/timestamp.proto";
+
+// The upstream identity providers (OAuth 2.0, OpenID Connect) members sign
+// in through. Listing needs `auth.upstream_providers.read`; every other call
+// needs `auth.upstream_providers.write`. IDs are UUID strings.
+//
+// Register `@auth/upstream`'s `redirect_uri` with each provider. A
+// provider's kind and issuer are fixed once it exists. Its client secret is
+// write-only: it is stored encrypted with `MAILER_SECRET_KEY`, which must be
+// set, and no response carries it.
+service UpstreamProviderService {
+  // INVALID_ARGUMENT for an issuer with a preset kind, or none with OIDC.
+  rpc CreateUpstreamProvider(CreateUpstreamProviderRequest) returns (UpstreamProvider);
+  // Every provider, oldest first.
+  rpc ListUpstreamProviders(ListUpstreamProvidersRequest) returns (ListUpstreamProvidersResponse);
+  rpc UpdateUpstreamProvider(UpdateUpstreamProviderRequest) returns (UpstreamProvider);
+  // FAILED_PRECONDITION while an account is linked through it: disable it
+  // instead.
+  rpc DeleteUpstreamProvider(DeleteUpstreamProviderRequest) returns (DeleteUpstreamProviderResponse);
+}
+
+enum UpstreamProviderKind {
+  UPSTREAM_PROVIDER_KIND_UNSPECIFIED = 0;
+  // Any OpenID provider, found by its issuer's discovery document.
+  UPSTREAM_PROVIDER_KIND_OIDC = 1;
+  // OpenID Connect at https://accounts.google.com.
+  UPSTREAM_PROVIDER_KIND_GOOGLE = 2;
+  // A GitHub OAuth app.
+  UPSTREAM_PROVIDER_KIND_GITHUB = 3;
+  // A Discord OAuth2 application.
+  UPSTREAM_PROVIDER_KIND_DISCORD = 4;
+}
+
+message UpstreamProvider {
+  string id = 1;
+  UpstreamProviderKind kind = 2;
+  // What the sign-in page calls it.
+  string display_name = 3;
+  // Set for OIDC only.
+  optional string issuer = 4;
+  string client_id = 5;
+  // A first sign-in with no link links to the active member who has the
+  // account's address, verified both by the provider and in the directory.
+  bool link_by_verified_email = 6;
+  // A disabled provider is not offered, and signs nobody in.
+  bool enabled = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+}
+
+message CreateUpstreamProviderRequest {
+  UpstreamProviderKind kind = 1;
+  // 1-64 characters, without surrounding spaces or control characters.
+  string display_name = 2;
+  // OIDC only: an https URL without query or fragment, exactly as the
+  // provider's ID tokens carry it in `iss`.
+  optional string issuer = 3;
+  string client_id = 4;
+  string client_secret = 5;
+  bool link_by_verified_email = 6;
+  bool enabled = 7;
+}
+
+message ListUpstreamProvidersRequest {}
+message ListUpstreamProvidersResponse { repeated UpstreamProvider providers = 1; }
+
+message UpdateUpstreamProviderRequest {
+  string id = 1;
+  string display_name = 2;
+  string client_id = 3;
+  // Unset keeps the current one.
+  optional string client_secret = 4;
+  bool link_by_verified_email = 5;
+  bool enabled = 6;
+}
+
+message DeleteUpstreamProviderRequest { string id = 1; }
+message DeleteUpstreamProviderResponse {}

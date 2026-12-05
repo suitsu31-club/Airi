@@ -10,7 +10,11 @@
 //! - [`PasswordRpc`] — `PasswordService`;
 //! - [`TotpRpc`] — `TotpService`: TOTP and recovery codes;
 //! - [`ContactVerificationRpc`] — `ContactVerificationService`: mailed
-//!   codes that verify the caller's contact addresses.
+//!   codes that verify the caller's contact addresses;
+//! - [`UpstreamIdentityRpc`] — `UpstreamIdentityService`: the caller's
+//!   linked upstream accounts;
+//! - [`UpstreamProviderRpc`] — `UpstreamProviderService`: the upstream
+//!   providers, for administrators.
 //!
 //! Every handler runs the sequence of `membership`'s: `base::rpc::caller`,
 //! decode, [`base::rpc::guard`], then the service.
@@ -22,6 +26,8 @@ mod password;
 mod service_account_secret;
 mod session;
 mod totp;
+mod upstream_identity;
+mod upstream_provider;
 
 pub use contact_verification::ContactVerificationRpc;
 pub use passkey::PasskeyRpc;
@@ -29,3 +35,5 @@ pub use password::PasswordRpc;
 pub use service_account_secret::ServiceAccountSecretRpc;
 pub use session::SessionRpc;
 pub use totp::TotpRpc;
+pub use upstream_identity::UpstreamIdentityRpc;
+pub use upstream_provider::UpstreamProviderRpc;

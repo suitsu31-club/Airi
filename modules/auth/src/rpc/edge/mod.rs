@@ -8,7 +8,9 @@
 //! - [`TotpSignInRpc`] — `TotpSignInService`: TOTP and recovery codes in a
 //!   flow;
 //! - [`EmailCodeSignInRpc`] — `EmailCodeSignInService`: mailed codes and
-//!   links in a flow.
+//!   links in a flow;
+//! - [`UpstreamSignInRpc`] — `UpstreamSignInService`: upstream providers
+//!   in a flow, and linking an account.
 //!
 //! A handler reads the visitor's address and user agent with
 //! `base::rpc::edge::client`, which also fails the call off the edge
@@ -20,9 +22,11 @@ mod passkey;
 mod password;
 mod sign_in;
 mod totp;
+mod upstream;
 
 pub use email_code::EmailCodeSignInRpc;
 pub use passkey::PasskeySignInRpc;
 pub use password::PasswordSignInRpc;
 pub use sign_in::SignInRpc;
 pub use totp::TotpSignInRpc;
+pub use upstream::UpstreamSignInRpc;

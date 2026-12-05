@@ -3,8 +3,9 @@
 //! so a request reads PostgreSQL at most once a minute per credential; the
 //! state of the sign-in flow ([`sign_in`]); passkey ceremonies waiting for
 //! the authenticator ([`passkey`]); TOTP enrolments waiting for their
-//! confirmation code ([`totp`]); and mailed codes and links waiting to be
-//! used ([`email_code`]).
+//! confirmation code ([`totp`]); mailed codes and links waiting to be
+//! used ([`email_code`]); and authorizations waiting for an upstream
+//! provider's callback ([`upstream`]).
 
 pub mod email_code;
 pub mod passkey;
@@ -12,6 +13,7 @@ pub mod secret;
 pub mod session;
 pub mod sign_in;
 pub mod totp;
+pub mod upstream;
 
 use crate::utils::token::TokenHash;
 use std::io::Write;

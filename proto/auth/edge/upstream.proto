@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+package app.auth.edge;
+
+import "auth/api/upstream_provider.proto";
+
+// Upstream providers (OAuth 2.0, OpenID Connect) in the sign-in flow, for
+// the web server only: the UPSTREAM method, and linking an account.
+//
+// Beginning returns the provider's authorization URL and a browser binding.
+// Set the binding as the cookie `__Host-airi_upstream` (HttpOnly; Secure;
+// SameSite=Lax; Path=/; Max-Age=600) in the browser that asked, then
+// redirect it to the URL. The provider sends it back to app-server's `http`
+// listener (`@auth/upstream`'s `redirect_uri`, on the web origin's host),
+// which finishes the authorization only for the browser holding the
+// binding, at most once, within ten minutes. It then redirects the browser
+// to `return_to` with the query parameter `upstream` set to how it ended:
+//
+// - `accepted`: the account counted in the flow (call GetSignInStep), or was
+//   linked;
+// - `rejected`: the account signs nobody in: it is linked to no member,
+//   and no invitation or verified address links it (or it is another
+//   member's than the flow's);
+// - `taken`: the account is linked to another member;
+// - `cancelled`: the visitor turned the provider down;
+// - `failed`: anything else (it ran out, began in another browser, or the
+//   provider failed). Begin again.
+//
+// The provider's tokens are dropped once the profile is read.
+//
+// Statuses are those of SignInService, and:
+//
+// NOT_FOUND: no enabled provider has the ID.
+//
+// FAILED_PRECONDITION: the flow's step doesn't offer UPSTREAM.
+//
+// INVALID_ARGUMENT: a `return_to` that is not a page of the web frontend, or
+// an enrolment its member can't make.
+service UpstreamSignInService {
+  // The enabled providers, to offer on the sign-in and account pages.
+  rpc ListSignInProviders(ListSignInProvidersRequest) returns (ListSignInProvidersResponse);
+  // Begin an authorization for a sign-in flow. Needs `x-client-ip`.
+  rpc BeginUpstreamSignIn(BeginUpstreamSignInRequest) returns (UpstreamAuthorization);
+  // Begin an authorization that links an account to the signed-in member of
+  // `authorization`. Needs an authentication within the last five minutes:
+  // FAILED_PRECONDITION `step-up required` otherwise.
+  rpc BeginUpstreamLink(BeginUpstreamLinkRequest) returns (UpstreamAuthorization);
+}
+
+message SignInProvider {
+  string id = 1;
+  app.auth.api.UpstreamProviderKind kind = 2;
+  string display_name = 3;
+}
+
+message ListSignInProvidersRequest {}
+message ListSignInProvidersResponse { repeated SignInProvider providers = 1; }
+
+// An invited member enrolling the account as its first credential: the
+// member RedeemInvitation returned, with the names the visitor picked. A
+// first sign-in with no link signs in only this way, so the site's register
+// mode and invitations decide who may.
+message UpstreamEnrolment {
+  string member_id = 1;
+  // Required unless the invitation fixed one; then it may only repeat it.
+  optional string username = 2;
+  // Defaults to the invitation's, then to the account's name at the
+  // provider, then to the username.
+  optional string display_name = 3;
+}
+
+message BeginUpstreamSignInRequest {
+  string flow = 1;
+  string provider_id = 2;
+  // The page to send the browser back to: a path on the web origin, or a
+  // URL of it.
+  string return_to = 3;
+  // Set when the flow begins an invited member's enrolment.
+  optional UpstreamEnrolment enrolment = 4;
+}
+
+message BeginUpstreamLinkRequest {
+  string provider_id = 1;
+  // As in BeginUpstreamSignInRequest.
+  string return_to = 2;
+}
+
+message UpstreamAuthorization {
+  // The provider's authorization endpoint: redirect the browser there.
+  string url = 1;
+  // The value of the cookie `__Host-airi_upstream`. Shown only here.
+  string binding = 2;
+}

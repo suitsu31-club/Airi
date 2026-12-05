@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"auth\".\"upstream_identity\"\n            SET \"label\" = coalesce($2, \"label\"), \"last_used_at\" = $3\n            WHERE \"id\" = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e4c364c028fb6d4ecbbe80eeaf3ef1f18649769b15e71ca6ae421569c271dfc7"
+}
