@@ -174,7 +174,7 @@ async fn env(pool: PgPool) -> Env {
     );
     let members = MemberService::new(
         membership_db(Db::new(PgSource::new(pool.clone())), redis.clone()),
-        publisher,
+        publisher.clone(),
         config.clone(),
     );
     Env {
@@ -185,6 +185,7 @@ async fn env(pool: PgPool) -> Env {
             sign_in.clone(),
             membership.clone(),
             EnrolmentService::new(membership, members),
+            publisher,
         ),
         sign_in,
         resolver,
@@ -323,6 +324,7 @@ impl Env {
                 flow: flow.to_owned(),
                 credential,
                 ip,
+                user_agent: None,
             })
             .await
     }
@@ -463,6 +465,7 @@ async fn an_invited_member_enrols_a_passkey_and_is_signed_in(pool: PgPool) {
             name: VALID_CREDENTIAL_NAME.prove("Passkey".to_owned()).unwrap(),
             credential: serde_json::to_string(&answer).unwrap(),
             ip,
+            user_agent: None,
         })
         .await
         .unwrap();

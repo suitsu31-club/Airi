@@ -55,9 +55,10 @@ use crate::entities::db::upstream_provider::{
 };
 use crate::entities::redis::sign_in::PendingEnrolment;
 use crate::entities::redis::upstream::{AUTHORIZATIONS, PendingAuthorization, UpstreamPurpose};
+use crate::events::audit::{UPSTREAM_IDENTITY_LINKED, UPSTREAM_IDENTITY_UNLINKED};
 use crate::services::enrolment::{ActivateEnrolment, EnrolmentService};
 use crate::services::sign_in::{
-    FindStep, Outcome, ReportFactor, Reported, ResumeAttempt, SignInError, SignInService,
+    Attempt, FindStep, Outcome, ReportFactor, Reported, ResumeAttempt, SignInError, SignInService,
 };
 use crate::services::{OwnGuard, SteppedUpGuard, now_utc};
 use crate::utils::method::SignInMethod;
@@ -71,12 +72,14 @@ use anyhow::anyhow;
 use base::Error;
 use base::config::SiteMetadataConfig;
 use base::entities::redis::RedisDb;
+use base::events::audit::AuditRecord;
 use base::services::config::{ConfigLoader, LoadConfig};
 use kanau::processor::Processor;
 use membership::services::member::MemberId;
 use membership::services::query::{FindSignInMember, MembershipQueryService};
 use protocol::{ProviderClient, ProviderError, UpstreamProfile};
 use provider::client_secret;
+use rebac::Subject;
 use sqlx::Postgres;
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -90,6 +93,7 @@ use wakuwaku::entity::sqlx::transaction::{
     Either, Transaction, Tx, TxEnd, TxFlow, TxOutput, TxState,
 };
 use wakuwaku::entity::{Db, ReadWrite, tx_effect};
+use wakuwaku::iggy::Publisher;
 
 /// Signs in through upstream providers, and links and unlinks accounts.
 #[derive(Clone)]
@@ -102,6 +106,7 @@ pub struct UpstreamService {
     enrolments: EnrolmentService,
     client: ProviderClient,
     secret_key: Option<Arc<Key256>>,
+    publisher: Publisher,
 }
 
 impl UpstreamService {
@@ -117,6 +122,7 @@ impl UpstreamService {
         enrolments: EnrolmentService,
         client: ProviderClient,
         secret_key: Option<Arc<Key256>>,
+        publisher: Publisher,
     ) -> Self {
         Self {
             db,
@@ -127,6 +133,7 @@ impl UpstreamService {
             enrolments,
             client,
             secret_key,
+            publisher,
         }
     }
 }
@@ -242,6 +249,8 @@ pub struct FinishUpstream {
     /// The `iss` parameter (RFC 9207), which an OpenID provider may add.
     pub iss: Option<String>,
     pub binding: Option<String>,
+    /// The callback request's `User-Agent`: the browser's own.
+    pub user_agent: Option<String>,
 }
 
 /// An upstream account linked to a member, as its member sees it.
@@ -485,8 +494,15 @@ impl UpstreamService {
                 let ip = ip
                     .parse()
                     .map_err(|_| Error::BusinessPanic(anyhow!("a stored client address {ip:?}")))?;
-                self.finish_sign_in(&provider, pending, code, TokenHash(*flow), ip)
-                    .await
+                self.finish_sign_in(
+                    &provider,
+                    pending,
+                    code,
+                    TokenHash(*flow),
+                    ip,
+                    input.user_agent.clone(),
+                )
+                .await
             }
             UpstreamPurpose::Link { member } => {
                 self.finish_link(&provider, pending, code, MemberId(*member))
@@ -557,13 +573,39 @@ impl UpstreamService {
         }
     }
 
+    /// Record that `identity` at `provider` was linked to `member`, by the
+    /// member itself: in the sign-in flow `attempt`, if any.
+    async fn linked(
+        &self,
+        member: MemberId,
+        identity: Uuid,
+        provider: UpstreamProviderId,
+        attempt: Option<&Attempt>,
+        enrolment: bool,
+    ) -> Result<(), Error> {
+        let record = AuditRecord::new(UPSTREAM_IDENTITY_LINKED)
+            .actor(Subject::Member(member.0), None)
+            .subject(Subject::Member(member.0))
+            .detail("identity_id", identity.to_string())
+            .detail("provider_id", provider.0.to_string())
+            .detail("enrolment", enrolment);
+        let record = match attempt {
+            Some(attempt) => record
+                .flow(attempt.flow_id())
+                .client(attempt.ip(), attempt.user_agent()),
+            None => record,
+        };
+        record.publish(&self.publisher).await.map_err(Error::from)
+    }
+
     /// The active member a first sign-in links to through the account's
-    /// address, when `provider` allows it and both sides verified it.
+    /// address, when `provider` allows it and both sides verified it, with
+    /// the link's ID.
     async fn link_by_email(
         &self,
         provider: &UpstreamProviderEntity,
         profile: &UpstreamProfile,
-    ) -> Result<Option<MemberId>, Error> {
+    ) -> Result<Option<(MemberId, Uuid)>, Error> {
         if !provider.link_by_verified_email || !profile.email_verified {
             return Ok(None);
         }
@@ -584,7 +626,7 @@ impl UpstreamService {
         Ok(self
             .link(provider.id, profile, member)
             .await?
-            .map(|_| member))
+            .map(|link| (member, link)))
     }
 
     async fn finish_sign_in(
@@ -594,6 +636,7 @@ impl UpstreamService {
         code: &str,
         flow: TokenHash,
         ip: IpAddr,
+        user_agent: Option<String>,
     ) -> Result<CallbackOutcome, Error> {
         let attempt = match self
             .sign_in
@@ -601,6 +644,7 @@ impl UpstreamService {
                 flow,
                 method: SignInMethod::Upstream,
                 ip,
+                user_agent,
             })
             .await
         {
@@ -654,9 +698,18 @@ impl UpstreamService {
                     self.db.process(DeleteUpstreamIdentity { id: link }).await?;
                     return Err(error);
                 }
+                self.linked(member, link, provider.id, Some(&attempt), true)
+                    .await?;
                 Some(member)
             }
-            (None, None) => self.link_by_email(provider, &profile).await?,
+            (None, None) => match self.link_by_email(provider, &profile).await? {
+                Some((member, link)) => {
+                    self.linked(member, link, provider.id, Some(&attempt), false)
+                        .await?;
+                    Some(member)
+                }
+                None => None,
+            },
         };
         let outcome = member.map_or(Outcome::Failed, Outcome::Verified);
         match self
@@ -692,7 +745,10 @@ impl UpstreamService {
             Some(identity) if identity.member_id == member => CallbackOutcome::Accepted,
             Some(_) => CallbackOutcome::Taken,
             None => match self.link(provider.id, &profile, member).await? {
-                Some(_) => CallbackOutcome::Accepted,
+                Some(link) => {
+                    self.linked(member, link, provider.id, None, false).await?;
+                    CallbackOutcome::Accepted
+                }
                 None => CallbackOutcome::Taken,
             },
         })
@@ -873,17 +929,29 @@ impl Processor<UnlinkUpstreamIdentity> for UpstreamService {
 
     #[tracing::instrument(skip_all)]
     async fn process(&self, input: UnlinkUpstreamIdentity) -> Result<(), UpstreamError> {
+        let action = input.guard.subject();
+        let member = action.object.0;
         let outcome = self
             .db
             .process(Transaction(UnlinkFlow::Start {
-                member: input.guard.subject().object.0,
+                member,
                 identity: input.identity,
             }))
             .await;
-        logged(match outcome {
+        let unlinked = match outcome {
             Ok(TxOutput::Committed(())) => Ok(()),
             Ok(TxOutput::RolledBack(error)) => Err(error),
             Err(error) => Err(Error::from(error).into()),
-        })
+        };
+        if unlinked.is_ok() {
+            let recorded = AuditRecord::new(UPSTREAM_IDENTITY_UNLINKED)
+                .caller(&action.caller)
+                .subject(Subject::Member(member.0))
+                .detail("identity_id", input.identity.to_string())
+                .publish(&self.publisher)
+                .await;
+            return logged(recorded.map_err(|error| Error::from(error).into()));
+        }
+        logged(unlinked)
     }
 }

@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package app.auth.api;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "membership/api/common.proto";
+
+// The audit log every module records to. IDs are UUID strings; lists are
+// newest first.
+service AuditService {
+  // Any record, filtered. Needs `auth.audit_log.read`.
+  rpc ListAuditRecords(ListAuditRecordsRequest) returns (ListAuditRecordsResponse);
+  // The records about the caller's own account.
+  rpc ListOwnActivity(ListOwnActivityRequest) returns (ListOwnActivityResponse);
+}
+
+message AuditRecord {
+  string id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  // `<module>.<object>.<verb>`, e.g. `auth.sign_in.succeeded`.
+  string action = 3;
+  // Who acted; unset for the system, an operator's CLI, or a visitor who has
+  // not proved who they are.
+  app.membership.api.Subject actor = 4;
+  // The actor's session or service-account secret.
+  optional string credential_id = 5;
+  // Whose account the action concerns.
+  app.membership.api.Subject subject = 6;
+  // The sign-in flow it happened in (an audit ID, not the flow's secret).
+  optional string flow_id = 7;
+  // As the web server saw the client; unset for an `api` call.
+  optional string ip = 8;
+  optional string user_agent = 9;
+  // IDs, method names and reasons the action names.
+  google.protobuf.Struct details = 10;
+}
+
+// Every set field must match.
+message ListAuditRecordsRequest {
+  // Records this member or service account acted in.
+  optional string actor_id = 1;
+  // Records about this member or service account.
+  optional string subject_id = 2;
+  // This action, or every action under it: `auth.sign_in` matches
+  // `auth.sign_in.failed`, not `auth.sign_in_x.failed`.
+  optional string action = 3;
+  // Inclusive.
+  google.protobuf.Timestamp since = 4;
+  // Exclusive.
+  google.protobuf.Timestamp until = 5;
+  app.membership.api.PageRequest page = 6;
+}
+message ListAuditRecordsResponse {
+  repeated AuditRecord records = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message ListOwnActivityRequest { app.membership.api.PageRequest page = 1; }
+message ListOwnActivityResponse {
+  repeated AuditRecord records = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}

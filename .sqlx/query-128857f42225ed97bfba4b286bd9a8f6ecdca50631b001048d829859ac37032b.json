@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"base\".\"audit_record\" WHERE \"occurred_at\" < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "128857f42225ed97bfba4b286bd9a8f6ecdca50631b001048d829859ac37032b"
+}

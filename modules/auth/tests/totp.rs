@@ -81,7 +81,7 @@ async fn env(pool: PgPool) -> Env {
     );
     let sign_in = SignInService::new(
         redis.clone(),
-        publisher,
+        publisher.clone(),
         config.clone(),
         sessions,
         membership.clone(),
@@ -94,6 +94,7 @@ async fn env(pool: PgPool) -> Env {
             config,
             sign_in,
             membership,
+            publisher,
         ),
         db: Db::new(PgSource::new(pool.clone())),
         resolver,

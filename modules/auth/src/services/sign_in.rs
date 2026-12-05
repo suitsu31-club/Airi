@@ -56,6 +56,9 @@ use crate::entities::redis::sign_in::{
     AttemptKey, FLOWS, FindLockout, FlowState, NoticeKey, PendingEnrolment, SetLockout,
     address_bucket, failure_bucket, identifier_hash, notice_throttle,
 };
+use crate::events::audit::{
+    SIGN_IN_FAILED, SIGN_IN_LOCKED, SIGN_IN_REFUSED, SIGN_IN_SUCCEEDED, STEP_UP_SUCCEEDED,
+};
 use crate::events::sign_in::IdentifierLocked;
 use crate::services::session::{
     CreateSession, CreatedSession, RefreshAuthentication, SessionService,
@@ -67,6 +70,7 @@ use crate::utils::token::{self, FLOW_PREFIX, TokenHash};
 use base::Error;
 use base::config::SiteMetadataConfig;
 use base::entities::redis::{RedisDb, address_name};
+use base::events::audit::AuditRecord;
 use base::rpc::resource_exhausted;
 use base::services::config::{ConfigLoader, LoadConfig};
 use itertools::Itertools;
@@ -259,11 +263,13 @@ pub struct FindStep {
 
 /// Ask to check one credential with `method`. Not exposed over RPC: a
 /// method's service calls it before it checks, so that a refused attempt
-/// costs no verification and learns nothing.
+/// costs no verification and learns nothing. `ip` and `user_agent` are the
+/// visitor's, as the web server saw them.
 pub struct BeginAttempt {
     pub flow: String,
     pub method: SignInMethod,
     pub ip: IpAddr,
+    pub user_agent: Option<String>,
 }
 
 /// [`BeginAttempt`] on the flow whose ID hashes to `flow`. Not exposed over
@@ -274,6 +280,7 @@ pub struct ResumeAttempt {
     pub flow: TokenHash,
     pub method: SignInMethod,
     pub ip: IpAddr,
+    pub user_agent: Option<String>,
 }
 
 /// Leave to check one credential. Only [`BeginAttempt`] (or
@@ -282,10 +289,13 @@ pub struct ResumeAttempt {
 #[derive(Debug)]
 pub struct Attempt {
     flow: TokenHash,
+    flow_id: Uuid,
     method: SignInMethod,
     member: Option<MemberId>,
     key: Option<AttemptKey>,
     ip: IpAddr,
+    user_agent: Option<String>,
+    step_up: bool,
     enrolment: Option<PendingEnrolment>,
 }
 
@@ -306,6 +316,21 @@ impl Attempt {
     /// flow by.
     pub const fn flow(&self) -> TokenHash {
         self.flow
+    }
+
+    /// What audit records name the flow by ([`FlowState::id`]).
+    pub const fn flow_id(&self) -> Uuid {
+        self.flow_id
+    }
+
+    /// The visitor's address.
+    pub const fn ip(&self) -> IpAddr {
+        self.ip
+    }
+
+    /// The visitor's user agent.
+    pub fn user_agent(&self) -> Option<&str> {
+        self.user_agent.as_deref()
     }
 
     /// The invited member the flow enrols, if it is an enrolment flow.
@@ -350,6 +375,7 @@ pub struct TakeOverFlow {
     pub flow: TokenHash,
     pub method: SignInMethod,
     pub ip: IpAddr,
+    pub user_agent: Option<String>,
 }
 
 /// A flow under its new ID, and the attempt begun in it.
@@ -650,12 +676,14 @@ impl SignInService {
     }
 
     /// Count a failed attempt against `key`, and lock it when that was its
-    /// last one. `member` is who the flow had identified.
+    /// last one. `member` is who the flow had identified; `audit` adds the
+    /// failure's flow and client to the record of a lockout.
     async fn failed(
         &self,
         key: Option<AttemptKey>,
         member: Option<Uuid>,
         ip: IpAddr,
+        audit: impl FnOnce(AuditRecord) -> AuditRecord,
     ) -> Result<(), SignInError> {
         let limits = self.limits().await?;
         let Some(key) = key.filter(|_| limits.enabled) else {
@@ -682,6 +710,14 @@ impl SignInService {
             return Ok(());
         }
         tracing::warn!(%ip, ?member, "locked a sign-in identifier after repeated failures");
+        let record =
+            audit(AuditRecord::new(SIGN_IN_LOCKED)).detail("locked_until_unix_ms", locked_until);
+        match member {
+            Some(member) => record.subject(Subject::Member(member)),
+            None => record,
+        }
+        .publish(&self.publisher)
+        .await?;
         let Some(member_id) = member else {
             return Ok(());
         };
@@ -727,6 +763,7 @@ impl SignInService {
             None => None,
         };
         self.begin(FlowState {
+            id: Uuid::now_v7(),
             identifier_hash: identifier.map(identifier_hash),
             member_id: member.map(|member| member.0),
             satisfied: Vec::new(),
@@ -744,6 +781,7 @@ impl SignInService {
         let return_to = self.return_target(input.return_to).await?;
         self.admit(&self.limits().await?, input.ip).await?;
         self.begin(FlowState {
+            id: Uuid::now_v7(),
             identifier_hash: None,
             member_id: Some(member),
             satisfied: Vec::new(),
@@ -791,6 +829,7 @@ impl SignInService {
         let view = |step| EnrolmentView::new(&enrolment, step);
         let started = self
             .begin(FlowState {
+                id: Uuid::now_v7(),
                 identifier_hash: None,
                 member_id: None,
                 satisfied: Vec::new(),
@@ -865,6 +904,7 @@ impl SignInService {
         state: &FlowState,
         method: SignInMethod,
         ip: IpAddr,
+        user_agent: Option<String>,
     ) -> Result<Attempt, SignInError> {
         let step = self.step(&self.policy().await?, state).await?;
         if !step.methods().contains(&method) {
@@ -876,10 +916,13 @@ impl SignInService {
         self.check_lockout(&limits, key).await?;
         Ok(Attempt {
             flow,
+            flow_id: state.id,
             method,
             member: state.member_id.map(MemberId),
             key,
             ip,
+            user_agent,
+            step_up: state.step_up_session.is_some(),
             enrolment: state.enrolment.clone(),
         })
     }
@@ -887,12 +930,13 @@ impl SignInService {
     async fn begin_attempt(&self, input: BeginAttempt) -> Result<Attempt, SignInError> {
         let flow = token::hash(&input.flow);
         let state = self.flow(&flow).await?;
-        self.attempt(flow, &state, input.method, input.ip).await
+        self.attempt(flow, &state, input.method, input.ip, input.user_agent)
+            .await
     }
 
     async fn resume_attempt(&self, input: ResumeAttempt) -> Result<Attempt, SignInError> {
         let state = self.flow(&input.flow).await?;
-        self.attempt(input.flow, &state, input.method, input.ip)
+        self.attempt(input.flow, &state, input.method, input.ip, input.user_agent)
             .await
     }
 
@@ -926,7 +970,7 @@ impl SignInService {
             return Err(SignInError::StepUpElsewhere);
         }
         let mut attempt = self
-            .attempt(input.flow, &state, input.method, input.ip)
+            .attempt(input.flow, &state, input.method, input.ip, input.user_agent)
             .await?;
         let flow = token::generate(FLOW_PREFIX);
         let moved = token::hash(&flow);
@@ -944,14 +988,32 @@ impl SignInService {
     async fn report_factor(&self, input: ReportFactor) -> Result<Reported, SignInError> {
         let Attempt {
             flow,
+            flow_id,
             method,
             member,
             key,
             ip,
+            user_agent,
+            step_up,
             enrolment: _,
         } = input.attempt;
+        let context = |record: AuditRecord| record.flow(flow_id).client(ip, user_agent.as_deref());
+        let rejected = |reason: &'static str, member: Option<Uuid>| {
+            let record = context(AuditRecord::new(SIGN_IN_FAILED))
+                .detail("method", method::name(method.auth_method()))
+                .detail("reason", reason)
+                .detail("step_up", step_up);
+            match member {
+                Some(member) => record.subject(Subject::Member(member)),
+                None => record,
+            }
+        };
         let Outcome::Verified(verified) = input.outcome else {
-            self.failed(key, member.map(|member| member.0), ip).await?;
+            let member = member.map(|member| member.0);
+            rejected("wrong_credential", member)
+                .publish(&self.publisher)
+                .await?;
+            self.failed(key, member, ip, context).await?;
             return Ok(Reported::Rejected);
         };
         let mut state = self.flow(&flow).await?;
@@ -959,7 +1021,10 @@ impl SignInService {
             .member_id
             .is_some_and(|expected| expected != verified.0)
         {
-            self.failed(key, state.member_id, ip).await?;
+            rejected("other_member", state.member_id)
+                .publish(&self.publisher)
+                .await?;
+            self.failed(key, state.member_id, ip, context).await?;
             return Ok(Reported::Rejected);
         }
         let name = method::name(method.auth_method());
@@ -980,11 +1045,22 @@ impl SignInService {
         else {
             return Err(SignInError::Incomplete);
         };
+        let record = |action| {
+            AuditRecord::new(action)
+                .subject(Subject::Member(member))
+                .flow(state.id)
+                .client(input.ip, input.user_agent.as_deref())
+                .detail("methods", state.satisfied.clone())
+        };
         let authz = self
             .resolver
             .authz(Subject::Member(member), SystemTime::now())
             .await?;
         if !authz.active || (authz.root && !policy.permit_root_sign_in) {
+            record(SIGN_IN_REFUSED)
+                .detail("step_up", state.step_up_session.is_some())
+                .publish(&self.publisher)
+                .await?;
             return Err(SignInError::Refused);
         }
         // Single use: of two concurrent calls, only the one that removes
@@ -992,33 +1068,45 @@ impl SignInService {
         if !self.redis.process(FLOWS.remove(&flow)).await? {
             return Err(SignInError::FlowNotFound);
         }
-        let member = MemberId(member);
         let methods = satisfied(&state)
             .into_iter()
             .map(SignInMethod::auth_method)
             .collect();
-        let session = match state.step_up_session {
+        let (session, audit) = match state.step_up_session {
             Some(session) => {
                 self.sessions
                     .process(RefreshAuthentication {
                         session,
-                        member,
+                        member: MemberId(member),
                         methods,
                     })
                     .await?;
-                None
+                (
+                    None,
+                    record(STEP_UP_SUCCEEDED).actor(Subject::Member(member), Some(session)),
+                )
             }
-            None => Some(
-                self.sessions
+            None => {
+                let created = self
+                    .sessions
                     .process(CreateSession {
-                        member,
+                        member: MemberId(member),
                         methods,
                         ip: Some(input.ip),
-                        user_agent: input.user_agent,
+                        user_agent: input.user_agent.clone(),
                     })
-                    .await?,
-            ),
+                    .await?;
+                let audit = record(SIGN_IN_SUCCEEDED)
+                    .actor(Subject::Member(member), Some(created.session.id))
+                    .detail("enrolment", state.enrolment.is_some());
+                (Some(created), audit)
+            }
         };
+        // The member is signed in already, so a failure here is only
+        // logged.
+        if let Err(error) = audit.publish(&self.publisher).await {
+            tracing::error!(%error, "could not record a completed sign-in");
+        }
         self.forgive(attempt_key(&state)).await;
         Ok(Completed {
             session,

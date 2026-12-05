@@ -41,6 +41,7 @@ use crate::entities::redis::SessionKey;
 use crate::entities::redis::passkey::{
     ASSERTIONS, AUTHENTICATOR_TIMEOUT, ENROLMENTS, PendingCeremony, REGISTRATIONS,
 };
+use crate::events::audit::{PASSKEY_ADDED, PASSKEY_REMOVED};
 use crate::services::enrolment::{ActivateEnrolment, Activation, EnrolmentService};
 use crate::services::sign_in::{
     BeginAttempt, FindEnrolment, FindStep, Outcome, ReportFactor, Reported, SignInError,
@@ -54,10 +55,12 @@ use anyhow::anyhow;
 use base::Error;
 use base::config::SiteMetadataConfig;
 use base::entities::redis::RedisDb;
+use base::events::audit::AuditRecord;
 use base::services::config::{ConfigLoader, LoadConfig};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
 use membership::services::query::{FindMemberNames, MembershipQueryService};
+use rebac::Subject;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use sqlx::Postgres;
@@ -72,6 +75,7 @@ use wakuwaku::entity::sqlx::transaction::{
     Either, Transaction, Tx, TxEnd, TxFlow, TxOutput, TxState,
 };
 use wakuwaku::entity::{Db, ReadWrite, tx_effect};
+use wakuwaku::iggy::Publisher;
 use wakuwaku::proof::Proven;
 use webauthn_rs::prelude::{
     CreationChallengeResponse, Credential, DiscoverableAuthentication, Passkey,
@@ -90,6 +94,7 @@ pub struct PasskeyService {
     sign_in: SignInService,
     membership: MembershipQueryService,
     enrolments: EnrolmentService,
+    publisher: Publisher,
 }
 
 impl PasskeyService {
@@ -100,6 +105,7 @@ impl PasskeyService {
         sign_in: SignInService,
         membership: MembershipQueryService,
         enrolments: EnrolmentService,
+        publisher: Publisher,
     ) -> Self {
         Self {
             db,
@@ -108,6 +114,7 @@ impl PasskeyService {
             sign_in,
             membership,
             enrolments,
+            publisher,
         }
     }
 }
@@ -245,6 +252,8 @@ pub struct FinishPasskeySignIn {
     pub flow: String,
     pub credential: String,
     pub ip: IpAddr,
+    /// The visitor's user agent, as the web server saw it.
+    pub user_agent: Option<String>,
 }
 
 /// Begin registering the first passkey of `flow`'s enrolment. Answers the
@@ -266,6 +275,8 @@ pub struct FinishPasskeyEnrolment {
     pub name: Proven<String, ValidCredentialName>,
     pub credential: String,
     pub ip: IpAddr,
+    /// The visitor's user agent, as the web server saw it.
+    pub user_agent: Option<String>,
 }
 
 /// The relying party `site` describes: the web frontend's origin, with its
@@ -402,6 +413,14 @@ impl PasskeyService {
         let row = self
             .insert(member, passkey, input.name.subject().clone())
             .await?;
+        AuditRecord::new(PASSKEY_ADDED)
+            .caller(&action.caller)
+            .subject(Subject::Member(member.0))
+            .detail("passkey_id", row.id.to_string())
+            .detail("enrolment", false)
+            .publish(&self.publisher)
+            .await
+            .map_err(Error::from)?;
         Ok(row.into())
     }
 
@@ -493,6 +512,7 @@ impl PasskeyService {
                 flow: input.flow,
                 method: SignInMethod::Passkey,
                 ip: input.ip,
+                user_agent: input.user_agent,
             })
             .await?;
         let enrolment = attempt.enrolment().cloned().ok_or(Error::InvalidInput)?;
@@ -523,6 +543,16 @@ impl PasskeyService {
             self.db.process(DeletePasskey { id: row.id }).await?;
             return Err(failure);
         }
+        AuditRecord::new(PASSKEY_ADDED)
+            .actor(Subject::Member(member.0), None)
+            .subject(Subject::Member(member.0))
+            .flow(attempt.flow_id())
+            .client(attempt.ip(), attempt.user_agent())
+            .detail("passkey_id", row.id.to_string())
+            .detail("enrolment", true)
+            .publish(&self.publisher)
+            .await
+            .map_err(Error::from)?;
         Ok(self
             .sign_in
             .process(ReportFactor {
@@ -565,6 +595,7 @@ impl PasskeyService {
                 flow: input.flow,
                 method: SignInMethod::Passkey,
                 ip: input.ip,
+                user_agent: input.user_agent,
             })
             .await?;
         let pending = self.take(ASSERTIONS, &flow).await?;
@@ -781,18 +812,30 @@ impl Processor<RemovePasskey> for PasskeyService {
 
     #[tracing::instrument(skip_all)]
     async fn process(&self, input: RemovePasskey) -> Result<(), PasskeyError> {
+        let action = input.guard.subject();
+        let member = action.object.0;
         let outcome = self
             .db
             .process(Transaction(RemoveFlow::Start {
-                member: input.guard.subject().object.0,
+                member,
                 passkey: input.passkey,
             }))
             .await;
-        logged(match outcome {
+        let removed = match outcome {
             Ok(TxOutput::Committed(())) => Ok(()),
             Ok(TxOutput::RolledBack(error)) => Err(error),
             Err(error) => Err(Error::from(error).into()),
-        })
+        };
+        if removed.is_ok() {
+            let recorded = AuditRecord::new(PASSKEY_REMOVED)
+                .caller(&action.caller)
+                .subject(Subject::Member(member.0))
+                .detail("passkey_id", input.passkey.to_string())
+                .publish(&self.publisher)
+                .await;
+            return logged(recorded.map_err(|error| Error::from(error).into()));
+        }
+        logged(removed)
     }
 }
 

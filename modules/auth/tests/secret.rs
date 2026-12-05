@@ -1,8 +1,9 @@
 //! Service-account secrets: issuing, verifying, expiry, rotation and
 //! revocation.
 //!
-//! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database) and
-//! Redis (`REDIS_URL`, default `redis://127.0.0.1:6379`).
+//! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database),
+//! Redis (`REDIS_URL`, default `redis://127.0.0.1:6379`) and Iggy
+//! (`IGGY_URL`).
 
 use auth::permissions::WriteServiceAccountSecrets;
 use auth::services::secret::{
@@ -18,12 +19,15 @@ use membership::services::access::{Allowed, Guard, ServiceAccountObject};
 use membership::services::resolver::PermissionResolver;
 use rebac::{Access, Action, AuthMethod, Caller, Scope, Subject};
 use sqlx::PgPool;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use time::PrimitiveDateTime;
 use uuid::Uuid;
+use wakuwaku::deps::iggy::prelude::{Client, IggyClient};
 use wakuwaku::entity::redis::RedisSource;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadWrite};
+use wakuwaku::iggy::Publisher;
 use wakuwaku::proof::{CheckOrder, prove};
 
 const IDENTITY_ADMIN_ROLE: &str = "00000000-0000-7000-8000-000000000002";
@@ -49,11 +53,25 @@ async fn env(pool: PgPool) -> Env {
     .await
     .unwrap();
     let redis: RedisDb<ReadWrite> = Db::new(RedisSource::new(connection));
+    let iggy = IggyClient::from_connection_string(
+        &std::env::var("IGGY_URL").unwrap_or_else(|_| "iggy://iggy:iggy@127.0.0.1:8090".into()),
+    )
+    .unwrap();
+    iggy.connect().await.unwrap();
+    let publisher = Publisher::new(
+        Arc::new(iggy),
+        &std::env::var("IGGY_STREAM").unwrap_or_else(|_| "airi".into()),
+    )
+    .unwrap();
     let resolver = PermissionResolver::new(Db::new(PgSource::new(pool.clone())), redis.clone());
     seed_permissions(&pool).await;
     let admin = seed_admin(&pool).await;
     Env {
-        secrets: ServiceAccountSecretService::new(Db::new(PgSource::new(pool.clone())), redis),
+        secrets: ServiceAccountSecretService::new(
+            Db::new(PgSource::new(pool.clone())),
+            redis,
+            publisher,
+        ),
         resolver,
         pool,
         admin,

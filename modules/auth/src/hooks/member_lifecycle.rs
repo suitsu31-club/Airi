@@ -37,6 +37,7 @@ impl MemberLifecycleHook {
                 member: MemberId(member),
                 except: None,
                 reason,
+                actor: None,
             })
             .await?;
         Ok(())

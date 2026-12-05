@@ -1,8 +1,10 @@
-//! Apache Iggy events: what `auth` tells other modules.
+//! Apache Iggy events: what `auth` tells other modules, and the actions it
+//! records in `base`'s audit log ([`audit`]).
 //!
 //! wakuwaku does not create the stream or the main topic: list every topic in
 //! [`TOPICS`], and `manage-tool iggy provision` creates it.
 
+pub mod audit;
 pub mod credential;
 pub mod email_code;
 pub mod session;

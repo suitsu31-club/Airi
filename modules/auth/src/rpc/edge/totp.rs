@@ -4,6 +4,7 @@ use super::sign_in::{client_ip, reported};
 use crate::services::totp::{CheckRecoveryCode, CheckTotp, TotpService};
 use app_protobuf::auth::edge as pb;
 use app_protobuf::auth::edge::totp_sign_in_service_server::TotpSignInService as TotpSignInApi;
+use base::rpc::edge::client;
 use kanau::processor::Processor;
 use tonic::{Request, Response, Status};
 
@@ -28,6 +29,7 @@ impl TotpSignInApi for TotpSignInRpc {
         request: Request<pb::CheckTotpRequest>,
     ) -> Result<Response<pb::CheckTotpResponse>, Status> {
         let ip = client_ip(&request)?;
+        let user_agent = client(&request)?.user_agent.clone();
         let request = request.into_inner();
         let (accepted, step) = reported(
             self.totp
@@ -35,6 +37,7 @@ impl TotpSignInApi for TotpSignInRpc {
                     flow: request.flow,
                     code: request.code,
                     ip,
+                    user_agent,
                 })
                 .await?,
         );
@@ -47,6 +50,7 @@ impl TotpSignInApi for TotpSignInRpc {
         request: Request<pb::CheckRecoveryCodeRequest>,
     ) -> Result<Response<pb::CheckRecoveryCodeResponse>, Status> {
         let ip = client_ip(&request)?;
+        let user_agent = client(&request)?.user_agent.clone();
         let request = request.into_inner();
         let (accepted, step) = reported(
             self.totp
@@ -54,6 +58,7 @@ impl TotpSignInApi for TotpSignInRpc {
                     flow: request.flow,
                     code: request.code,
                     ip,
+                    user_agent,
                 })
                 .await?,
         );

@@ -22,6 +22,7 @@ use crate::dependencies::Dependencies;
 use crate::health_check::HealthCheck;
 use crate::settings::Settings;
 use anyhow::{Context, anyhow};
+use auth::services::audit::AuditService;
 use auth::services::authenticate::Authenticator;
 use auth::services::email_code::EmailCodeService;
 use auth::services::enrolment::EnrolmentService;
@@ -132,6 +133,7 @@ pub type Services = registry![
     ClientSecretService,
     ApplicationService,
     // auth
+    AuditService,
     UpstreamProviderService,
     UpstreamService,
     EmailCodeService,
@@ -298,6 +300,7 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         ServiceAccountSecretService::new(
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
             s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
         )
     })
     .compose_subservice(|s| {
@@ -332,6 +335,7 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<SignInService, _>().clone(),
             s.provide::<MembershipQueryService, _>().clone(),
             s.provide::<EnrolmentService, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
         )
     })
     .compose_subservice(|s| {
@@ -351,6 +355,7 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<ConfigLoader, _>().clone(),
             s.provide::<SignInService, _>().clone(),
             s.provide::<MembershipQueryService, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
         )
     })
     .compose_subservice(|s| {
@@ -373,14 +378,17 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<EnrolmentService, _>().clone(),
             upstream_client,
             secret_key.clone(),
+            s.provide::<Publisher, _>().clone(),
         )
     })
     .compose_subservice(|s| {
         UpstreamProviderService::new(
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
             secret_key,
+            s.provide::<Publisher, _>().clone(),
         )
     })
+    .compose_subservice(|s| AuditService::new(s.provide::<Db<PgSource, ReadOnly>, _>().clone()))
     // connection
     .compose_subservice(|s| {
         ApplicationService::new(

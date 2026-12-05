@@ -27,7 +27,12 @@
 //! - [`utils`] — small, dependency-light helpers local to the module.
 //!
 //! `base` also owns [`error`]: the [`Error`] type services and hooks return,
-//! which replaces the `wakuwaku::Error` removed in wakuwaku 1.0.
+//! which replaces the `wakuwaku::Error` removed in wakuwaku 1.0; and the
+//! audit log every module records to: the [`AuditRecorded`] event
+//! ([`events::audit`]), the `base.audit_record` table, its writer and its
+//! retention job ([`hooks::audit`]).
+//!
+//! [`AuditRecorded`]: events::audit::AuditRecorded
 //!
 //! See `AGENTS.md` at the workspace root for the full authoring guide.
 

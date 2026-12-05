@@ -33,7 +33,11 @@
 //!   each with an optional expiry, rotated with an overlap;
 //! - **the Caller layer**: [`AuthLayer`](rpc::interceptor::AuthLayer)
 //!   authenticates every gRPC call with either credential and mints the
-//!   `rebac::Caller` handlers read.
+//!   `rebac::Caller` handlers read;
+//! - **the audit log**: sign-ins, credential changes, ended sessions and
+//!   upstream provider changes are recorded in `base`'s audit log
+//!   ([`events::audit`]), which an administrator queries and a member reads
+//!   its own part of ([`AuditService`](services::audit::AuditService)).
 //!
 //! ## Module layout
 //!
@@ -46,7 +50,8 @@
 //! - [`rpc`] — the gRPC services of both classes, the Caller layer, the
 //!   cookies and the upstream providers' HTTP callback.
 //! - [`events`] — sessions that ended, identifiers that were locked,
-//!   passwords that were set and codes to mail, for other modules.
+//!   passwords that were set and codes to mail, for other modules; the
+//!   actions recorded in the audit log.
 //! - [`hooks`] — the reaction to the member lifecycle, and the cleanup job.
 //! - [`config`] — session lifetimes, the sign-in policy, the limits on
 //!   failed attempts, the password rule and hashing cost, the limits on

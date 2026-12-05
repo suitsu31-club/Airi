@@ -30,6 +30,10 @@ use wakuwaku::entity::{Entity, Execute, Query, Read, Write};
     RkyvMessageDe,
 )]
 pub struct FlowState {
+    /// Names the flow in audit records. Unlike the flow's ID it is no
+    /// secret, and it stays when a mailed link moves the flow to another
+    /// browser.
+    pub id: Uuid,
     /// [`identifier_hash`] of what the visitor typed; `None` when
     /// the flow began without an identifier.
     pub identifier_hash: Option<[u8; 32]>,

@@ -106,7 +106,7 @@ async fn env(pool: PgPool) -> Env {
         passwords: PasswordService::new(
             Db::new(PgSource::new(pool.clone())),
             config.clone(),
-            publisher,
+            publisher.clone(),
             sessions.clone(),
             sign_in.clone(),
             enrolments.clone(),
@@ -118,6 +118,7 @@ async fn env(pool: PgPool) -> Env {
             sign_in.clone(),
             membership,
             enrolments,
+            publisher,
         ),
         sign_in,
         sessions,
@@ -244,6 +245,7 @@ impl Env {
                 flow: flow.to_owned(),
                 password: password.to_owned(),
                 ip,
+                user_agent: None,
             })
             .await
             .unwrap()
@@ -287,6 +289,7 @@ impl Env {
                 flow: flow.to_owned(),
                 password: PASSWORD.to_owned(),
                 ip,
+                user_agent: None,
             })
             .await
     }

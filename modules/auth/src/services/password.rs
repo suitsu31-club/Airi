@@ -26,6 +26,7 @@
 
 use crate::config::PasswordConfig;
 use crate::entities::db::password::{DeletePassword, FindPassword, RehashPassword, SetPassword};
+use crate::events::audit::PASSWORD_SET;
 use crate::events::credential::PasswordChanged;
 use crate::events::session::RevocationReason;
 use crate::services::enrolment::{ActivateEnrolment, Activation, EnrolmentService};
@@ -40,9 +41,11 @@ use crate::utils::time::unix_ms;
 use anyhow::anyhow;
 use argon2::Params;
 use base::Error;
+use base::events::audit::AuditRecord;
 use base::services::config::{ConfigLoader, LoadConfig};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
+use rebac::Subject;
 use std::net::IpAddr;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
@@ -145,6 +148,8 @@ pub struct CheckPassword {
     pub flow: String,
     pub password: String,
     pub ip: IpAddr,
+    /// The visitor's user agent, as the web server saw it.
+    pub user_agent: Option<String>,
 }
 
 /// Give `flow`'s enrolling member its first password, activate it, and
@@ -157,6 +162,8 @@ pub struct EnrolPassword {
     pub flow: String,
     pub password: String,
     pub ip: IpAddr,
+    /// The visitor's user agent, as the web server saw it.
+    pub user_agent: Option<String>,
 }
 
 /// `@auth/password`'s parameters can't hash anything.
@@ -240,6 +247,7 @@ impl PasswordService {
                 member,
                 except: Some(action.caller.credential()),
                 reason: RevocationReason::PasswordChanged,
+                actor: Some(action.caller.clone()),
             })
             .await?;
         self.publisher
@@ -248,6 +256,14 @@ impl PasswordService {
                 changed_at_unix_ms: unix_ms(at),
                 sessions_ended,
             })
+            .await
+            .map_err(Error::from)?;
+        AuditRecord::new(PASSWORD_SET)
+            .caller(&action.caller)
+            .subject(Subject::Member(member.0))
+            .detail("enrolment", false)
+            .detail("sessions_ended", sessions_ended)
+            .publish(&self.publisher)
             .await
             .map_err(Error::from)?;
         Ok(sessions_ended)
@@ -263,6 +279,7 @@ impl PasswordService {
                 flow: input.flow,
                 method: SignInMethod::Password,
                 ip: input.ip,
+                user_agent: input.user_agent,
             })
             .await?;
         let params = password::params(&self.password_config().await?).map_err(bad_parameters)?;
@@ -303,6 +320,7 @@ impl PasswordService {
                 flow: input.flow,
                 method: SignInMethod::Password,
                 ip: input.ip,
+                user_agent: input.user_agent,
             })
             .await?;
         let enrolment = attempt.enrolment().cloned().ok_or(Error::InvalidInput)?;
@@ -348,6 +366,15 @@ impl PasswordService {
         }
         // No `PasswordChanged`, and no sessions to end: an invited member
         // has none, and its first password changes nothing it knew.
+        AuditRecord::new(PASSWORD_SET)
+            .actor(Subject::Member(member.0), None)
+            .subject(Subject::Member(member.0))
+            .flow(attempt.flow_id())
+            .client(attempt.ip(), attempt.user_agent())
+            .detail("enrolment", true)
+            .publish(&self.publisher)
+            .await
+            .map_err(Error::from)?;
         Ok(self
             .sign_in
             .process(ReportFactor {

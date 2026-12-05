@@ -48,6 +48,7 @@ impl PasskeySignInApi for PasskeySignInRpc {
         request: Request<pb::FinishPasskeySignInRequest>,
     ) -> Result<Response<pb::FinishPasskeySignInResponse>, Status> {
         let ip = client_ip(&request)?;
+        let user_agent = client(&request)?.user_agent.clone();
         let request = request.into_inner();
         let (accepted, step) = reported(
             self.passkeys
@@ -55,6 +56,7 @@ impl PasskeySignInApi for PasskeySignInRpc {
                     flow: request.flow,
                     credential: request.credential,
                     ip,
+                    user_agent,
                 })
                 .await?,
         );
@@ -85,6 +87,7 @@ impl PasskeySignInApi for PasskeySignInRpc {
         request: Request<pb::FinishPasskeyEnrolmentRequest>,
     ) -> Result<Response<pb::FinishPasskeyEnrolmentResponse>, Status> {
         let ip = client_ip(&request)?;
+        let user_agent = client(&request)?.user_agent.clone();
         let request = request.into_inner();
         let name = verified(&VALID_CREDENTIAL_NAME, request.name)?;
         let (accepted, step) = reported(
@@ -94,6 +97,7 @@ impl PasskeySignInApi for PasskeySignInRpc {
                     name,
                     credential: request.credential,
                     ip,
+                    user_agent,
                 })
                 .await?,
         );

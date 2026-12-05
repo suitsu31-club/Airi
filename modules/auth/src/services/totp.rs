@@ -28,6 +28,7 @@ use crate::entities::db::recovery_code::{
 use crate::entities::db::totp::{DeleteTotp, FindTotp, RecordTotpUse, SetTotp, TotpEntity};
 use crate::entities::redis::SessionKey;
 use crate::entities::redis::totp::{ENROLMENTS, PendingTotp};
+use crate::events::audit::{RECOVERY_CODES_REGENERATED, TOTP_ENROLLED, TOTP_REMOVED};
 use crate::services::sign_in::{
     BeginAttempt, Outcome, ReportFactor, Reported, SignInError, SignInService,
 };
@@ -38,10 +39,12 @@ use anyhow::anyhow;
 use base::Error;
 use base::config::SiteMetadataConfig;
 use base::entities::redis::RedisDb;
+use base::events::audit::{AuditAction, AuditRecord};
 use base::services::config::{ConfigLoader, LoadConfig};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
 use membership::services::query::{FindMemberNames, MembershipQueryService};
+use rebac::{Caller, Subject};
 use sqlx::Postgres;
 use std::net::IpAddr;
 use std::time::SystemTime;
@@ -51,6 +54,7 @@ use wakuwaku::entity::sqlx::transaction::{
     Either, Transaction, Tx, TxEnd, TxFlow, TxOutput, TxState,
 };
 use wakuwaku::entity::{Db, ReadWrite, tx_effect};
+use wakuwaku::iggy::Publisher;
 
 /// Enrols TOTP authenticators, keeps recovery codes, and checks both in the
 /// sign-in flow.
@@ -61,6 +65,7 @@ pub struct TotpService {
     config: ConfigLoader,
     sign_in: SignInService,
     membership: MembershipQueryService,
+    publisher: Publisher,
 }
 
 impl TotpService {
@@ -70,6 +75,7 @@ impl TotpService {
         config: ConfigLoader,
         sign_in: SignInService,
         membership: MembershipQueryService,
+        publisher: Publisher,
     ) -> Self {
         Self {
             db,
@@ -77,6 +83,7 @@ impl TotpService {
             config,
             sign_in,
             membership,
+            publisher,
         }
     }
 }
@@ -181,6 +188,8 @@ pub struct CheckTotp {
     pub flow: String,
     pub code: String,
     pub ip: IpAddr,
+    /// The visitor's user agent, as the web server saw it.
+    pub user_agent: Option<String>,
 }
 
 /// Check the recovery `code` against the member `flow` identified, using it
@@ -190,6 +199,8 @@ pub struct CheckRecoveryCode {
     pub flow: String,
     pub code: String,
     pub ip: IpAddr,
+    /// The visitor's user agent, as the web server saw it.
+    pub user_agent: Option<String>,
 }
 
 /// Seconds since the Unix epoch.
@@ -282,11 +293,13 @@ impl TotpService {
             at: now_utc()?,
         })
         .await?;
+        self.record(TOTP_ENROLLED, &action.caller, member).await?;
         Ok(shown)
     }
 
     async fn regenerate(&self, input: RegenerateRecoveryCodes) -> Result<Vec<String>, TotpError> {
-        let member = input.guard.subject().object.0;
+        let action = input.guard.subject();
+        let member = action.object.0;
         let (shown, hashes) = new_recovery_codes(member);
         self.replace(Replacement {
             member,
@@ -295,7 +308,24 @@ impl TotpService {
             at: now_utc()?,
         })
         .await?;
+        self.record(RECOVERY_CODES_REGENERATED, &action.caller, member)
+            .await?;
         Ok(shown)
+    }
+
+    /// Record `action`, done by `caller` to its own `member`.
+    async fn record(
+        &self,
+        action: AuditAction,
+        caller: &Caller,
+        member: MemberId,
+    ) -> Result<(), Error> {
+        AuditRecord::new(action)
+            .caller(caller)
+            .subject(Subject::Member(member.0))
+            .publish(&self.publisher)
+            .await
+            .map_err(Error::from)
     }
 
     async fn replace(&self, replacement: Replacement) -> Result<(), Error> {
@@ -327,6 +357,7 @@ impl TotpService {
                 flow: input.flow,
                 method: SignInMethod::Totp,
                 ip: input.ip,
+                user_agent: input.user_agent,
             })
             .await?;
         let outcome = match attempt.member() {
@@ -376,6 +407,7 @@ impl TotpService {
                 flow: input.flow,
                 method: SignInMethod::RecoveryCode,
                 ip: input.ip,
+                user_agent: input.user_agent,
             })
             .await?;
         let normalized = recovery_code::normalize(&input.code);
@@ -519,13 +551,14 @@ impl Processor<RemoveTotp> for TotpService {
 
     #[tracing::instrument(skip_all)]
     async fn process(&self, input: RemoveTotp) -> Result<(), TotpError> {
-        let member_id = input.guard.subject().object.0;
-        let removed = self.db.process(DeleteTotp { member_id }).await;
-        logged(match removed {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(Error::NotFound.into()),
+        let action = input.guard.subject();
+        let member_id = action.object.0;
+        let removed = match self.db.process(DeleteTotp { member_id }).await {
+            Ok(true) => self.record(TOTP_REMOVED, &action.caller, member_id).await,
+            Ok(false) => Err(Error::NotFound),
             Err(error) => Err(error.into()),
-        })
+        };
+        logged(removed.map_err(TotpError::from))
     }
 }
 

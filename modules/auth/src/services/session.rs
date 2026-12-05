@@ -19,6 +19,7 @@ use crate::entities::db::session::{
     ListSessionsOfMember, Reauthenticate, SessionEntity, TouchSession,
 };
 use crate::entities::redis::session::{CachedSession, SESSION_CACHE};
+use crate::events::audit::SESSION_REVOKED;
 use crate::events::session::{RevocationReason, SessionRevoked};
 use crate::permissions::{ReadSessions, WriteSessions};
 use crate::utils::method;
@@ -27,12 +28,13 @@ use crate::utils::token::{self, SESSION_PREFIX};
 use anyhow::anyhow;
 use base::Error;
 use base::entities::redis::RedisDb;
+use base::events::audit::{AuditRecord, AuditRecorded};
 use base::services::config::{ConfigLoader, LoadConfig};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
 use membership::services::access::{Allowed, Guard, MemberObject, SelfOr};
 use membership::services::resolver::PermissionResolver;
-use rebac::{AuthMethod, IsSelf};
+use rebac::{AuthMethod, Caller, IsSelf, Subject};
 use std::net::IpAddr;
 use std::time::{Duration, SystemTime};
 use time::PrimitiveDateTime;
@@ -185,6 +187,8 @@ pub struct EndMemberSessions {
     /// The session to keep: the one a credential was changed in.
     pub except: Option<Uuid>,
     pub reason: RevocationReason,
+    /// Who ended them; `None` when the system did.
+    pub actor: Option<Caller>,
 }
 
 /// Delete every session that ran out by `now`. Unguarded: for the cleanup
@@ -243,12 +247,14 @@ impl SessionService {
             .await
     }
 
-    /// Forget `deleted` sessions in the cache and announce them; answers
-    /// how many there were.
+    /// Forget `deleted` sessions in the cache, announce them and, unless
+    /// they ran out, record that `actor` ended them; answers how many there
+    /// were.
     async fn announce(
         &self,
         deleted: Vec<DeletedSession>,
         reason: RevocationReason,
+        actor: Option<&Caller>,
     ) -> Result<u64, Error> {
         for session in &deleted {
             if let Err(error) = self
@@ -261,6 +267,24 @@ impl SessionService {
             }
         }
         let count = u64::try_from(deleted.len()).unwrap_or(u64::MAX);
+        let records = audit_reason(reason).map(|name| {
+            deleted
+                .iter()
+                .map(|session| {
+                    let record = AuditRecord::new(SESSION_REVOKED);
+                    let record = match actor {
+                        Some(caller) => record.caller(caller),
+                        None => record,
+                    };
+                    AuditRecorded::from(
+                        record
+                            .subject(Subject::Member(session.member_id.0))
+                            .detail("session_id", session.id.to_string())
+                            .detail("reason", name),
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
         self.publisher
             .publish_batch(deleted.into_iter().map(|session| SessionRevoked {
                 session_id: session.id,
@@ -268,7 +292,23 @@ impl SessionService {
                 reason,
             }))
             .await?;
+        if let Some(records) = records {
+            self.publisher.publish_batch(records).await?;
+        }
         Ok(count)
+    }
+}
+
+/// How the audit log names `reason`; `None` for sessions that ran out,
+/// which are not recorded.
+const fn audit_reason(reason: RevocationReason) -> Option<&'static str> {
+    match reason {
+        RevocationReason::ByMember => Some("by_member"),
+        RevocationReason::ByAdministrator => Some("by_administrator"),
+        RevocationReason::MemberSuspended => Some("member_suspended"),
+        RevocationReason::MemberDeleted => Some("member_deleted"),
+        RevocationReason::PasswordChanged => Some("password_changed"),
+        RevocationReason::Expired => None,
     }
 }
 
@@ -428,7 +468,8 @@ impl Processor<RevokeSession> for SessionService {
 
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, input: RevokeSession) -> Result<(), Error> {
-        let member_id = input.guard.subject().object.0;
+        let action = input.guard.subject();
+        let member_id = action.object.0;
         let token_hash = self
             .db
             .process(DeleteSession {
@@ -442,8 +483,12 @@ impl Processor<RevokeSession> for SessionService {
             member_id,
             token_hash,
         };
-        self.announce(vec![deleted], RevocationReason::ByMember)
-            .await?;
+        self.announce(
+            vec![deleted],
+            RevocationReason::ByMember,
+            Some(&action.caller),
+        )
+        .await?;
         Ok(())
     }
 }
@@ -462,7 +507,8 @@ impl Processor<RevokeOtherSessions> for SessionService {
                 keep: action.caller.credential(),
             })
             .await?;
-        self.announce(deleted, RevocationReason::ByMember).await
+        self.announce(deleted, RevocationReason::ByMember, Some(&action.caller))
+            .await
     }
 }
 
@@ -472,13 +518,18 @@ impl Processor<RevokeMemberSessions> for SessionService {
 
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, input: RevokeMemberSessions) -> Result<u64, Error> {
-        let member_id = input.guard.subject().object.0;
+        let action = input.guard.subject();
+        let member_id = action.object.0;
         let deleted = self
             .db
             .process(DeleteSessionsOfMember { member_id })
             .await?;
-        self.announce(deleted, RevocationReason::ByAdministrator)
-            .await
+        self.announce(
+            deleted,
+            RevocationReason::ByAdministrator,
+            Some(&action.caller),
+        )
+        .await
     }
 }
 
@@ -505,7 +556,8 @@ impl Processor<EndMemberSessions> for SessionService {
                     .await?
             }
         };
-        self.announce(deleted, input.reason).await
+        self.announce(deleted, input.reason, input.actor.as_ref())
+            .await
     }
 }
 
@@ -524,7 +576,8 @@ impl Processor<ExpireSessions> for SessionService {
             .db
             .process(DeleteExpiredSessions { now, idle_before })
             .await?;
-        self.announce(deleted, RevocationReason::Expired).await
+        self.announce(deleted, RevocationReason::Expired, None)
+            .await
     }
 }
 

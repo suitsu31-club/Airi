@@ -8,10 +8,13 @@ use crate::services::session::SessionView;
 use crate::services::upstream::IdentityView;
 use crate::services::upstream::provider::ProviderView;
 use app_protobuf::auth::api as pb;
+use app_protobuf::membership::api as mpb;
 use base::Error;
-use base::rpc::convert::timestamp;
+use base::entities::db::audit_record::AuditRecordEntity;
+use base::rpc::convert::{timestamp, uuid};
 use membership::entities::db::member::MemberId;
 use membership::services::access::MemberObject;
+use membership::services::page::{Page, PageRequest};
 use rebac::{AuthMethod, Caller, Subject};
 use wakuwaku::proof::{Proven, PureVerifier, ValidateError};
 
@@ -134,4 +137,85 @@ pub(crate) fn upstream_identity(identity: IdentityView) -> pb::UpstreamIdentity 
 /// A count as the wire carries it, saturated.
 pub(crate) fn count(count: u64) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
+}
+
+/// The page a request asks for; an unset page is the first page of the
+/// default size, an empty token the first page.
+pub(crate) fn page(page: Option<&mpb::PageRequest>) -> Result<PageRequest, Error> {
+    let Some(page) = page else {
+        return Ok(PageRequest::default());
+    };
+    let after = match page.page_token.as_str() {
+        "" => None,
+        token => Some(uuid(token)?),
+    };
+    Ok(PageRequest {
+        size: page.page_size,
+        after,
+    })
+}
+
+/// The `next_page_token` of a page: the next `after`, or `""` on the last
+/// page.
+pub(crate) fn next_page_token<T>(page: &Page<T>) -> String {
+    page.next.map(|id| id.to_string()).unwrap_or_default()
+}
+
+/// The wire form of a subject.
+fn subject_proto(subject: Subject) -> mpb::Subject {
+    let kind = match subject {
+        Subject::Member(id) => mpb::subject::Kind::MemberId(id.to_string()),
+        Subject::ServiceAccount(id) => mpb::subject::Kind::ServiceAccountId(id.to_string()),
+    };
+    mpb::Subject { kind: Some(kind) }
+}
+
+/// The wire form of a JSON value.
+fn json_value(value: serde_json::Value) -> prost_types::Value {
+    use prost_types::value::Kind;
+    use serde_json::Value;
+    let kind = match value {
+        Value::Null => Kind::NullValue(prost_types::NullValue::NullValue.into()),
+        Value::Bool(value) => Kind::BoolValue(value),
+        Value::Number(number) => number.as_f64().map_or(
+            Kind::NullValue(prost_types::NullValue::NullValue.into()),
+            Kind::NumberValue,
+        ),
+        Value::String(value) => Kind::StringValue(value),
+        Value::Array(values) => Kind::ListValue(prost_types::ListValue {
+            values: values.into_iter().map(json_value).collect(),
+        }),
+        Value::Object(fields) => Kind::StructValue(json_struct(fields)),
+    };
+    prost_types::Value { kind: Some(kind) }
+}
+
+fn json_struct(fields: serde_json::Map<String, serde_json::Value>) -> prost_types::Struct {
+    prost_types::Struct {
+        fields: fields
+            .into_iter()
+            .map(|(key, value)| (key, json_value(value)))
+            .collect(),
+    }
+}
+
+/// The wire form of an audit record. Its details are a JSON object; any
+/// other value would be stored nowhere, and shows as no field.
+pub(crate) fn audit_record(record: AuditRecordEntity) -> pb::AuditRecord {
+    let details = match record.details {
+        serde_json::Value::Object(fields) => json_struct(fields),
+        _ => prost_types::Struct::default(),
+    };
+    pb::AuditRecord {
+        id: record.id.to_string(),
+        occurred_at: Some(timestamp(record.occurred_at)),
+        action: record.action,
+        actor: record.actor.map(subject_proto),
+        credential_id: record.credential_id.map(|id| id.to_string()),
+        subject: record.subject.map(subject_proto),
+        flow_id: record.flow_id.map(|id| id.to_string()),
+        ip: record.ip.map(|ip| ip.to_string()),
+        user_agent: record.user_agent,
+        details: Some(details),
+    }
 }

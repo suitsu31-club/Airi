@@ -78,6 +78,8 @@
 //! the module in [`TOPICS`], and `manage-tool iggy provision` creates it (with
 //! its partition count) before anything publishes or consumes.
 
+pub mod audit;
+
 use wakuwaku::iggy::PartitionKey;
 
 /// A topic of a module, and the partition count `manage-tool` creates it with.
@@ -105,4 +107,4 @@ impl TopicSpec {
 }
 
 /// Every topic of this module, provisioned by `manage-tool`.
-pub const TOPICS: &[TopicSpec] = &[];
+pub const TOPICS: &[TopicSpec] = &[TopicSpec::of::<audit::AuditKey>(3)];

@@ -15,7 +15,9 @@ use auth::events::credential::PasswordChanged;
 use auth::events::email_code::EmailCodeIssued;
 use auth::events::sign_in::IdentifierLocked;
 use auth::hooks::member_lifecycle::MemberLifecycleHook;
+use base::events::audit::AuditRecorded;
 use base::hooks::Ignore;
+use base::hooks::audit::AuditLogger;
 use mailer::hooks::delivery::DeliverQueuedMail;
 use membership::events::grant::{GrantAdded, GrantChanged, GrantExpiring, GrantRemoved};
 use membership::events::group::{
@@ -49,6 +51,16 @@ pub async fn start(
 ) -> anyhow::Result<Vec<ConsumerRuntime>> {
     let topics = Topics::new(&deps.iggy, settings)?;
     let mut runtimes = Vec::new();
+
+    // base_audit: `base` writes the audit log.
+    if let Some(config) = topics.config::<AuditRecorded>().await? {
+        let (_, runtime) = services
+            .clone()
+            .iggy_consumer::<AuditLogger, AuditRecorded, _>()
+            .start(deps.iggy.clone(), config)
+            .await?;
+        runtimes.push(runtime);
+    }
 
     // mailer
     if let Some(config) = topics

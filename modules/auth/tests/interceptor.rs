@@ -84,11 +84,14 @@ async fn env(pool: PgPool) -> Env {
     let sessions = SessionService::new(
         Db::new(PgSource::new(pool.clone())),
         redis.clone(),
-        publisher,
+        publisher.clone(),
         config.clone(),
     );
-    let secrets =
-        ServiceAccountSecretService::new(Db::new(PgSource::new(pool.clone())), redis.clone());
+    let secrets = ServiceAccountSecretService::new(
+        Db::new(PgSource::new(pool.clone())),
+        redis.clone(),
+        publisher,
+    );
     let authenticator =
         Authenticator::new(sessions.clone(), secrets.clone(), resolver.clone(), config);
     seed_permissions(&pool).await;

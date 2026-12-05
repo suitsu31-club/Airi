@@ -90,6 +90,8 @@
 //! }
 //! ```
 
+pub mod audit;
+
 use std::num::NonZeroUsize;
 use wakuwaku::iggy::error::HandleError;
 use wakuwaku::iggy::{Event, EventHandler};

@@ -16,6 +16,9 @@ use crate::entities::db::service_account_secret::{
     ServiceAccountSecretEntity, SetSecretExpiry, TouchSecret,
 };
 use crate::entities::redis::secret::{CachedSecret, SECRET_CACHE};
+use crate::events::audit::{
+    SERVICE_ACCOUNT_SECRET_CREATED, SERVICE_ACCOUNT_SECRET_REVOKED, SERVICE_ACCOUNT_SECRET_ROTATED,
+};
 use crate::permissions::{ReadServiceAccountSecrets, WriteServiceAccountSecrets};
 use crate::utils::name::ValidCredentialName;
 use crate::utils::time::{unix_ms, utc};
@@ -23,10 +26,12 @@ use crate::utils::token::{self, SERVICE_SECRET_PREFIX, TokenHash};
 use anyhow::anyhow;
 use base::Error;
 use base::entities::redis::RedisDb;
+use base::events::audit::AuditRecord;
 use kanau::processor::Processor;
 use membership::entities::db::service_account::ServiceAccountId;
 use membership::services::access::{Allowed, Guard, ServiceAccountObject};
 use membership::services::authz_cache::committed;
+use rebac::Subject;
 use sqlx::Postgres;
 use std::time::SystemTime;
 use time::PrimitiveDateTime;
@@ -34,6 +39,7 @@ use uuid::Uuid;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::sqlx::transaction::{Either, Transaction, Tx, TxEnd, TxFlow, TxState};
 use wakuwaku::entity::{Db, ReadWrite, tx_effect};
+use wakuwaku::iggy::Publisher;
 use wakuwaku::proof::Proven;
 
 /// Issues, rotates, lists, revokes and verifies service-account secrets.
@@ -41,11 +47,20 @@ use wakuwaku::proof::Proven;
 pub struct ServiceAccountSecretService {
     db: Db<PgSource, ReadWrite>,
     redis: RedisDb<ReadWrite>,
+    publisher: Publisher,
 }
 
 impl ServiceAccountSecretService {
-    pub const fn new(db: Db<PgSource, ReadWrite>, redis: RedisDb<ReadWrite>) -> Self {
-        Self { db, redis }
+    pub const fn new(
+        db: Db<PgSource, ReadWrite>,
+        redis: RedisDb<ReadWrite>,
+        publisher: Publisher,
+    ) -> Self {
+        Self {
+            db,
+            redis,
+            publisher,
+        }
     }
 }
 
@@ -177,11 +192,13 @@ impl Processor<CreateSecret> for ServiceAccountSecretService {
         let now = now_utc()?;
         check_expiry(input.expires_at, now)?;
         let value = token::generate(SERVICE_SECRET_PREFIX);
+        let action = input.guard.subject();
+        let service_account = action.object.0;
         let row = self
             .db
             .process(InsertSecret {
                 id: Uuid::now_v7(),
-                service_account_id: input.guard.subject().object.0,
+                service_account_id: service_account,
                 name: input.name.subject().clone(),
                 secret_hash: token::hash(&value),
                 at: now,
@@ -192,6 +209,12 @@ impl Processor<CreateSecret> for ServiceAccountSecretService {
                 sqlx::Error::Database(db) if db.is_foreign_key_violation() => Error::NotFound,
                 _ => Error::from(error),
             })?;
+        AuditRecord::new(SERVICE_ACCOUNT_SECRET_CREATED)
+            .caller(&action.caller)
+            .subject(Subject::ServiceAccount(service_account.0))
+            .detail("secret_id", row.id.to_string())
+            .publish(&self.publisher)
+            .await?;
         Ok(IssuedSecret {
             secret: row.into(),
             value,
@@ -331,10 +354,12 @@ impl Processor<RotateSecret> for ServiceAccountSecretService {
         check_expiry(input.expires_at, now)?;
         let overlap = time::Duration::try_from(input.overlap).map_err(|_| Error::InvalidInput)?;
         let value = token::generate(SERVICE_SECRET_PREFIX);
+        let action = input.guard.subject();
+        let service_account = action.object.0;
         let rotated = committed(
             self.db
                 .process(Transaction(RotateFlow::Start(Rotation {
-                    service_account: input.guard.subject().object.0,
+                    service_account,
                     old: input.secret,
                     now,
                     overlap,
@@ -344,6 +369,13 @@ impl Processor<RotateSecret> for ServiceAccountSecretService {
                 .await,
         )?;
         self.forget(&rotated.old_hash, input.secret).await;
+        AuditRecord::new(SERVICE_ACCOUNT_SECRET_ROTATED)
+            .caller(&action.caller)
+            .subject(Subject::ServiceAccount(service_account.0))
+            .detail("secret_id", rotated.new.id.to_string())
+            .detail("rotated_secret_id", input.secret.to_string())
+            .publish(&self.publisher)
+            .await?;
         Ok(IssuedSecret {
             secret: rotated.new.into(),
             value,
@@ -357,15 +389,23 @@ impl Processor<RevokeSecret> for ServiceAccountSecretService {
 
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, input: RevokeSecret) -> Result<(), Error> {
+        let action = input.guard.subject();
+        let service_account = action.object.0;
         let hash = self
             .db
             .process(DeleteSecret {
                 id: input.secret,
-                service_account_id: input.guard.subject().object.0,
+                service_account_id: service_account,
             })
             .await?
             .ok_or(Error::NotFound)?;
         self.forget(&hash, input.secret).await;
+        AuditRecord::new(SERVICE_ACCOUNT_SECRET_REVOKED)
+            .caller(&action.caller)
+            .subject(Subject::ServiceAccount(service_account.0))
+            .detail("secret_id", input.secret.to_string())
+            .publish(&self.publisher)
+            .await?;
         Ok(())
     }
 }

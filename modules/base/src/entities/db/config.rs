@@ -1,9 +1,11 @@
 //! The `base.module_config` table: one JSON value per [`ModuleConfig`] key.
 
+use super::audit_record::AuditRecordEntity;
 use sqlx::PgConnection;
 use sqlx::types::Json;
 use std::marker::PhantomData;
 use time::PrimitiveDateTime;
+use uuid::Uuid;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Entity, Execute, Query, Read, Write};
 
@@ -71,13 +73,15 @@ impl<T: ModuleConfig> Execute<PgSource> for FindModuleConfig<T> {
     }
 }
 
-/// Insert or replace the stored value of `T`.
+/// Insert or replace the stored value of `T`, and record the change in the
+/// audit log (`base.config.changed`, with the key) in the same statement.
+/// The record names no actor, and not the value, which may hold a secret.
 pub struct UpsertModuleConfig<T: ModuleConfig> {
     pub value: T,
 }
 
 impl<T: ModuleConfig> Query for UpsertModuleConfig<T> {
-    type Effect = Write<ModuleConfigEntity>;
+    type Effect = (Write<ModuleConfigEntity>, Write<AuditRecordEntity>);
 }
 
 impl<T: ModuleConfig> Execute<PgSource> for UpsertModuleConfig<T> {
@@ -87,16 +91,11 @@ impl<T: ModuleConfig> Execute<PgSource> for UpsertModuleConfig<T> {
     #[tracing::instrument(skip_all, err)]
     async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
         let key = T::full_config_key();
-        sqlx::query!(
-            r#"
-            INSERT INTO "base"."module_config" ("key", "value")
-            VALUES ($1, $2)
-            ON CONFLICT ("key") DO UPDATE
-            SET "value" = EXCLUDED."value",
-                "last_updated_at" = now() AT TIME ZONE 'UTC'
-            "#,
+        sqlx::query_file!(
+            "sql/upsert_module_config.sql",
             key,
-            Json(&self.value) as _
+            Json(&self.value) as _,
+            Uuid::now_v7(),
         )
         .execute(conn)
         .await?;

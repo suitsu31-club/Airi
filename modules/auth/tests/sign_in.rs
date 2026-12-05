@@ -141,6 +141,7 @@ impl Env {
                 flow: flow.to_owned(),
                 method,
                 ip,
+                user_agent: None,
             })
             .await?;
         self.sign_in
@@ -195,6 +196,7 @@ async fn a_verified_method_signs_a_member_in_once(pool: PgPool) {
             flow: unknown.flow,
             method: SignInMethod::Password,
             ip,
+            user_agent: None,
         })
         .await
         .unwrap();
@@ -217,6 +219,7 @@ async fn a_verified_method_signs_a_member_in_once(pool: PgPool) {
             flow: started.flow.clone(),
             method: SignInMethod::Password,
             ip,
+            user_agent: None,
         })
         .await
         .unwrap();

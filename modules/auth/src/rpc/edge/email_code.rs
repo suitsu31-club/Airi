@@ -9,6 +9,7 @@ use crate::services::sign_in::Reported;
 use app_protobuf::auth::edge as pb;
 use app_protobuf::auth::edge::email_code_sign_in_service_server::EmailCodeSignInService as EmailCodeSignInApi;
 use base::rpc::convert::timestamp;
+use base::rpc::edge::client;
 use kanau::processor::Processor;
 use tonic::{Request, Response, Status};
 
@@ -51,6 +52,7 @@ impl EmailCodeSignInApi for EmailCodeSignInRpc {
         request: Request<pb::CheckEmailCodeRequest>,
     ) -> Result<Response<pb::CheckEmailCodeResponse>, Status> {
         let ip = client_ip(&request)?;
+        let user_agent = client(&request)?.user_agent.clone();
         let request = request.into_inner();
         let (accepted, step) = reported(
             self.codes
@@ -58,6 +60,7 @@ impl EmailCodeSignInApi for EmailCodeSignInRpc {
                     flow: request.flow,
                     code: request.code,
                     ip,
+                    user_agent,
                 })
                 .await?,
         );
@@ -70,6 +73,7 @@ impl EmailCodeSignInApi for EmailCodeSignInRpc {
         request: Request<pb::OpenMagicLinkRequest>,
     ) -> Result<Response<pb::OpenMagicLinkResponse>, Status> {
         let ip = client_ip(&request)?;
+        let user_agent = client(&request)?.user_agent.clone();
         let request = request.into_inner();
         let opened = self
             .codes
@@ -77,6 +81,7 @@ impl EmailCodeSignInApi for EmailCodeSignInRpc {
                 link: request.link,
                 flow: request.flow,
                 ip,
+                user_agent,
             })
             .await?;
         let (result, next, username) = match opened {
@@ -102,11 +107,13 @@ impl EmailCodeSignInApi for EmailCodeSignInRpc {
         request: Request<pb::ConfirmMagicLinkRequest>,
     ) -> Result<Response<pb::ConfirmMagicLinkResponse>, Status> {
         let ip = client_ip(&request)?;
+        let user_agent = client(&request)?.user_agent.clone();
         let LinkConfirmed { flow, reported: r } = self
             .codes
             .process(ConfirmSignInLink {
                 link: request.into_inner().link,
                 ip,
+                user_agent,
             })
             .await?;
         let (accepted, step) = reported(r);

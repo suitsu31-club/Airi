@@ -3,8 +3,8 @@
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database), Redis
 //! (`REDIS_URL`, default `redis://127.0.0.1:6379`) and Iggy (`IGGY_URL`,
-//! default `iggy://iggy:iggy@127.0.0.1:8090`; never published to here: no
-//! identifier names a member).
+//! default `iggy://iggy:iggy@127.0.0.1:8090`; every failure is recorded in
+//! the audit log).
 //!
 //! The only test of this file, in a file of its own: the setting is cached
 //! in Redis, which every test database shares, and test files run one after
@@ -25,7 +25,7 @@ use sqlx::PgPool;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use uuid::Uuid;
-use wakuwaku::deps::iggy::prelude::IggyClient;
+use wakuwaku::deps::iggy::prelude::{Client, IggyClient};
 use wakuwaku::entity::redis::RedisSource;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadWrite};
@@ -40,12 +40,16 @@ async fn services(pool: &PgPool) -> (SignInService, ConfigUpdater) {
     .await
     .unwrap();
     let redis: RedisDb<ReadWrite> = Db::new(RedisSource::new(connection));
-    // Never connected: an identifier that names nobody publishes nothing.
     let iggy = IggyClient::from_connection_string(
         &std::env::var("IGGY_URL").unwrap_or_else(|_| "iggy://iggy:iggy@127.0.0.1:8090".into()),
     )
     .unwrap();
-    let publisher = Publisher::new(Arc::new(iggy), "airi").unwrap();
+    iggy.connect().await.unwrap();
+    let publisher = Publisher::new(
+        Arc::new(iggy),
+        &std::env::var("IGGY_STREAM").unwrap_or_else(|_| "airi".into()),
+    )
+    .unwrap();
     let config = ConfigLoader::new(Db::new(PgSource::new(pool.clone())), redis.clone());
     let sign_in = SignInService::new(
         redis.clone(),
@@ -84,6 +88,7 @@ async fn failures_until_locked(sign_in: &SignInService, tries: u32) -> Option<u3
                 flow: flow.clone(),
                 method: SignInMethod::Password,
                 ip,
+                user_agent: None,
             })
             .await;
         match attempt {

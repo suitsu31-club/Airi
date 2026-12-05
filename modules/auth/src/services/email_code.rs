@@ -42,6 +42,7 @@ use crate::entities::redis::email_code::{
     SignInLink, address_bucket, request_bucket,
 };
 use crate::entities::redis::sign_in::{AttemptKey, identifier_hash};
+use crate::events::audit::CONTACT_ADDRESS_VERIFIED;
 use crate::events::email_code::{EmailCodeIssued, EmailCodePurpose};
 use crate::services::OwnGuard;
 use crate::services::sign_in::{
@@ -56,12 +57,14 @@ use anyhow::anyhow;
 use base::Error;
 use base::config::SiteMetadataConfig;
 use base::entities::redis::{RedisDb, address_name};
+use base::events::audit::AuditRecord;
 use base::rpc::resource_exhausted;
 use base::services::config::{ConfigLoader, LoadConfig};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
 use membership::services::member::{ContactAddressId, MarkContactAddressVerified, MemberService};
 use membership::services::query::{FindContactAddress, FindMemberNames, MembershipQueryService};
+use rebac::{Caller, Subject};
 use std::net::IpAddr;
 use std::time::{Duration, SystemTime};
 use time::PrimitiveDateTime;
@@ -158,6 +161,8 @@ pub struct CheckEmailCode {
     pub flow: String,
     pub code: String,
     pub ip: IpAddr,
+    /// The visitor's user agent, as the web server saw it.
+    pub user_agent: Option<String>,
 }
 
 /// Open a mailed sign-in link. `flow` is the flow the browser holds, if
@@ -166,6 +171,8 @@ pub struct OpenSignInLink {
     pub link: String,
     pub flow: Option<String>,
     pub ip: IpAddr,
+    /// The visitor's user agent, as the web server saw it.
+    pub user_agent: Option<String>,
 }
 
 /// What opening a link did.
@@ -186,6 +193,8 @@ pub enum LinkOpened {
 pub struct ConfirmSignInLink {
     pub link: String,
     pub ip: IpAddr,
+    /// The visitor's user agent, as the web server saw it.
+    pub user_agent: Option<String>,
 }
 
 /// A sign-in continued in the browser that confirmed a link.
@@ -374,6 +383,7 @@ impl EmailCodeService {
                 flow: input.flow,
                 method: SignInMethod::EmailCode,
                 ip: input.ip,
+                user_agent: input.user_agent,
             })
             .await?;
         let flow = attempt.flow();
@@ -494,6 +504,7 @@ impl EmailCodeService {
                 flow: held,
                 method: SignInMethod::MagicLink,
                 ip: input.ip,
+                user_agent: input.user_agent,
             })
             .await?;
         let outcome = self.verified(flow, &pending, attempt.member()).await?;
@@ -518,6 +529,7 @@ impl EmailCodeService {
                 flow,
                 method: SignInMethod::MagicLink,
                 ip: input.ip,
+                user_agent: input.user_agent,
             })
             .await?;
         // The code stays under the flow's old ID: use it up there.
@@ -600,7 +612,8 @@ impl EmailCodeService {
         if input.code.len() > MAX_TYPED_CODE {
             return Err(Error::InvalidInput.into());
         }
-        let member = input.guard.subject().object.0;
+        let action = input.guard.subject();
+        let member = action.object.0;
         let pending = self
             .redis
             .process(CONTACT_CODES.get(&ContactKey(input.address.0)))
@@ -620,14 +633,16 @@ impl EmailCodeService {
         if !self.use_contact_code(input.address, &pending).await? {
             return Err(EmailCodeError::WrongCode);
         }
-        self.mark_verified(member, input.address).await
+        self.mark_verified(&action.caller, member, input.address)
+            .await
     }
 
     async fn verify_contact_link(
         &self,
         input: VerifyContactLink,
     ) -> Result<ContactAddressId, EmailCodeError> {
-        let member = input.guard.subject().object.0;
+        let action = input.guard.subject();
+        let member = action.object.0;
         let link = token::hash(&input.link);
         let target = self
             .redis
@@ -647,7 +662,7 @@ impl EmailCodeService {
         if !self.use_contact_code(address, &pending).await? {
             return Err(EmailCodeError::LinkNotFound);
         }
-        self.mark_verified(member, address).await?;
+        self.mark_verified(&action.caller, member, address).await?;
         Ok(address)
     }
 
@@ -668,14 +683,23 @@ impl EmailCodeService {
         Ok(used)
     }
 
+    /// Mark `member`'s `address` verified, as `caller` did.
     async fn mark_verified(
         &self,
+        caller: &Caller,
         member: MemberId,
         address: ContactAddressId,
     ) -> Result<(), EmailCodeError> {
         self.members
             .process(MarkContactAddressVerified { member, address })
             .await?;
+        AuditRecord::new(CONTACT_ADDRESS_VERIFIED)
+            .caller(caller)
+            .subject(Subject::Member(member.0))
+            .detail("address_id", address.0.to_string())
+            .publish(&self.publisher)
+            .await
+            .map_err(Error::from)?;
         Ok(())
     }
 }

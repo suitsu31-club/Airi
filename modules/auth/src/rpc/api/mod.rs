@@ -14,11 +14,14 @@
 //! - [`UpstreamIdentityRpc`] — `UpstreamIdentityService`: the caller's
 //!   linked upstream accounts;
 //! - [`UpstreamProviderRpc`] — `UpstreamProviderService`: the upstream
-//!   providers, for administrators.
+//!   providers, for administrators;
+//! - [`AuditRpc`] — `AuditService`: the audit log, and the caller's own
+//!   activity.
 //!
 //! Every handler runs the sequence of `membership`'s: `base::rpc::caller`,
 //! decode, [`base::rpc::guard`], then the service.
 
+mod audit;
 mod contact_verification;
 pub(crate) mod convert;
 mod passkey;
@@ -29,6 +32,7 @@ mod totp;
 mod upstream_identity;
 mod upstream_provider;
 
+pub use audit::AuditRpc;
 pub use contact_verification::ContactVerificationRpc;
 pub use passkey::PasskeyRpc;
 pub use password::PasswordRpc;

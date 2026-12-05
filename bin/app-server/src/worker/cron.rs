@@ -7,6 +7,7 @@ use super::Services;
 use auth::hooks::session_expiry::ExpireSessionsJob;
 use auth::services::session::SessionService;
 use base::entities::redis::RedisDb;
+use base::hooks::audit::DeleteOldAuditRecords;
 use base::services::config::ConfigLoader;
 use connection::hooks::signing_key::RotateSigningKeysJob;
 use connection::services::signing_key::SigningKeyService;
@@ -29,6 +30,13 @@ pub fn start(services: &Services) -> CronRuntime {
         .clone()
         // auth
         .compose_cron_job(|s| ExpireSessionsJob::new(s.provide::<SessionService, _>().clone()))
+        // base
+        .compose_cron_job(|s| {
+            DeleteOldAuditRecords::new(
+                s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+                s.provide::<ConfigLoader, _>().clone(),
+            )
+        })
         // connection
         .compose_cron_job(|s| {
             RotateSigningKeysJob::new(

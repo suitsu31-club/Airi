@@ -1,0 +1,166 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n    \"id\", \"occurred_at\", \"action\", \"actor_id\", \"actor_kind\", \"credential_id\",\n    \"subject_id\", \"subject_kind\", \"flow_id\", \"ip\" AS \"ip: std::net::IpAddr\", \"user_agent\",\n    \"details\"\nFROM \"base\".\"audit_record\"\nWHERE ($1::uuid IS NULL OR \"actor_id\" = $1)\n  AND ($2::uuid IS NULL OR \"subject_id\" = $2)\n  AND ($3::text IS NULL OR \"action\" = $3 OR starts_with(\"action\", $3 || '.'))\n  AND ($4::timestamp IS NULL OR \"occurred_at\" >= $4)\n  AND ($5::timestamp IS NULL OR \"occurred_at\" < $5)\n  AND \"id\" < $6\nORDER BY \"id\" DESC\nLIMIT $7\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "occurred_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "actor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "actor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "actor_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "actor_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "credential_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "credential_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "subject_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "subject_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "subject_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "flow_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "flow_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "ip: std::net::IpAddr",
+        "type_info": "Inet",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "ip"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "user_agent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "user_agent"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "details",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "base.audit_record",
+            "name": "details"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Timestamp",
+        "Timestamp",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "4e511bd544660043782063b6148996bd5709e8a40be80ebb42a62023b67469f1"
+}

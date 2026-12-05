@@ -16,7 +16,32 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 /// Every setting of this module, seeded and edited by `manage-tool`.
-pub const CONFIGS: &[ConfigEntry] = &[ConfigEntry::of::<SiteMetadataConfig>()];
+pub const CONFIGS: &[ConfigEntry] = &[
+    ConfigEntry::of::<SiteMetadataConfig>(),
+    ConfigEntry::of::<AuditConfig>(),
+];
+
+/// `@base/audit`: how long the audit log keeps a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AuditConfig {
+    /// Seconds. The retention job deletes records that happened this long
+    /// ago.
+    pub delete_records_older_than: u32,
+}
+
+impl Default for AuditConfig {
+    fn default() -> Self {
+        Self {
+            delete_records_older_than: 180 * 24 * 60 * 60,
+        }
+    }
+}
+
+impl ModuleConfig for AuditConfig {
+    const CONFIG_PREFIX: &'static str = "@base";
+    const CONFIG_KEY: &'static str = "audit";
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]

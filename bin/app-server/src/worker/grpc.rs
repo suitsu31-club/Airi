@@ -21,6 +21,7 @@ use super::Services;
 use crate::health_check::HealthCheck;
 use crate::settings::Settings;
 use anyhow::Context;
+use app_protobuf::auth::api::audit_service_server::AuditServiceServer;
 use app_protobuf::auth::api::contact_verification_service_server::ContactVerificationServiceServer;
 use app_protobuf::auth::api::passkey_service_server::PasskeyServiceServer;
 use app_protobuf::auth::api::password_service_server::PasswordServiceServer;
@@ -50,14 +51,15 @@ use app_protobuf::membership::edge::invitation_service_server::InvitationService
 use app_protobuf::notification::api::inbox_service_server::InboxServiceServer;
 use app_protobuf::notification::api::preference_service_server::PreferenceServiceServer;
 use auth::rpc::api::{
-    ContactVerificationRpc, PasskeyRpc, PasswordRpc, ServiceAccountSecretRpc, SessionRpc, TotpRpc,
-    UpstreamIdentityRpc, UpstreamProviderRpc,
+    AuditRpc, ContactVerificationRpc, PasskeyRpc, PasswordRpc, ServiceAccountSecretRpc, SessionRpc,
+    TotpRpc, UpstreamIdentityRpc, UpstreamProviderRpc,
 };
 use auth::rpc::edge::{
     EmailCodeSignInRpc, PasskeySignInRpc, PasswordSignInRpc, SignInRpc, TotpSignInRpc,
     UpstreamSignInRpc,
 };
 use auth::rpc::interceptor::AuthLayer;
+use auth::services::audit::AuditService;
 use auth::services::authenticate::Authenticator;
 use auth::services::email_code::EmailCodeService;
 use auth::services::passkey::PasskeyService;
@@ -241,6 +243,12 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
         .compose_grpc_service(|s| {
             UpstreamProviderServiceServer::new(UpstreamProviderRpc::new(
                 s.provide::<UpstreamProviderService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            AuditServiceServer::new(AuditRpc::new(
+                s.provide::<AuditService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })

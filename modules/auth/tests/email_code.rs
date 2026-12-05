@@ -239,6 +239,7 @@ impl Env {
                 flow: flow.to_owned(),
                 code: code.to_owned(),
                 ip,
+                user_agent: None,
             })
             .await
             .unwrap()
@@ -250,6 +251,7 @@ impl Env {
                 link: link.to_owned(),
                 flow: flow.map(str::to_owned),
                 ip,
+                user_agent: None,
             })
             .await
             .unwrap()
@@ -438,6 +440,7 @@ async fn a_link_opened_in_the_flows_browser_signs_in(pool: PgPool) {
             link,
             flow: Some(flow.clone()),
             ip,
+            user_agent: None,
         })
         .await;
     assert!(matches!(again, Err(EmailCodeError::LinkNotFound)));
@@ -472,6 +475,7 @@ async fn a_link_opened_elsewhere_asks_first_then_takes_the_flow_over(pool: PgPoo
         .process(ConfirmSignInLink {
             link: link.clone(),
             ip,
+            user_agent: None,
         })
         .await
         .unwrap();
@@ -479,7 +483,14 @@ async fn a_link_opened_elsewhere_asks_first_then_takes_the_flow_over(pool: PgPoo
     // The first browser's flow is gone.
     let gone = env.sign_in.process(FindStep { flow }).await;
     assert!(matches!(gone, Err(SignInError::FlowNotFound)));
-    let again = env.codes.process(ConfirmSignInLink { link, ip }).await;
+    let again = env
+        .codes
+        .process(ConfirmSignInLink {
+            link,
+            ip,
+            user_agent: None,
+        })
+        .await;
     assert!(matches!(again, Err(EmailCodeError::LinkNotFound)));
 
     let completed = env
@@ -509,6 +520,7 @@ async fn a_newer_code_replaces_the_older_link(pool: PgPool) {
             link: old,
             flow: Some(flow),
             ip,
+            user_agent: None,
         })
         .await;
     assert!(matches!(opened, Err(EmailCodeError::LinkNotFound)));
@@ -556,6 +568,7 @@ async fn a_step_ups_link_works_only_in_its_browser(pool: PgPool) {
         .process(ConfirmSignInLink {
             link: link.clone(),
             ip,
+            user_agent: None,
         })
         .await;
     assert!(matches!(

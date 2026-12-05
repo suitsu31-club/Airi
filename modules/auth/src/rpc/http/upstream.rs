@@ -65,10 +65,14 @@ async fn callback(
     RawQuery(raw): RawQuery,
     headers: HeaderMap,
 ) -> Response {
-    let finished = http
-        .upstream
-        .process(query(raw.as_deref(), upstream_binding(&headers)))
-        .await;
+    let finish = FinishUpstream {
+        user_agent: headers
+            .get(header::USER_AGENT)
+            .and_then(|agent| agent.to_str().ok())
+            .map(str::to_owned),
+        ..query(raw.as_deref(), upstream_binding(&headers))
+    };
+    let finished = http.upstream.process(finish).await;
     let mut response = match finished {
         Ok(location) => (StatusCode::SEE_OTHER, [(header::LOCATION, location)]).into_response(),
         Err(error) => {

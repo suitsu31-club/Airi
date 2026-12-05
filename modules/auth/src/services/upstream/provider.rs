@@ -16,12 +16,16 @@ use crate::entities::db::upstream_provider::{
     ClientSecret, DeleteUpstreamProvider, InsertUpstreamProvider, ListUpstreamProviders,
     UpdateUpstreamProvider, UpstreamKind, UpstreamProviderEntity, UpstreamProviderId,
 };
+use crate::events::audit::{
+    UPSTREAM_PROVIDER_CREATED, UPSTREAM_PROVIDER_DELETED, UPSTREAM_PROVIDER_UPDATED,
+};
 use crate::permissions::{ReadUpstreamProviders, WriteUpstreamProviders};
 use crate::services::now_utc;
 use crate::utils::name::ValidCredentialName;
 use crate::utils::upstream::{ValidClientId, ValidClientSecret, ValidIssuer};
 use anyhow::anyhow;
 use base::Error;
+use base::events::audit::AuditRecord;
 use kanau::processor::Processor;
 use membership::services::access::{Allowed, Guard};
 use rebac::Organization;
@@ -30,6 +34,7 @@ use time::PrimitiveDateTime;
 use type_safe_data::encryption::Key256;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadWrite};
+use wakuwaku::iggy::Publisher;
 use wakuwaku::proof::Proven;
 use zeroize::Zeroizing;
 
@@ -43,13 +48,22 @@ pub type WriteProvidersGuard = Guard<Organization, Allowed<WriteUpstreamProvider
 pub struct UpstreamProviderService {
     db: Db<PgSource, ReadWrite>,
     secret_key: Option<Arc<Key256>>,
+    publisher: Publisher,
 }
 
 impl UpstreamProviderService {
     /// `secret_key` is `MAILER_SECRET_KEY`; `None` while it is unset, which
     /// refuses to store a client secret.
-    pub const fn new(db: Db<PgSource, ReadWrite>, secret_key: Option<Arc<Key256>>) -> Self {
-        Self { db, secret_key }
+    pub const fn new(
+        db: Db<PgSource, ReadWrite>,
+        secret_key: Option<Arc<Key256>>,
+        publisher: Publisher,
+    ) -> Self {
+        Self {
+            db,
+            secret_key,
+            publisher,
+        }
     }
 }
 
@@ -213,6 +227,12 @@ impl Processor<CreateProvider> for UpstreamProviderService {
                 at: now_utc()?,
             })
             .await?;
+        AuditRecord::new(UPSTREAM_PROVIDER_CREATED)
+            .caller(&input.guard.subject().caller)
+            .detail("provider_id", id.0.to_string())
+            .detail("enabled", input.enabled)
+            .publish(&self.publisher)
+            .await?;
         Ok(row.into())
     }
 }
@@ -223,6 +243,7 @@ impl Processor<UpdateProvider> for UpstreamProviderService {
 
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, input: UpdateProvider) -> Result<ProviderView, Error> {
+        let client_secret_changed = input.client_secret.is_some();
         let client_secret = input
             .client_secret
             .map(|secret| encrypt(self.key()?, input.id, secret.subject()))
@@ -239,7 +260,15 @@ impl Processor<UpdateProvider> for UpstreamProviderService {
                 at: now_utc()?,
             })
             .await?;
-        Ok(row.ok_or(Error::NotFound)?.into())
+        let row = row.ok_or(Error::NotFound)?;
+        AuditRecord::new(UPSTREAM_PROVIDER_UPDATED)
+            .caller(&input.guard.subject().caller)
+            .detail("provider_id", input.id.0.to_string())
+            .detail("enabled", input.enabled)
+            .detail("client_secret_changed", client_secret_changed)
+            .publish(&self.publisher)
+            .await?;
+        Ok(row.into())
     }
 }
 
@@ -271,10 +300,15 @@ impl Processor<DeleteProvider> for UpstreamProviderService {
                 }
                 _ => Error::from(error).into(),
             })?;
-        if deleted {
-            Ok(())
-        } else {
-            Err(Error::NotFound.into())
+        if !deleted {
+            return Err(Error::NotFound.into());
         }
+        AuditRecord::new(UPSTREAM_PROVIDER_DELETED)
+            .caller(&input.guard.subject().caller)
+            .detail("provider_id", input.id.0.to_string())
+            .publish(&self.publisher)
+            .await
+            .map_err(Error::from)?;
+        Ok(())
     }
 }

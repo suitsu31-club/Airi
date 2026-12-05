@@ -12,6 +12,7 @@ pub const PERMISSIONS: &[PermissionSpec] = &[
     PermissionSpec::of::<WriteServiceAccountSecrets>(),
     PermissionSpec::of::<ReadUpstreamProviders>(),
     PermissionSpec::of::<WriteUpstreamProviders>(),
+    PermissionSpec::of::<ReadAuditLog>(),
 ];
 
 /// A unit type implementing [`Permission`], documented with its description.
@@ -78,4 +79,12 @@ permission!(
     Write,
     IdentityAdmin,
     "Add, change, disable and delete upstream identity providers, and set their client secrets."
+);
+permission!(
+    ReadAuditLog,
+    "auth.audit_log.read",
+    Organization,
+    Read,
+    IdentityAdmin,
+    "Read the audit log of every module."
 );

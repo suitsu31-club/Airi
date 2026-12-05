@@ -242,7 +242,7 @@ async fn env(pool: PgPool) -> Env {
     );
     let members = MemberService::new(
         membership_db(Db::new(PgSource::new(pool.clone())), redis.clone()),
-        publisher,
+        publisher.clone(),
         config.clone(),
     );
     let enrolments = EnrolmentService::new(membership.clone(), members);
@@ -255,6 +255,7 @@ async fn env(pool: PgPool) -> Env {
             sign_in.clone(),
             membership.clone(),
             enrolments.clone(),
+            publisher.clone(),
         ),
         upstream: UpstreamService::new(
             Db::new(PgSource::new(pool.clone())),
@@ -265,6 +266,7 @@ async fn env(pool: PgPool) -> Env {
             enrolments,
             ProviderClient::new().unwrap(),
             Some(Arc::new(key.clone())),
+            publisher,
         ),
         sign_in,
         resolver,

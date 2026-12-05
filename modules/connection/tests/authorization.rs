@@ -88,12 +88,16 @@ async fn env(pool: PgPool) -> Env {
     let sessions = SessionService::new(
         Db::new(PgSource::new(pool.clone())),
         redis.clone(),
-        publisher,
+        publisher.clone(),
         config.clone(),
     );
     let authenticator = Authenticator::new(
         sessions.clone(),
-        ServiceAccountSecretService::new(Db::new(PgSource::new(pool.clone())), redis.clone()),
+        ServiceAccountSecretService::new(
+            Db::new(PgSource::new(pool.clone())),
+            redis.clone(),
+            publisher,
+        ),
         resolver.clone(),
         config.clone(),
     );
