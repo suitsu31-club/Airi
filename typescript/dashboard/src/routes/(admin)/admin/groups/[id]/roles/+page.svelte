@@ -38,8 +38,7 @@
 				<h2 class="text-xl font-semibold">{m.group_roles_members()}</h2>
 				<p class="text-sm text-muted-foreground">{m.group_roles_members_description()}</p>
 			</div>
-			<!-- Naming the member takes a member lookup: `membership.members.read`. -->
-			{#if mayGrantGroup && data.groupRoles.length > 0 && can(data.abilities, 'membership.members.read')}
+			{#if mayGrantGroup && data.groupRoles.length > 0}
 				<div class="ms-auto">
 					<FormDialog
 						action="?/grant_group"

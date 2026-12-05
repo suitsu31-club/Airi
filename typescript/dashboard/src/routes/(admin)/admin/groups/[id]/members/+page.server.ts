@@ -2,15 +2,15 @@ import { GroupServiceDefinition } from 'app-protobuf/membership/api/group';
 import {
 	attempt,
 	BAD_WINDOW,
-	memberByUsername,
+	namedSubject,
 	NO_SUCH_MEMBER,
 	pageOf,
 	required,
 	subjectOf,
-	subjectViews,
 	windowOf
 } from '#lib/server/admin.js';
 import { field } from '#lib/server/sign-in.js';
+import { candidate } from '../candidate.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /** The group's direct members, with their windows. */
@@ -18,13 +18,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const listed = await required(
 		locals.grpc.api(GroupServiceDefinition).listGroupMembers({ groupId: params.id, page: pageOf(url) })
 	);
-	const subjects = await subjectViews(
-		locals.grpc,
-		listed.memberships.map(({ subject }) => subject)
-	);
 	return {
-		memberships: listed.memberships.map(({ window, createdAt }, i) => ({
-			subject: subjects[i],
+		memberships: listed.memberships.map(({ subject, username, displayName, window, createdAt }) => ({
+			subject: namedSubject(subject, username, displayName),
 			window,
 			createdAt: createdAt ?? null
 		})),
@@ -39,11 +35,11 @@ export const actions = {
 		const window = windowOf(data);
 		if (window === null) return BAD_WINDOW();
 		return attempt(async () => {
-			const member = await memberByUsername(locals.grpc, field(data, 'username'));
+			const member = await candidate(locals, params.id, field(data, 'username'));
 			if (member === null) return NO_SUCH_MEMBER();
 			await locals.grpc
 				.api(GroupServiceDefinition)
-				.addGroupMember({ groupId: params.id, subject: { memberId: member.id }, window });
+				.addGroupMember({ groupId: params.id, subject: { memberId: member.memberId }, window });
 			return { done: 'added' as const };
 		});
 	},

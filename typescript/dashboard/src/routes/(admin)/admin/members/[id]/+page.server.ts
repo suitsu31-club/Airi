@@ -1,3 +1,4 @@
+import { EnrolmentLinkServiceDefinition } from 'app-protobuf/auth/api/enrolment_link';
 import { SessionServiceDefinition } from 'app-protobuf/auth/api/session';
 import { GroupServiceDefinition } from 'app-protobuf/membership/api/group';
 import { MemberServiceDefinition } from 'app-protobuf/membership/api/member';
@@ -85,5 +86,13 @@ export const actions = {
 				.api(SessionServiceDefinition)
 				.revokeMemberSessions({ memberId: params.id });
 			return { revoked };
+		}),
+	/** A link for the invited member to enrol its first credential; shown in this response only. */
+	enrolment_link: ({ locals, params }) =>
+		attempt(async () => {
+			const { link, expiresAt } = await locals.grpc
+				.api(EnrolmentLinkServiceDefinition)
+				.issueEnrolmentLink({ memberId: params.id });
+			return { link, expiresAt: expiresAt ?? null };
 		})
 } satisfies Actions;

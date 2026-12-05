@@ -3,15 +3,15 @@ import {
 	allowed,
 	attempt,
 	BAD_WINDOW,
-	memberByUsername,
+	namedSubject,
 	NO_SUCH_MEMBER,
 	pageOf,
 	required,
 	subjectOf,
-	subjectViews,
 	windowOf
 } from '#lib/server/admin.js';
 import { field } from '#lib/server/sign-in.js';
+import { candidate } from '../candidate.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -21,27 +21,19 @@ import type { Actions, PageServerLoad } from './$types';
  */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const roles = locals.grpc.api(RoleServiceDefinition);
-	const [groupGrants, organizationGrants, roleList] = await Promise.all([
+	const [groupGrants, organizationGrants, roleList, grantable] = await Promise.all([
 		required(roles.listGroupGrants({ groupId: params.id, page: pageOf(url) })),
 		allowed(roles.listOrganizationGrants({ groupId: params.id, page: pageOf(url, 'org_page') })),
-		allowed(roles.listRoles({}))
+		allowed(roles.listRoles({})),
+		allowed(roles.listGrantableGroupRoles({ groupId: params.id }))
 	]);
-	const subjects = await subjectViews(
-		locals.grpc,
-		groupGrants.grants.map(({ subject }) => subject)
-	);
 	const roleNames = new Map(roleList?.roles.map(({ id, name }) => [id, name]));
-	// Only a member holds `root` or `secret`; a group never does.
-	const rolesOf = (scope: Scope) =>
-		roleList?.roles
-			.filter((role) => role.scope === scope && role.kind !== RoleKind.ROOT && role.kind !== RoleKind.SECRET)
-			.map(({ id, name }) => ({ id, name })) ?? [];
 	return {
-		groupGrants: groupGrants.grants.map(({ id, roleId, window }, i) => ({
+		groupGrants: groupGrants.grants.map(({ id, roleId, roleName, subject, username, displayName, window }) => ({
 			id,
 			roleId,
-			roleName: roleNames.get(roleId) ?? roleId,
-			subject: subjects[i],
+			roleName: roleName ?? roleId,
+			subject: namedSubject(subject, username, displayName),
 			window
 		})),
 		nextGroupPage: groupGrants.nextPageToken || null,
@@ -53,8 +45,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 				window
 			})) ?? null,
 		nextOrganizationPage: organizationGrants?.nextPageToken || null,
-		groupRoles: rolesOf(Scope.GROUP),
-		organizationRoles: rolesOf(Scope.ORGANIZATION)
+		groupRoles: grantable?.roles.map(({ id, name }) => ({ id, name })) ?? [],
+		// Only a member holds `root` or `secret`; a group never does.
+		organizationRoles:
+			roleList?.roles
+				.filter(
+					(role) =>
+						role.scope === Scope.ORGANIZATION && role.kind !== RoleKind.ROOT && role.kind !== RoleKind.SECRET
+				)
+				.map(({ id, name }) => ({ id, name })) ?? []
 	};
 };
 
@@ -65,12 +64,12 @@ export const actions = {
 		const window = windowOf(data);
 		if (window === null) return BAD_WINDOW();
 		return attempt(async () => {
-			const member = await memberByUsername(locals.grpc, field(data, 'username'));
+			const member = await candidate(locals, params.id, field(data, 'username'));
 			if (member === null) return NO_SUCH_MEMBER();
 			await locals.grpc.api(RoleServiceDefinition).grantGroupRole({
 				roleId: field(data, 'role_id'),
 				groupId: params.id,
-				subject: { memberId: member.id },
+				subject: { memberId: member.memberId },
 				window
 			});
 			return { done: 'granted' as const };

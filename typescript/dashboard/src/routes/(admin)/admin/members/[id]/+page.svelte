@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { can } from '#lib/abilities.js';
 	import { formatDate } from '#lib/admin.js';
+	import CopyButton from '#lib/components/copy-button.svelte';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
 	import FormAlert from '#lib/components/form-alert.svelte';
 	import MemberStateBadge from '#lib/components/member-state-badge.svelte';
@@ -9,6 +10,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -18,6 +20,8 @@
 	const member = $derived(data.member);
 	const mayWrite = $derived(can(data.abilities, 'membership.members.write'));
 	const mayRevoke = $derived(can(data.abilities, 'auth.sessions.write'));
+	const mayLink = $derived(can(data.abilities, 'auth.enrolment_links.write'));
+	const issued = $derived(form && 'link' in form && form.link ? { link: form.link, expiresAt: form.expiresAt } : null);
 </script>
 
 <div class="flex flex-col gap-8">
@@ -41,6 +45,15 @@
 					variant="outline"
 				/>
 			{/if}
+			{#if mayLink && member.state === 'invited'}
+				<ConfirmForm
+					action="?/enrolment_link"
+					label={m.member_enrolment_link()}
+					title={m.member_enrolment_link_title({ name: member.name })}
+					description={m.member_enrolment_link_description()}
+					variant="default"
+				/>
+			{/if}
 			{#if mayRevoke}
 				<ConfirmForm
 					action="?/revoke_sessions"
@@ -55,6 +68,20 @@
 	<FormAlert {form} />
 	{#if form && 'revoked' in form && form.revoked !== undefined}
 		<Alert.Root><Alert.Description>{m.member_sessions_revoked({ count: form.revoked })}</Alert.Description></Alert.Root>
+	{/if}
+	{#if issued !== null}
+		<Alert.Root>
+			<Alert.Title>{m.member_enrolment_link_issued()}</Alert.Title>
+			<Alert.Description class="flex flex-col gap-3">
+				{#if issued.expiresAt}
+					<p>{m.member_enrolment_link_once({ date: formatDate(issued.expiresAt) })}</p>
+				{/if}
+				<div class="flex w-full gap-2">
+					<Input value={issued.link} readonly aria-label={m.member_enrolment_link()} />
+					<CopyButton value={issued.link} />
+				</div>
+			</Alert.Description>
+		</Alert.Root>
 	{/if}
 
 	<Card.Root>
