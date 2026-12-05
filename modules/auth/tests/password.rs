@@ -1,24 +1,29 @@
 //! Passwords: a password set in a stepped-up session signs its member in
 //! and ends the member's other sessions, a hash follows the configured
-//! parameters, and a password lets a member remove its last passkey.
+//! parameters, a password lets a member remove its last passkey, and an
+//! invited member enrols its first password.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database), Redis
 //! (`REDIS_URL`, default `redis://127.0.0.1:6379`) and Iggy (`IGGY_URL`,
 //! default `iggy://iggy:iggy@127.0.0.1:8090`, with the stream `IGGY_STREAM`,
-//! default `airi`, and the `auth_session`, `auth_sign_in` and
-//! `auth_credential` topics provisioned). The tests run on the default
-//! `@auth/policy`, `@auth/fail_to_ban` and `@auth/password`: Redis is
-//! shared by every test database, so none changes them.
+//! default `airi`, and the `auth_session`, `auth_sign_in`,
+//! `auth_credential` and `membership_member` topics provisioned). The tests
+//! run on the default `@auth/policy`, `@auth/fail_to_ban` and
+//! `@auth/password`: Redis is shared by every test database, so none
+//! changes them.
 
 use argon2::Params;
 use auth::config::PasswordConfig;
+use auth::services::enrolment::EnrolmentService;
 use auth::services::passkey::{PasskeyError, PasskeyService, RemovePasskey};
 use auth::services::password::{
-    CheckPassword, FindPasswordChange, PasswordError, PasswordService, SetMemberPassword,
+    CheckPassword, EnrolPassword, FindPasswordChange, PasswordError, PasswordService,
+    SetMemberPassword,
 };
 use auth::services::session::{CreateSession, ResolveSession, SessionService};
 use auth::services::sign_in::{
-    CompleteSignIn, Reported, SignInService, StartSignIn, Started, Step,
+    CompleteSignIn, NameEnrolment, Reported, SignInService, StartEnrolment, StartSignIn, Started,
+    Step,
 };
 use auth::services::{OwnGuard, SteppedUpGuard};
 use auth::utils::password::{self, RuleError};
@@ -26,9 +31,11 @@ use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use kanau::processor::Processor;
 use membership::services::access::MemberObject;
-use membership::services::member::MemberId;
+use membership::services::authz_cache::membership_db;
+use membership::services::member::{MemberId, MemberService};
 use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
+use membership::utils::text::VALID_USERNAME;
 use rebac::{Action, AuthMethod, Caller, Subject};
 use sqlx::PgPool;
 use std::net::{IpAddr, Ipv4Addr};
@@ -89,6 +96,12 @@ async fn env(pool: PgPool) -> Env {
         membership.clone(),
         resolver.clone(),
     );
+    let members = MemberService::new(
+        membership_db(Db::new(PgSource::new(pool.clone())), redis.clone()),
+        publisher.clone(),
+        config.clone(),
+    );
+    let enrolments = EnrolmentService::new(membership.clone(), members);
     Env {
         passwords: PasswordService::new(
             Db::new(PgSource::new(pool.clone())),
@@ -96,6 +109,7 @@ async fn env(pool: PgPool) -> Env {
             publisher,
             sessions.clone(),
             sign_in.clone(),
+            enrolments.clone(),
         ),
         passkeys: PasskeyService::new(
             Db::new(PgSource::new(pool.clone())),
@@ -103,6 +117,7 @@ async fn env(pool: PgPool) -> Env {
             config,
             sign_in.clone(),
             membership,
+            enrolments,
         ),
         sign_in,
         sessions,
@@ -140,6 +155,27 @@ async fn seed_member(pool: &PgPool, username: &str) -> MemberId {
     .await
     .unwrap();
     MemberId(id)
+}
+
+/// An invited member, with no names yet.
+async fn seed_invited(pool: &PgPool) -> MemberId {
+    let id = Uuid::now_v7();
+    sqlx::query(r#"INSERT INTO "membership"."subject" ("id", "kind") VALUES ($1, 'member')"#)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "membership"."member" ("id", "state") VALUES ($1, 'invited')"#)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    MemberId(id)
+}
+
+/// A username a visitor could pick, no other test run used.
+fn picked_username() -> String {
+    format!("u{}", &Uuid::new_v4().simple().to_string()[..12])
 }
 
 /// `member`, signed in just now in `session`.
@@ -215,6 +251,48 @@ impl Env {
 
     async fn stored_hash(&self, member: MemberId) -> String {
         sqlx::query_scalar(r#"SELECT "hash" FROM "auth"."password" WHERE "member_id" = $1"#)
+            .bind(member.0)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    /// Begin enrolling `member`: the flow.
+    async fn start_enrolment(&self, member: MemberId, ip: IpAddr) -> String {
+        self.sign_in
+            .process(StartEnrolment {
+                member,
+                return_to: None,
+                ip,
+            })
+            .await
+            .unwrap()
+            .flow
+    }
+
+    async fn name_enrolment(&self, flow: &str, username: &str) {
+        self.sign_in
+            .process(NameEnrolment {
+                flow: flow.to_owned(),
+                username: Some(VALID_USERNAME.prove(username.to_owned()).unwrap()),
+                display_name: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn enrol(&self, flow: &str, ip: IpAddr) -> Result<Reported, PasswordError> {
+        self.passwords
+            .process(EnrolPassword {
+                flow: flow.to_owned(),
+                password: PASSWORD.to_owned(),
+                ip,
+            })
+            .await
+    }
+
+    async fn member_state(&self, member: MemberId) -> String {
+        sqlx::query_scalar(r#"SELECT "state"::text FROM "membership"."member" WHERE "id" = $1"#)
             .bind(member.0)
             .fetch_one(&self.pool)
             .await
@@ -299,6 +377,70 @@ async fn a_password_checks_nobody_for_an_unknown_identifier(pool: PgPool) {
         let flow = env.start(&identifier, ip).await;
         assert_eq!(env.check(&flow, PASSWORD, ip).await, Reported::Rejected);
     }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_invited_member_enrols_a_password_and_signs_in_with_it(pool: PgPool) {
+    let env = env(pool).await;
+    let ip = address();
+    let invited = seed_invited(&env.pool).await;
+    let name = picked_username();
+
+    let flow = env.start_enrolment(invited, ip).await;
+    env.name_enrolment(&flow, &name).await;
+    assert_eq!(
+        env.enrol(&flow, ip).await.unwrap(),
+        Reported::Accepted(Step::Complete)
+    );
+    let completed = env
+        .sign_in
+        .process(CompleteSignIn {
+            flow,
+            ip,
+            user_agent: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(completed.session.unwrap().session.member, invited);
+    assert_eq!(env.member_state(invited).await, "active");
+
+    let flow = env.start(&name, ip).await;
+    assert_eq!(
+        env.check(&flow, PASSWORD, ip).await,
+        Reported::Accepted(Step::Complete)
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_password_enrolment_with_a_taken_username_leaves_the_member_invited(pool: PgPool) {
+    let env = env(pool).await;
+    let ip = address();
+    let taken = picked_username();
+    seed_member(&env.pool, &taken).await;
+    let invited = seed_invited(&env.pool).await;
+
+    let flow = env.start_enrolment(invited, ip).await;
+    env.name_enrolment(&flow, &taken).await;
+    assert!(matches!(
+        env.enrol(&flow, ip).await,
+        Err(PasswordError::NotActivated)
+    ));
+    let passwords: i64 =
+        sqlx::query_scalar(r#"SELECT count(*) FROM "auth"."password" WHERE "member_id" = $1"#)
+            .bind(invited.0)
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(passwords, 0);
+    assert_eq!(env.member_state(invited).await, "invited");
+
+    // The same flow goes on under another username.
+    env.name_enrolment(&flow, &picked_username()).await;
+    assert_eq!(
+        env.enrol(&flow, ip).await.unwrap(),
+        Reported::Accepted(Step::Complete)
+    );
+    assert_eq!(env.member_state(invited).await, "active");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

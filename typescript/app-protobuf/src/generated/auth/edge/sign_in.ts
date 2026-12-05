@@ -127,6 +127,50 @@ export interface CompleteSignInResponse {
   returnTo?: string | undefined;
 }
 
+export interface StartEnrolmentRequest {
+  memberId: string;
+  /** As in StartSignInRequest. */
+  returnTo?: string | undefined;
+}
+
+export interface StartEnrolmentResponse {
+  /** As in StartSignInResponse. */
+  flow: string;
+  enrolment: Enrolment | undefined;
+}
+
+export interface GetEnrolmentRequest {
+  flow: string;
+}
+
+export interface NameEnrolmentRequest {
+  flow: string;
+  /** Required unless the invitation fixed one; then it may only repeat it. */
+  username?:
+    | string
+    | undefined;
+  /** Unset clears an earlier pick. */
+  displayName?: string | undefined;
+}
+
+export interface Enrolment {
+  /**
+   * The username the member gets: picked, else fixed by the invitation;
+   * unset while neither.
+   */
+  username?:
+    | string
+    | undefined;
+  /** The invitation fixed `username`; it can't change. */
+  usernameFixed: boolean;
+  /**
+   * The display name the member gets: picked, else the invitation's. Unset:
+   * the name at an upstream provider, else the username.
+   */
+  displayName?: string | undefined;
+  step: SignInStep | undefined;
+}
+
 function createBaseSignInStep(): SignInStep {
   return { kind: 0, methods: [] };
 }
@@ -795,6 +839,440 @@ export const CompleteSignInResponse: MessageFns<CompleteSignInResponse> = {
   },
 };
 
+function createBaseStartEnrolmentRequest(): StartEnrolmentRequest {
+  return { memberId: "", returnTo: undefined };
+}
+
+export const StartEnrolmentRequest: MessageFns<StartEnrolmentRequest> = {
+  encode(message: StartEnrolmentRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.memberId !== "") {
+      writer.uint32(10).string(message.memberId);
+    }
+    if (message.returnTo !== undefined) {
+      writer.uint32(18).string(message.returnTo);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): StartEnrolmentRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseStartEnrolmentRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.memberId = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.returnTo = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): StartEnrolmentRequest {
+    return {
+      memberId: isSet(object.memberId)
+        ? globalThis.String(object.memberId)
+        : isSet(object.member_id)
+        ? globalThis.String(object.member_id)
+        : "",
+      returnTo: isSet(object.returnTo)
+        ? globalThis.String(object.returnTo)
+        : isSet(object.return_to)
+        ? globalThis.String(object.return_to)
+        : undefined,
+    };
+  },
+
+  toJSON(message: StartEnrolmentRequest): unknown {
+    const obj: any = {};
+    if (message.memberId !== "") {
+      obj.memberId = message.memberId;
+    }
+    if (message.returnTo !== undefined) {
+      obj.returnTo = message.returnTo;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<StartEnrolmentRequest>): StartEnrolmentRequest {
+    return StartEnrolmentRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<StartEnrolmentRequest>): StartEnrolmentRequest {
+    const message = createBaseStartEnrolmentRequest();
+    message.memberId = object.memberId ?? "";
+    message.returnTo = object.returnTo ?? undefined;
+    return message;
+  },
+};
+
+function createBaseStartEnrolmentResponse(): StartEnrolmentResponse {
+  return { flow: "", enrolment: undefined };
+}
+
+export const StartEnrolmentResponse: MessageFns<StartEnrolmentResponse> = {
+  encode(message: StartEnrolmentResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.flow !== "") {
+      writer.uint32(10).string(message.flow);
+    }
+    if (message.enrolment !== undefined) {
+      Enrolment.encode(message.enrolment, writer.uint32(18).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): StartEnrolmentResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseStartEnrolmentResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.flow = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.enrolment = Enrolment.decode(reader, reader.uint32());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): StartEnrolmentResponse {
+    return {
+      flow: isSet(object.flow) ? globalThis.String(object.flow) : "",
+      enrolment: isSet(object.enrolment) ? Enrolment.fromJSON(object.enrolment) : undefined,
+    };
+  },
+
+  toJSON(message: StartEnrolmentResponse): unknown {
+    const obj: any = {};
+    if (message.flow !== "") {
+      obj.flow = message.flow;
+    }
+    if (message.enrolment !== undefined) {
+      obj.enrolment = Enrolment.toJSON(message.enrolment);
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<StartEnrolmentResponse>): StartEnrolmentResponse {
+    return StartEnrolmentResponse.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<StartEnrolmentResponse>): StartEnrolmentResponse {
+    const message = createBaseStartEnrolmentResponse();
+    message.flow = object.flow ?? "";
+    message.enrolment = (object.enrolment !== undefined && object.enrolment !== null)
+      ? Enrolment.fromPartial(object.enrolment)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseGetEnrolmentRequest(): GetEnrolmentRequest {
+  return { flow: "" };
+}
+
+export const GetEnrolmentRequest: MessageFns<GetEnrolmentRequest> = {
+  encode(message: GetEnrolmentRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.flow !== "") {
+      writer.uint32(10).string(message.flow);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetEnrolmentRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseGetEnrolmentRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.flow = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): GetEnrolmentRequest {
+    return { flow: isSet(object.flow) ? globalThis.String(object.flow) : "" };
+  },
+
+  toJSON(message: GetEnrolmentRequest): unknown {
+    const obj: any = {};
+    if (message.flow !== "") {
+      obj.flow = message.flow;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<GetEnrolmentRequest>): GetEnrolmentRequest {
+    return GetEnrolmentRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<GetEnrolmentRequest>): GetEnrolmentRequest {
+    const message = createBaseGetEnrolmentRequest();
+    message.flow = object.flow ?? "";
+    return message;
+  },
+};
+
+function createBaseNameEnrolmentRequest(): NameEnrolmentRequest {
+  return { flow: "", username: undefined, displayName: undefined };
+}
+
+export const NameEnrolmentRequest: MessageFns<NameEnrolmentRequest> = {
+  encode(message: NameEnrolmentRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.flow !== "") {
+      writer.uint32(10).string(message.flow);
+    }
+    if (message.username !== undefined) {
+      writer.uint32(18).string(message.username);
+    }
+    if (message.displayName !== undefined) {
+      writer.uint32(26).string(message.displayName);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): NameEnrolmentRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseNameEnrolmentRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.flow = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.username = reader.string();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.displayName = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): NameEnrolmentRequest {
+    return {
+      flow: isSet(object.flow) ? globalThis.String(object.flow) : "",
+      username: isSet(object.username) ? globalThis.String(object.username) : undefined,
+      displayName: isSet(object.displayName)
+        ? globalThis.String(object.displayName)
+        : isSet(object.display_name)
+        ? globalThis.String(object.display_name)
+        : undefined,
+    };
+  },
+
+  toJSON(message: NameEnrolmentRequest): unknown {
+    const obj: any = {};
+    if (message.flow !== "") {
+      obj.flow = message.flow;
+    }
+    if (message.username !== undefined) {
+      obj.username = message.username;
+    }
+    if (message.displayName !== undefined) {
+      obj.displayName = message.displayName;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<NameEnrolmentRequest>): NameEnrolmentRequest {
+    return NameEnrolmentRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<NameEnrolmentRequest>): NameEnrolmentRequest {
+    const message = createBaseNameEnrolmentRequest();
+    message.flow = object.flow ?? "";
+    message.username = object.username ?? undefined;
+    message.displayName = object.displayName ?? undefined;
+    return message;
+  },
+};
+
+function createBaseEnrolment(): Enrolment {
+  return { username: undefined, usernameFixed: false, displayName: undefined, step: undefined };
+}
+
+export const Enrolment: MessageFns<Enrolment> = {
+  encode(message: Enrolment, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.username !== undefined) {
+      writer.uint32(10).string(message.username);
+    }
+    if (message.usernameFixed !== false) {
+      writer.uint32(16).bool(message.usernameFixed);
+    }
+    if (message.displayName !== undefined) {
+      writer.uint32(26).string(message.displayName);
+    }
+    if (message.step !== undefined) {
+      SignInStep.encode(message.step, writer.uint32(34).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): Enrolment {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseEnrolment();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.username = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 16) {
+            break;
+          }
+
+          message.usernameFixed = reader.bool();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.displayName = reader.string();
+          continue;
+        }
+        case 4: {
+          if (tag !== 34) {
+            break;
+          }
+
+          message.step = SignInStep.decode(reader, reader.uint32());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): Enrolment {
+    return {
+      username: isSet(object.username) ? globalThis.String(object.username) : undefined,
+      usernameFixed: isSet(object.usernameFixed)
+        ? globalThis.Boolean(object.usernameFixed)
+        : isSet(object.username_fixed)
+        ? globalThis.Boolean(object.username_fixed)
+        : false,
+      displayName: isSet(object.displayName)
+        ? globalThis.String(object.displayName)
+        : isSet(object.display_name)
+        ? globalThis.String(object.display_name)
+        : undefined,
+      step: isSet(object.step) ? SignInStep.fromJSON(object.step) : undefined,
+    };
+  },
+
+  toJSON(message: Enrolment): unknown {
+    const obj: any = {};
+    if (message.username !== undefined) {
+      obj.username = message.username;
+    }
+    if (message.usernameFixed !== false) {
+      obj.usernameFixed = message.usernameFixed;
+    }
+    if (message.displayName !== undefined) {
+      obj.displayName = message.displayName;
+    }
+    if (message.step !== undefined) {
+      obj.step = SignInStep.toJSON(message.step);
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<Enrolment>): Enrolment {
+    return Enrolment.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<Enrolment>): Enrolment {
+    const message = createBaseEnrolment();
+    message.username = object.username ?? undefined;
+    message.usernameFixed = object.usernameFixed ?? false;
+    message.displayName = object.displayName ?? undefined;
+    message.step = (object.step !== undefined && object.step !== null)
+      ? SignInStep.fromPartial(object.step)
+      : undefined;
+    return message;
+  },
+};
+
 /**
  * The sign-in flow, for the web server only. The flow and its rules live in
  * app-server: the pages render the step they are given, each method's own
@@ -865,6 +1343,53 @@ export const SignInServiceDefinition = {
       responseStream: false,
       options: {},
     },
+    /**
+     * Begin enrolling the first credential of an invited member: the member
+     * app.membership.edge.InvitationService/RedeemInvitation returned. Until
+     * the enrolment has a username (picked with NameEnrolment, or fixed by the
+     * invitation) its step offers no method; then it offers only PASSKEY,
+     * PASSWORD and UPSTREAM, and only PASSKEY when the policy would ask the
+     * member for a second factor. Enrol one credential in the flow
+     * (StartPasskeyEnrolment and FinishPasskeyEnrolment, EnrolPassword, or
+     * BeginUpstreamSignIn): it activates the member with the enrolment's
+     * names, and the flow goes on as a sign-in (CompleteSignIn at COMPLETE).
+     * Needs `x-client-ip`. NOT_FOUND: no such member. INVALID_ARGUMENT: the
+     * member is not invited, or a bad `return_to`.
+     */
+    startEnrolment: {
+      name: "StartEnrolment",
+      requestType: StartEnrolmentRequest as typeof StartEnrolmentRequest,
+      requestStream: false,
+      responseType: StartEnrolmentResponse as typeof StartEnrolmentResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * The enrolment a flow began with. INVALID_ARGUMENT for a flow that
+     * enrols nobody.
+     */
+    getEnrolment: {
+      name: "GetEnrolment",
+      requestType: GetEnrolmentRequest as typeof GetEnrolmentRequest,
+      requestStream: false,
+      responseType: Enrolment as typeof Enrolment,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * Pick the names to activate the member with. INVALID_ARGUMENT: a name
+     * breaks its rule, the username differs from the one the invitation
+     * fixed, there is no username at all, or the flow enrols nobody.
+     * FAILED_PRECONDITION: a credential counted already.
+     */
+    nameEnrolment: {
+      name: "NameEnrolment",
+      requestType: NameEnrolmentRequest as typeof NameEnrolmentRequest,
+      requestStream: false,
+      responseType: Enrolment as typeof Enrolment,
+      responseStream: false,
+      options: {},
+    },
   },
 } as const;
 
@@ -900,6 +1425,35 @@ export interface SignInServiceImplementation<CallContextExt = {}> {
     request: CompleteSignInRequest,
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<CompleteSignInResponse>>;
+  /**
+   * Begin enrolling the first credential of an invited member: the member
+   * app.membership.edge.InvitationService/RedeemInvitation returned. Until
+   * the enrolment has a username (picked with NameEnrolment, or fixed by the
+   * invitation) its step offers no method; then it offers only PASSKEY,
+   * PASSWORD and UPSTREAM, and only PASSKEY when the policy would ask the
+   * member for a second factor. Enrol one credential in the flow
+   * (StartPasskeyEnrolment and FinishPasskeyEnrolment, EnrolPassword, or
+   * BeginUpstreamSignIn): it activates the member with the enrolment's
+   * names, and the flow goes on as a sign-in (CompleteSignIn at COMPLETE).
+   * Needs `x-client-ip`. NOT_FOUND: no such member. INVALID_ARGUMENT: the
+   * member is not invited, or a bad `return_to`.
+   */
+  startEnrolment(
+    request: StartEnrolmentRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<StartEnrolmentResponse>>;
+  /**
+   * The enrolment a flow began with. INVALID_ARGUMENT for a flow that
+   * enrols nobody.
+   */
+  getEnrolment(request: GetEnrolmentRequest, context: CallContext & CallContextExt): Promise<DeepPartial<Enrolment>>;
+  /**
+   * Pick the names to activate the member with. INVALID_ARGUMENT: a name
+   * breaks its rule, the username differs from the one the invitation
+   * fixed, there is no username at all, or the flow enrols nobody.
+   * FAILED_PRECONDITION: a credential counted already.
+   */
+  nameEnrolment(request: NameEnrolmentRequest, context: CallContext & CallContextExt): Promise<DeepPartial<Enrolment>>;
 }
 
 export interface SignInServiceClient<CallOptionsExt = {}> {
@@ -934,6 +1488,35 @@ export interface SignInServiceClient<CallOptionsExt = {}> {
     request: DeepPartial<CompleteSignInRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<CompleteSignInResponse>;
+  /**
+   * Begin enrolling the first credential of an invited member: the member
+   * app.membership.edge.InvitationService/RedeemInvitation returned. Until
+   * the enrolment has a username (picked with NameEnrolment, or fixed by the
+   * invitation) its step offers no method; then it offers only PASSKEY,
+   * PASSWORD and UPSTREAM, and only PASSKEY when the policy would ask the
+   * member for a second factor. Enrol one credential in the flow
+   * (StartPasskeyEnrolment and FinishPasskeyEnrolment, EnrolPassword, or
+   * BeginUpstreamSignIn): it activates the member with the enrolment's
+   * names, and the flow goes on as a sign-in (CompleteSignIn at COMPLETE).
+   * Needs `x-client-ip`. NOT_FOUND: no such member. INVALID_ARGUMENT: the
+   * member is not invited, or a bad `return_to`.
+   */
+  startEnrolment(
+    request: DeepPartial<StartEnrolmentRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<StartEnrolmentResponse>;
+  /**
+   * The enrolment a flow began with. INVALID_ARGUMENT for a flow that
+   * enrols nobody.
+   */
+  getEnrolment(request: DeepPartial<GetEnrolmentRequest>, options?: CallOptions & CallOptionsExt): Promise<Enrolment>;
+  /**
+   * Pick the names to activate the member with. INVALID_ARGUMENT: a name
+   * breaks its rule, the username differs from the one the invitation
+   * fixed, there is no username at all, or the flow enrols nobody.
+   * FAILED_PRECONDITION: a credential counted already.
+   */
+  nameEnrolment(request: DeepPartial<NameEnrolmentRequest>, options?: CallOptions & CallOptionsExt): Promise<Enrolment>;
 }
 
 type Builtin = Date | Function | Uint8Array | string | number | boolean | bigint | undefined;

@@ -1,7 +1,12 @@
 //! `app.auth.edge.PasskeySignInService`.
 
 use super::sign_in::{client_ip, reported};
-use crate::services::passkey::{FinishPasskeySignIn, PasskeyService, StartPasskeySignIn};
+use crate::rpc::api::convert::verified;
+use crate::services::passkey::{
+    FinishPasskeyEnrolment, FinishPasskeySignIn, PasskeyService, StartPasskeyEnrolment,
+    StartPasskeySignIn,
+};
+use crate::utils::name::VALID_CREDENTIAL_NAME;
 use app_protobuf::auth::edge as pb;
 use app_protobuf::auth::edge::passkey_sign_in_service_server::PasskeySignInService as PasskeySignInApi;
 use base::rpc::edge::client;
@@ -54,6 +59,45 @@ impl PasskeySignInApi for PasskeySignInRpc {
                 .await?,
         );
         Ok(Response::new(pb::FinishPasskeySignInResponse {
+            accepted,
+            step,
+        }))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn start_passkey_enrolment(
+        &self,
+        request: Request<pb::StartPasskeyEnrolmentRequest>,
+    ) -> Result<Response<pb::StartPasskeyEnrolmentResponse>, Status> {
+        client(&request)?;
+        let options = self
+            .passkeys
+            .process(StartPasskeyEnrolment {
+                flow: request.into_inner().flow,
+            })
+            .await?;
+        Ok(Response::new(pb::StartPasskeyEnrolmentResponse { options }))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn finish_passkey_enrolment(
+        &self,
+        request: Request<pb::FinishPasskeyEnrolmentRequest>,
+    ) -> Result<Response<pb::FinishPasskeyEnrolmentResponse>, Status> {
+        let ip = client_ip(&request)?;
+        let request = request.into_inner();
+        let name = verified(&VALID_CREDENTIAL_NAME, request.name)?;
+        let (accepted, step) = reported(
+            self.passkeys
+                .process(FinishPasskeyEnrolment {
+                    flow: request.flow,
+                    name,
+                    credential: request.credential,
+                    ip,
+                })
+                .await?,
+        );
+        Ok(Response::new(pb::FinishPasskeyEnrolmentResponse {
             accepted,
             step,
         }))

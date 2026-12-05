@@ -59,24 +59,11 @@ pub struct PendingEndpoints {
 #[derive(Debug, Clone, PartialEq, Eq, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
 pub enum UpstreamPurpose {
     /// A factor of the sign-in flow whose ID hashes to `flow`, begun from
-    /// the client address `ip`. With `enrolment`, a first sign-in links the
-    /// account to that invited member and activates it.
-    SignIn {
-        flow: [u8; 32],
-        ip: String,
-        enrolment: Option<PendingEnrolment>,
-    },
+    /// the client address `ip`; an enrolment flow links the account to its
+    /// invited member.
+    SignIn { flow: [u8; 32], ip: String },
     /// Link the account to `member`, signed in already.
     Link { member: Uuid },
-}
-
-/// An invited member enrolling the account as its first credential, with
-/// the names it picked.
-#[derive(Debug, Clone, PartialEq, Eq, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
-pub struct PendingEnrolment {
-    pub member: Uuid,
-    pub username: Option<String>,
-    pub display_name: Option<String>,
 }
 
 /// How long the visitor has at the provider.

@@ -1,5 +1,6 @@
 //! Passkey ceremonies waiting for the authenticator's answer: a
-//! registration under the session that began it, a sign-in under its flow.
+//! registration under the session that began it or, for an enrolment, its
+//! flow; a sign-in under its flow.
 //! A ceremony is single use: finishing it removes it, and beginning another
 //! replaces it.
 
@@ -41,3 +42,7 @@ pub const REGISTRATIONS: Cache<SessionKey, PendingCeremony> =
 /// Each passkey sign-in in progress, by the hash of its flow's ID.
 pub const ASSERTIONS: Cache<TokenHash, PendingCeremony> =
     Cache::new("auth_passkey_sign_in", CEREMONY_LIFETIME);
+
+/// Each passkey enrolment in progress, by the hash of its flow's ID.
+pub const ENROLMENTS: Cache<TokenHash, PendingCeremony> =
+    Cache::new("auth_passkey_enrolment", CEREMONY_LIFETIME);

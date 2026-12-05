@@ -44,6 +44,39 @@ pub struct FlowState {
     pub return_to: Option<String>,
     /// The session a step-up re-authenticates; `None` for a sign-in.
     pub step_up_session: Option<Uuid>,
+    /// The invited member this flow enrols a first credential for; `None`
+    /// for a sign-in or step-up.
+    pub enrolment: Option<PendingEnrolment>,
+}
+
+/// An invited member enrolling its first credential, with the names its
+/// invitation set and the ones it picked.
+#[derive(Debug, Clone, PartialEq, Eq, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
+pub struct PendingEnrolment {
+    pub member: Uuid,
+    /// The username the invitation fixed; the visitor can't change it.
+    pub fixed_username: Option<String>,
+    /// The display name the invitation set.
+    pub invitation_display_name: Option<String>,
+    /// The username the visitor picked.
+    pub username: Option<String>,
+    /// The display name the visitor picked.
+    pub display_name: Option<String>,
+}
+
+impl PendingEnrolment {
+    /// The username the member gets: the one picked, else the fixed one.
+    pub fn username(&self) -> Option<&str> {
+        self.username.as_deref().or(self.fixed_username.as_deref())
+    }
+
+    /// The display name the member gets, when known: the one picked, else
+    /// the invitation's.
+    pub fn display_name(&self) -> Option<&str> {
+        self.display_name
+            .as_deref()
+            .or(self.invitation_display_name.as_deref())
+    }
 }
 
 /// How long a flow lives after it began or last gained a factor.

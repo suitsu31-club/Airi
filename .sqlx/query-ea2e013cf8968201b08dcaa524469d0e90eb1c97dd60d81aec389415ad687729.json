@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"auth\".\"password\" WHERE \"member_id\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea2e013cf8968201b08dcaa524469d0e90eb1c97dd60d81aec389415ad687729"
+}

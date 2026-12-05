@@ -1,6 +1,7 @@
 //! The `auth.password` table: each member's password hash, at most one. A
 //! row is replaced when its member sets a new password, and deleted with
-//! the member when the member is purged.
+//! the member when the member is purged, or when the enrolment it was set
+//! in could not activate its member.
 
 use membership::entities::db::member::MemberId;
 use sqlx::PgConnection;
@@ -74,6 +75,32 @@ impl Execute<PgSource> for SetPassword {
             self.member_id as MemberId,
             self.hash,
             self.at,
+        )
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+}
+
+/// Delete the password of `member_id`, if it has one.
+#[derive(Debug, Clone, Copy)]
+pub struct DeletePassword {
+    pub member_id: MemberId,
+}
+
+impl Query for DeletePassword {
+    type Effect = Write<PasswordEntity>;
+}
+
+impl Execute<PgSource> for DeletePassword {
+    type Output = ();
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        sqlx::query!(
+            r#"DELETE FROM "auth"."password" WHERE "member_id" = $1"#,
+            self.member_id as MemberId,
         )
         .execute(conn)
         .await?;

@@ -23,6 +23,11 @@
 //! [`STEP_UP_MAX_AGE_SECS`](crate::services::STEP_UP_MAX_AGE_SECS), and
 //! can't remove its last way to sign in: its last passkey goes only while
 //! it has a password or a linked upstream account.
+//!
+//! An invited member, who has no session, registers its first passkey in an
+//! enrolment flow instead ([`StartPasskeyEnrolment`],
+//! [`FinishPasskeyEnrolment`]): the passkey activates the member and counts
+//! in the flow, which then signs it in.
 
 use crate::entities::db::passkey::{
     DeletePasskey, FindPasskeyByCredentialId, InsertPasskey, ListPasskeysOfMember,
@@ -34,10 +39,12 @@ use crate::entities::db::upstream_identity::{
 };
 use crate::entities::redis::SessionKey;
 use crate::entities::redis::passkey::{
-    ASSERTIONS, AUTHENTICATOR_TIMEOUT, PendingCeremony, REGISTRATIONS,
+    ASSERTIONS, AUTHENTICATOR_TIMEOUT, ENROLMENTS, PendingCeremony, REGISTRATIONS,
 };
+use crate::services::enrolment::{ActivateEnrolment, Activation, EnrolmentService};
 use crate::services::sign_in::{
-    BeginAttempt, FindStep, Outcome, ReportFactor, Reported, SignInError, SignInService,
+    BeginAttempt, FindEnrolment, FindStep, Outcome, ReportFactor, Reported, SignInError,
+    SignInService,
 };
 use crate::services::{OwnGuard, SteppedUpGuard, now_utc};
 use crate::utils::method::SignInMethod;
@@ -82,6 +89,7 @@ pub struct PasskeyService {
     config: ConfigLoader,
     sign_in: SignInService,
     membership: MembershipQueryService,
+    enrolments: EnrolmentService,
 }
 
 impl PasskeyService {
@@ -91,6 +99,7 @@ impl PasskeyService {
         config: ConfigLoader,
         sign_in: SignInService,
         membership: MembershipQueryService,
+        enrolments: EnrolmentService,
     ) -> Self {
         Self {
             db,
@@ -98,6 +107,7 @@ impl PasskeyService {
             config,
             sign_in,
             membership,
+            enrolments,
         }
     }
 }
@@ -142,6 +152,10 @@ pub enum PasskeyError {
     /// Removing the passkey would leave its member no way to sign in.
     #[error("the last way to sign in can't be removed")]
     LastSignInMethod,
+    /// The enrolled member could not be activated: its username is taken,
+    /// or it is no longer invited. The passkey was removed again.
+    #[error("the enrolled member could not be activated")]
+    NotActivated,
     #[error(transparent)]
     SignIn(#[from] SignInError),
     #[error(transparent)]
@@ -168,6 +182,9 @@ impl From<PasskeyError> for tonic::Status {
             }
             PasskeyError::LastSignInMethod => {
                 tonic::Status::failed_precondition("the last way to sign in can't be removed")
+            }
+            PasskeyError::NotActivated => {
+                tonic::Status::failed_precondition("the member could not be activated")
             }
             PasskeyError::SignIn(error) => error.into(),
             PasskeyError::Internal(error) => error.into(),
@@ -226,6 +243,27 @@ pub struct StartPasskeySignIn {
 /// the visitor's address, as the web server saw it.
 pub struct FinishPasskeySignIn {
     pub flow: String,
+    pub credential: String,
+    pub ip: IpAddr,
+}
+
+/// Begin registering the first passkey of `flow`'s enrolment. Answers the
+/// `CreationChallengeResponse` for `navigator.credentials.create()`, as
+/// JSON. [`SignInError::MethodNotOffered`] unless the step offers passkeys
+/// (an unnamed enrolment offers nothing). Beginning again replaces the
+/// challenge.
+pub struct StartPasskeyEnrolment {
+    pub flow: String,
+}
+
+/// Finish it with the browser's answer, name the passkey, activate the
+/// member and report the passkey to the flow. `InvalidInput` for a refused
+/// answer or a flow that enrols nobody; [`PasskeyError::NotActivated`] when
+/// the member can't be activated (its username is taken, or it is no
+/// longer invited); the passkey is then removed again.
+pub struct FinishPasskeyEnrolment {
+    pub flow: String,
+    pub name: Proven<String, ValidCredentialName>,
     pub credential: String,
     pub ip: IpAddr,
 }
@@ -360,19 +398,41 @@ impl PasskeyService {
             .take(REGISTRATIONS, &SessionKey(action.caller.credential()))
             .await?;
         let state: PasskeyRegistration = decode(&pending.state)?;
+        let passkey = self.registered(&state, &input.credential).await?;
+        let row = self
+            .insert(member, passkey, input.name.subject().clone())
+            .await?;
+        Ok(row.into())
+    }
+
+    /// The passkey the browser's answer `credential` to the registration
+    /// `state` registers. `InvalidInput` when it is malformed or refused.
+    async fn registered(
+        &self,
+        state: &PasskeyRegistration,
+        credential: &str,
+    ) -> Result<Passkey, Error> {
         let answer: RegisterPublicKeyCredential =
-            serde_json::from_str(&input.credential).map_err(|_| Error::InvalidInput)?;
-        let passkey = self
-            .relying_party()
+            serde_json::from_str(credential).map_err(|_| Error::InvalidInput)?;
+        self.relying_party()
             .await?
-            .finish_passkey_registration(&answer, &state)
+            .finish_passkey_registration(&answer, state)
             .map_err(|error| {
                 tracing::debug!(%error, "refused a passkey registration");
                 Error::InvalidInput
-            })?;
+            })
+    }
+
+    /// Store `passkey` as `member`'s, named `name`. `InvalidInput` when it
+    /// is registered already; `NotFound` for an unknown member.
+    async fn insert(
+        &self,
+        member: MemberId,
+        passkey: Passkey,
+        name: String,
+    ) -> Result<PasskeyEntity, Error> {
         let credential = Credential::from(passkey);
-        let row = self
-            .db
+        self.db
             .process(InsertPasskey {
                 id: Uuid::now_v7(),
                 member_id: member,
@@ -381,7 +441,7 @@ impl PasskeyService {
                 backup_eligible: credential.backup_eligible,
                 backup_state: credential.backup_state,
                 credential: Json(Passkey::from(credential)),
-                name: input.name.subject().clone(),
+                name,
                 at: now_utc()?,
             })
             .await
@@ -389,8 +449,87 @@ impl PasskeyService {
                 sqlx::Error::Database(db) if db.is_unique_violation() => Error::InvalidInput,
                 sqlx::Error::Database(db) if db.is_foreign_key_violation() => Error::NotFound,
                 _ => Error::from(error),
-            })?;
-        Ok(row.into())
+            })
+    }
+
+    async fn start_enrolment(&self, input: StartPasskeyEnrolment) -> Result<String, PasskeyError> {
+        let view = self
+            .sign_in
+            .process(FindEnrolment {
+                flow: input.flow.clone(),
+            })
+            .await?;
+        if !view.step.methods().contains(&SignInMethod::Passkey) {
+            return Err(SignInError::MethodNotOffered.into());
+        }
+        // A step that offers methods has a username.
+        let user_name = view.username.ok_or(Error::InvalidInput)?;
+        let display_name = view.display_name.unwrap_or_else(|| user_name.clone());
+        // The user handle is the member ID, which `check` compares.
+        let (mut options, state) = self
+            .relying_party()
+            .await?
+            .start_passkey_registration(view.member.0, &user_name, &display_name, None)
+            .map_err(webauthn_failure)?;
+        require_discoverable(&mut options);
+        self.redis
+            .process(ENROLMENTS.put(
+                &token::hash(&input.flow),
+                PendingCeremony {
+                    state: encode(&state)?,
+                },
+            ))
+            .await?;
+        Ok(encode(&options)?)
+    }
+
+    async fn finish_enrolment(
+        &self,
+        input: FinishPasskeyEnrolment,
+    ) -> Result<Reported, PasskeyError> {
+        let attempt = self
+            .sign_in
+            .process(BeginAttempt {
+                flow: input.flow,
+                method: SignInMethod::Passkey,
+                ip: input.ip,
+            })
+            .await?;
+        let enrolment = attempt.enrolment().cloned().ok_or(Error::InvalidInput)?;
+        let pending = self.take(ENROLMENTS, &attempt.flow()).await?;
+        let state: PasskeyRegistration = decode(&pending.state)?;
+        let passkey = self.registered(&state, &input.credential).await?;
+        let member = MemberId(enrolment.member);
+        let row = self
+            .insert(member, passkey, input.name.subject().clone())
+            .await?;
+        let activated = self
+            .enrolments
+            .process(ActivateEnrolment {
+                enrolment,
+                fallback_display_name: None,
+            })
+            .await;
+        let failure = match activated {
+            Ok(Activation::Activated) => None,
+            Ok(Activation::AlreadyActive) | Err(Error::InvalidInput) => {
+                Some(PasskeyError::NotActivated)
+            }
+            Err(error) => Some(error.into()),
+        };
+        if let Some(failure) = failure {
+            // The member stays invited, with no credential: the enrolment
+            // can be tried again.
+            self.db.process(DeletePasskey { id: row.id }).await?;
+            return Err(failure);
+        }
+        Ok(self
+            .sign_in
+            .process(ReportFactor {
+                attempt,
+                outcome: Outcome::Verified(member),
+            })
+            .await?)
     }
 
     async fn start_sign_in(&self, input: StartPasskeySignIn) -> Result<String, PasskeyError> {
@@ -674,6 +813,26 @@ impl Processor<FinishPasskeySignIn> for PasskeyService {
     #[tracing::instrument(skip_all)]
     async fn process(&self, input: FinishPasskeySignIn) -> Result<Reported, PasskeyError> {
         logged(self.finish_sign_in(input).await)
+    }
+}
+
+impl Processor<StartPasskeyEnrolment> for PasskeyService {
+    type Output = String;
+    type Error = PasskeyError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: StartPasskeyEnrolment) -> Result<String, PasskeyError> {
+        logged(self.start_enrolment(input).await)
+    }
+}
+
+impl Processor<FinishPasskeyEnrolment> for PasskeyService {
+    type Output = Reported;
+    type Error = PasskeyError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: FinishPasskeyEnrolment) -> Result<Reported, PasskeyError> {
+        logged(self.finish_enrolment(input).await)
     }
 }
 

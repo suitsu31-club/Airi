@@ -22,10 +22,10 @@
 //! it is linked to ([`ReportFactor`]). An account with no link signs nobody
 //! in, except:
 //!
-//! - with an invitation: an invited member enrolling the account as its
-//!   first credential ([`Enrolment`], the member `RedeemInvitation` handed
-//!   over, so the site's register mode decides) is linked to it, made
-//!   active with the names it picked, and signed in;
+//! - an invited member enrolling the account as its first credential (an
+//!   enrolment flow,
+//!   [`StartEnrolment`](crate::services::sign_in::StartEnrolment)) is
+//!   linked to it, made active with the names it picked, and signed in;
 //! - through a verified address, when the provider allows it
 //!   (`link_by_verified_email`, off by default): the active member who has
 //!   the account's address verified in the directory, when the provider
@@ -53,9 +53,9 @@ use crate::entities::db::upstream_provider::{
     FindUpstreamProvider, ListUpstreamProviders, UpstreamKind, UpstreamProviderEntity,
     UpstreamProviderId,
 };
-use crate::entities::redis::upstream::{
-    AUTHORIZATIONS, PendingAuthorization, PendingEnrolment, UpstreamPurpose,
-};
+use crate::entities::redis::sign_in::PendingEnrolment;
+use crate::entities::redis::upstream::{AUTHORIZATIONS, PendingAuthorization, UpstreamPurpose};
+use crate::services::enrolment::{ActivateEnrolment, EnrolmentService};
 use crate::services::sign_in::{
     FindStep, Outcome, ReportFactor, Reported, ResumeAttempt, SignInError, SignInService,
 };
@@ -73,16 +73,10 @@ use base::config::SiteMetadataConfig;
 use base::entities::redis::RedisDb;
 use base::services::config::{ConfigLoader, LoadConfig};
 use kanau::processor::Processor;
-use membership::services::member::{ActivateMember, MemberId, MemberService, MemberState};
-use membership::services::query::{
-    FindMemberNames, FindRecipient, FindSignInMember, MembershipQueryService, RecipientState,
-};
-use membership::utils::text::{
-    VALID_DISPLAY_NAME, VALID_USERNAME, ValidDisplayName, ValidUsername,
-};
+use membership::services::member::MemberId;
+use membership::services::query::{FindSignInMember, MembershipQueryService};
 use protocol::{ProviderClient, ProviderError, UpstreamProfile};
 use provider::client_secret;
-use rebac::Subject;
 use sqlx::Postgres;
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -96,7 +90,6 @@ use wakuwaku::entity::sqlx::transaction::{
     Either, Transaction, Tx, TxEnd, TxFlow, TxOutput, TxState,
 };
 use wakuwaku::entity::{Db, ReadWrite, tx_effect};
-use wakuwaku::proof::{Proven, ValidateError};
 
 /// Signs in through upstream providers, and links and unlinks accounts.
 #[derive(Clone)]
@@ -106,7 +99,7 @@ pub struct UpstreamService {
     config: ConfigLoader,
     sign_in: SignInService,
     membership: MembershipQueryService,
-    members: MemberService,
+    enrolments: EnrolmentService,
     client: ProviderClient,
     secret_key: Option<Arc<Key256>>,
 }
@@ -121,7 +114,7 @@ impl UpstreamService {
         config: ConfigLoader,
         sign_in: SignInService,
         membership: MembershipQueryService,
-        members: MemberService,
+        enrolments: EnrolmentService,
         client: ProviderClient,
         secret_key: Option<Arc<Key256>>,
     ) -> Self {
@@ -131,7 +124,7 @@ impl UpstreamService {
             config,
             sign_in,
             membership,
-            members,
+            enrolments,
             client,
             secret_key,
         }
@@ -205,32 +198,17 @@ pub struct ProviderSummary {
 #[derive(Debug, Clone, Copy)]
 pub struct ListSignInProviders;
 
-/// An invited member enrolling an upstream account as its first
-/// credential, with the names it picked: `username` is required unless its
-/// invitation fixed one, and may then only repeat it; `display_name`
-/// defaults to its invitation's, then to the account's name at the
-/// provider, then to the username.
-#[derive(Debug)]
-pub struct Enrolment {
-    /// The member `RedeemInvitation` handed over.
-    pub member: MemberId,
-    pub username: Option<Proven<String, ValidUsername>>,
-    pub display_name: Option<Proven<String, ValidDisplayName>>,
-}
-
 /// Begin an authorization at `provider` for the sign-in `flow`, whose step
 /// must offer `upstream` ([`SignInError::MethodNotOffered`] otherwise).
 /// `return_to` is the page the callback sends the browser back to; `ip`
 /// the visitor's address, as the web server saw it. `NotFound` for an
 /// unknown or disabled provider; `InvalidInput` for a `return_to` off the
-/// web origin, or an enrolment of a member that isn't invited or lacks a
-/// username.
+/// web origin.
 #[derive(Debug)]
 pub struct BeginUpstreamSignIn {
     pub flow: String,
     pub provider: UpstreamProviderId,
     pub return_to: String,
-    pub enrolment: Option<Enrolment>,
     pub ip: IpAddr,
 }
 
@@ -298,17 +276,6 @@ pub struct UnlinkUpstreamIdentity {
 /// A provider that failed, or answered what this client refuses.
 fn provider_failure(error: ProviderError) -> Error {
     Error::Io(anyhow!(error))
-}
-
-/// `text` proven by `verifier`; a denial is `InvalidInput`.
-fn proven<P>(
-    verifier: &wakuwaku::proof::PureVerifier<String, P, str>,
-    text: String,
-) -> Result<Proven<String, P>, Error> {
-    verifier.prove(text).map_err(|error| match error {
-        ValidateError::Deny(_) => Error::InvalidInput,
-        ValidateError::IoError(never) => match never {},
-    })
 }
 
 impl UpstreamService {
@@ -408,37 +375,6 @@ impl UpstreamService {
         })
     }
 
-    /// `enrolment`, if its member can enrol: invited, with a username.
-    async fn check_enrolment(&self, enrolment: Enrolment) -> Result<PendingEnrolment, Error> {
-        let member = enrolment.member;
-        let recipient = self
-            .membership
-            .process(FindRecipient {
-                subject: Subject::Member(member.0),
-            })
-            .await?
-            .ok_or(Error::NotFound)?;
-        if recipient.state != RecipientState::Member(MemberState::Invited) {
-            return Err(Error::InvalidInput);
-        }
-        let names = self
-            .membership
-            .process(FindMemberNames { member })
-            .await?
-            .ok_or(Error::NotFound)?;
-        let picked = enrolment.username.as_ref().map(|name| name.subject());
-        match (names.username.as_ref(), picked) {
-            (Some(fixed), Some(picked)) if fixed != picked => return Err(Error::InvalidInput),
-            (None, None) => return Err(Error::InvalidInput),
-            _ => {}
-        }
-        Ok(PendingEnrolment {
-            member: member.0,
-            username: enrolment.username.map(|name| name.subject().clone()),
-            display_name: enrolment.display_name.map(|name| name.subject().clone()),
-        })
-    }
-
     async fn begin_sign_in(
         &self,
         input: BeginUpstreamSignIn,
@@ -453,14 +389,9 @@ impl UpstreamService {
         if !step.methods().contains(&SignInMethod::Upstream) {
             return Err(SignInError::MethodNotOffered.into());
         }
-        let enrolment = match input.enrolment {
-            Some(enrolment) => Some(self.check_enrolment(enrolment).await?),
-            None => None,
-        };
         let purpose = UpstreamPurpose::SignIn {
             flow: token::hash(&input.flow).0,
             ip: input.ip.to_string(),
-            enrolment,
         };
         self.authorize(input.provider, &site, &input.return_to, purpose)
             .await
@@ -550,23 +481,12 @@ impl UpstreamService {
             return Ok(CallbackOutcome::Failed);
         };
         match &pending.purpose {
-            UpstreamPurpose::SignIn {
-                flow,
-                ip,
-                enrolment,
-            } => {
+            UpstreamPurpose::SignIn { flow, ip } => {
                 let ip = ip
                     .parse()
                     .map_err(|_| Error::BusinessPanic(anyhow!("a stored client address {ip:?}")))?;
-                self.finish_sign_in(
-                    &provider,
-                    pending,
-                    code,
-                    TokenHash(*flow),
-                    ip,
-                    enrolment.as_ref(),
-                )
-                .await
+                self.finish_sign_in(&provider, pending, code, TokenHash(*flow), ip)
+                    .await
             }
             UpstreamPurpose::Link { member } => {
                 self.finish_link(&provider, pending, code, MemberId(*member))
@@ -667,62 +587,6 @@ impl UpstreamService {
             .map(|_| member))
     }
 
-    /// Make the member of `enrolment` active, unless it is already.
-    async fn activate(
-        &self,
-        enrolment: &PendingEnrolment,
-        profile: &UpstreamProfile,
-    ) -> Result<(), Error> {
-        let member = MemberId(enrolment.member);
-        let recipient = self
-            .membership
-            .process(FindRecipient {
-                subject: Subject::Member(member.0),
-            })
-            .await?
-            .ok_or(Error::NotFound)?;
-        match recipient.state {
-            RecipientState::Member(MemberState::Invited) => {}
-            // An enrolment tried again after its activation went through.
-            RecipientState::Member(MemberState::Active) => return Ok(()),
-            _ => return Err(Error::InvalidInput),
-        }
-        let names = self
-            .membership
-            .process(FindMemberNames { member })
-            .await?
-            .ok_or(Error::NotFound)?;
-        let username = enrolment
-            .username
-            .clone()
-            .map(|name| proven(&VALID_USERNAME, name))
-            .transpose()?;
-        let display_name = match (&enrolment.display_name, &names.display_name) {
-            (Some(picked), _) => Some(proven(&VALID_DISPLAY_NAME, picked.clone())?),
-            (None, Some(_)) => None,
-            // Neither picked nor set: the account's name, else the username.
-            (None, None) => profile
-                .name
-                .clone()
-                .and_then(|name| VALID_DISPLAY_NAME.prove(name).ok())
-                .or_else(|| {
-                    username
-                        .as_ref()
-                        .map(|name| name.subject())
-                        .or(names.username.as_ref())
-                        .and_then(|name| VALID_DISPLAY_NAME.prove(name.clone()).ok())
-                }),
-        };
-        self.members
-            .process(ActivateMember {
-                member,
-                username,
-                display_name,
-            })
-            .await?;
-        Ok(())
-    }
-
     async fn finish_sign_in(
         &self,
         provider: &UpstreamProviderEntity,
@@ -730,7 +594,6 @@ impl UpstreamService {
         code: &str,
         flow: TokenHash,
         ip: IpAddr,
-        enrolment: Option<&PendingEnrolment>,
     ) -> Result<CallbackOutcome, Error> {
         let attempt = match self
             .sign_in
@@ -746,6 +609,7 @@ impl UpstreamService {
             // The flow ran out, or is past its limits; it logged why.
             Err(_) => return Ok(CallbackOutcome::Failed),
         };
+        let enrolment = attempt.enrolment().cloned();
         let Some(profile) = self.profile(provider, pending, code).await? else {
             return Ok(CallbackOutcome::Failed);
         };
@@ -756,13 +620,19 @@ impl UpstreamService {
                 subject: profile.subject.clone(),
             })
             .await?;
-        let member = match (identity, enrolment) {
+        // An enrolment's activation counts whether it activates the member
+        // or finds it active already, from an earlier try.
+        let activate = |enrolment: &PendingEnrolment| ActivateEnrolment {
+            enrolment: enrolment.clone(),
+            fallback_display_name: profile.name.clone(),
+        };
+        let member = match (identity, enrolment.as_ref()) {
             (Some(identity), Some(enrolment)) if identity.member_id.0 != enrolment.member => {
                 return Ok(CallbackOutcome::Taken);
             }
             (Some(identity), enrolment) => {
                 if let Some(enrolment) = enrolment {
-                    self.activate(enrolment, &profile).await?;
+                    self.enrolments.process(activate(enrolment)).await?;
                 }
                 self.db
                     .process(RecordUpstreamIdentityUse {
@@ -778,7 +648,7 @@ impl UpstreamService {
                 let Some(link) = self.link(provider.id, &profile, member).await? else {
                     return Ok(CallbackOutcome::Taken);
                 };
-                if let Err(error) = self.activate(enrolment, &profile).await {
+                if let Err(error) = self.enrolments.process(activate(enrolment)).await {
                     // The member stays invited: unlink, so the invitation
                     // can be tried again.
                     self.db.process(DeleteUpstreamIdentity { id: link }).await?;
