@@ -77,7 +77,30 @@
 			label: m.admin_join_requests(),
 			icon: IconUserQuestion
 		},
-		{ section: 'access', href: resolve('/(admin)/admin/access'), label: m.admin_access(), icon: IconAppWindow }
+		{ section: 'access', href: resolve('/(admin)/admin/access'), label: m.admin_access(), icon: IconAppWindow },
+		{
+			section: 'applications',
+			href: resolve('/(admin)/admin/applications'),
+			label: m.admin_applications(),
+			icon: IconPlug
+		},
+		{ section: 'upstream', href: resolve('/(admin)/admin/upstream'), label: m.admin_upstream(), icon: IconCloudLock },
+		{ section: 'sign-in', href: resolve('/(admin)/admin/sign-in'), label: m.admin_sign_in(), icon: IconLogin },
+		{ section: 'site', href: resolve('/(admin)/admin/site'), label: m.admin_site(), icon: IconWorld },
+		{ section: 'mail', href: resolve('/(admin)/admin/mail'), label: m.admin_mail(), icon: IconMail },
+		{
+			section: 'signing-keys',
+			href: resolve('/(admin)/admin/signing-keys'),
+			label: m.admin_signing_keys(),
+			icon: IconKey
+		},
+		{
+			section: 'service-accounts',
+			href: resolve('/(admin)/admin/service-accounts'),
+			label: m.admin_service_accounts(),
+			icon: IconRobot
+		},
+		{ section: 'audit', href: resolve('/(admin)/admin/audit'), label: m.admin_audit(), icon: IconListSearch }
 	]);
 	const admin = $derived(sections.filter((link) => canOpen(abilities, link.section)));
 

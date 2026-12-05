@@ -1,0 +1,97 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import ApplicationFormFields from '#lib/components/application-form-fields.svelte';
+	import CopyButton from '#lib/components/copy-button.svelte';
+	import FormAlert from '#lib/components/form-alert.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { formAction } from '#lib/form-action.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { PageProps } from './$types';
+
+	let { form }: PageProps = $props();
+
+	const created = $derived(form?.created ?? null);
+</script>
+
+<div class="flex flex-col gap-6">
+	<Breadcrumb.Root>
+		<Breadcrumb.List>
+			<Breadcrumb.Item>
+				<Breadcrumb.Link href={resolve('/(admin)/admin/applications')}>{m.admin_applications()}</Breadcrumb.Link>
+			</Breadcrumb.Item>
+			<Breadcrumb.Separator />
+			<Breadcrumb.Item>
+				<Breadcrumb.Page>{m.applications_new()}</Breadcrumb.Page>
+			</Breadcrumb.Item>
+		</Breadcrumb.List>
+	</Breadcrumb.Root>
+
+	<h1 class="text-2xl font-semibold">{m.applications_new()}</h1>
+	<FormAlert {form} />
+
+	{#if created !== null}
+		<Card.Root>
+			<Card.Header>
+				<Card.Title><h2>{m.application_created()}</h2></Card.Title>
+				<Card.Description>{m.application_created_description()}</Card.Description>
+			</Card.Header>
+			<Card.Content>
+				<Field.FieldGroup>
+					<Field.Field>
+						<Field.FieldLabel for="created-client-id">{m.application_client_id()}</Field.FieldLabel>
+						<div class="flex w-full gap-2">
+							<Input id="created-client-id" value={created.clientId} readonly />
+							<CopyButton value={created.clientId} />
+						</div>
+					</Field.Field>
+					{#if created.clientSecret !== null}
+						<Field.Field>
+							<Field.FieldLabel for="created-client-secret">{m.application_client_secret()}</Field.FieldLabel>
+							<div class="flex w-full gap-2">
+								<Input id="created-client-secret" value={created.clientSecret} readonly />
+								<CopyButton value={created.clientSecret} />
+							</div>
+							<Field.FieldDescription>{m.application_secret_once()}</Field.FieldDescription>
+						</Field.Field>
+					{/if}
+					<Field.Field>
+						<Field.FieldLabel for="created-discovery-url">{m.application_discovery_url()}</Field.FieldLabel>
+						<div class="flex w-full gap-2">
+							<Input id="created-discovery-url" value={created.discoveryUrl} readonly />
+							<CopyButton value={created.discoveryUrl} />
+						</div>
+					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel>{m.application_sample()}</Field.FieldLabel>
+						<pre class="overflow-x-auto rounded-md bg-muted p-3 text-xs">{created.sample}</pre>
+						<div><CopyButton value={created.sample} /></div>
+					</Field.Field>
+					<Alert.Root>
+						<Alert.Description>{m.application_created_access()}</Alert.Description>
+					</Alert.Root>
+					<div class="flex flex-wrap gap-2">
+						<Button href={resolve('/(admin)/admin/applications/[id]', { id: created.id })}>
+							{m.application_open()}
+						</Button>
+						<Button href={resolve('/(admin)/admin/access/[id]', { id: created.id })} variant="outline">
+							{m.application_access()}
+						</Button>
+					</div>
+				</Field.FieldGroup>
+			</Card.Content>
+		</Card.Root>
+	{:else}
+		<form method="POST" action={formAction('create')} use:enhance={() => ({ update }) => update({ reset: false })}>
+			<Field.FieldGroup>
+				<ApplicationFormFields />
+				<Button type="submit" class="self-start">{m.applications_create()}</Button>
+			</Field.FieldGroup>
+		</form>
+	{/if}
+</div>
