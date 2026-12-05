@@ -47,5 +47,8 @@ export default defineConfig({
 			emitTsDeclarations: true
 		})
 	],
+	// `web_origin` defaults to http://localhost:5173, and hooks.server.ts
+	// serves pages on that origin only: never move to another port.
+	server: { port: 5173, strictPort: true },
 	devtools: { apply: 'serve', clientAuth: true }
 });

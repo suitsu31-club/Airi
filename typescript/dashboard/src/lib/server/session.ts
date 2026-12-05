@@ -1,4 +1,4 @@
-import type { RequestEvent } from '@sveltejs/kit';
+import { error, type RequestEvent } from '@sveltejs/kit';
 import { MemberServiceDefinition, type Member } from 'app-protobuf/membership/api/member';
 import { ClientError, Status, type Backend, type Clients, type EndUser } from 'grpc-client';
 
@@ -10,6 +10,12 @@ import { ClientError, Status, type Backend, type Clients, type EndUser } from 'g
 export const SESSION_COOKIE = '__Host-airi_session';
 
 const SESSION_TOKEN = /^ses_[A-Za-z0-9_-]{43}$/;
+
+/**
+ * The sign-in page; `return_to` is where to go once signed in. Rust sends
+ * browsers here too (`auth::utils::upstream`).
+ */
+export const SIGN_IN_PAGE = '/sign-in';
 
 /** The signed-in member of a request, and the clients that call app-server for it. */
 export interface Session {
@@ -39,5 +45,14 @@ export async function resolveSession(backend: Backend, event: RequestEvent): Pro
 		event.cookies.delete(SESSION_COOKIE, { path: '/', secure: true });
 		return { member: null, grpc: backend.as(user) };
 	}
+}
+
+/**
+ * The name to show for the signed-in member of a members-only page. The
+ * hook has sent every signed-out visitor of one to sign in.
+ */
+export function memberName(locals: App.Locals): string {
+	if (locals.member === null) error(401, 'Not signed in');
+	return locals.member.displayName || locals.member.username || '';
 }
 
