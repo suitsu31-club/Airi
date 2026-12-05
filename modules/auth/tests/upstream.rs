@@ -18,15 +18,17 @@
 use auth::entities::db::upstream_provider::{
     ClientSecret, InsertUpstreamProvider, UpstreamKind, UpstreamProviderId,
 };
+use auth::services::enrolment::EnrolmentService;
 use auth::services::passkey::{PasskeyError, PasskeyService, RemovePasskey};
 use auth::services::session::SessionService;
 use auth::services::sign_in::{
-    CompleteSignIn, FindStep, SignInService, StartSignIn, Started, Step,
+    CompleteSignIn, FindStep, NameEnrolment, SignInError, SignInService, StartEnrolment,
+    StartSignIn, Started, Step,
 };
 use auth::services::upstream::protocol::ProviderClient;
 use auth::services::upstream::{
-    Authorization, BeginUpstreamLink, BeginUpstreamSignIn, Enrolment, FinishUpstream,
-    ListUpstreamIdentities, UnlinkUpstreamIdentity, UpstreamError, UpstreamService,
+    Authorization, BeginUpstreamLink, BeginUpstreamSignIn, FinishUpstream, ListUpstreamIdentities,
+    UnlinkUpstreamIdentity, UpstreamError, UpstreamService,
 };
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -243,6 +245,7 @@ async fn env(pool: PgPool) -> Env {
         publisher,
         config.clone(),
     );
+    let enrolments = EnrolmentService::new(membership.clone(), members);
     let key = Key256::from([7; 32]);
     Env {
         passkeys: PasskeyService::new(
@@ -251,6 +254,7 @@ async fn env(pool: PgPool) -> Env {
             config.clone(),
             sign_in.clone(),
             membership.clone(),
+            enrolments.clone(),
         ),
         upstream: UpstreamService::new(
             Db::new(PgSource::new(pool.clone())),
@@ -258,7 +262,7 @@ async fn env(pool: PgPool) -> Env {
             config,
             sign_in.clone(),
             membership,
-            members,
+            enrolments,
             ProviderClient::new().unwrap(),
             Some(Arc::new(key.clone())),
         ),
@@ -362,19 +366,12 @@ impl Env {
         flow
     }
 
-    async fn begin(
-        &self,
-        flow: &str,
-        provider: UpstreamProviderId,
-        enrolment: Option<Enrolment>,
-        ip: IpAddr,
-    ) -> Authorization {
+    async fn begin(&self, flow: &str, provider: UpstreamProviderId, ip: IpAddr) -> Authorization {
         self.upstream
             .process(BeginUpstreamSignIn {
                 flow: flow.to_owned(),
                 provider,
                 return_to: "/sign-in".to_owned(),
-                enrolment,
                 ip,
             })
             .await
@@ -394,17 +391,20 @@ impl Env {
             .unwrap()
     }
 
-    /// Sign in at `provider` as `account`, in a new flow: where the
-    /// callback sent the browser, and the flow.
+    /// Sign in at `provider` as `account`, in `flow` or else a new one:
+    /// where the callback sent the browser, and the flow.
     async fn sign_in_as(
         &self,
         provider: UpstreamProviderId,
         account: &Account,
-        enrolment: Option<Enrolment>,
+        flow: Option<String>,
     ) -> (String, String) {
         let ip = address();
-        let flow = self.start(ip).await;
-        let authorization = self.begin(&flow, provider, enrolment, ip).await;
+        let flow = match flow {
+            Some(flow) => flow,
+            None => self.start(ip).await,
+        };
+        let authorization = self.begin(&flow, provider, ip).await;
         let (state, code) = self.provider.approve(&authorization, account);
         (
             self.callback(&state, &code, &authorization.binding).await,
@@ -517,12 +517,12 @@ async fn a_callback_finishes_only_in_its_browser_and_once(pool: PgPool) {
 
     let ip = address();
     let flow = env.start(ip).await;
-    let authorization = env.begin(&flow, provider, None, ip).await;
+    let authorization = env.begin(&flow, provider, ip).await;
     let (state, code) = env.provider.approve(&authorization, &ann);
     let failed = "http://localhost:5173/?upstream=failed";
 
     // A valid `state` in another browser, or in none, finishes nothing...
-    let elsewhere = env.begin(&flow, provider, None, ip).await;
+    let elsewhere = env.begin(&flow, provider, ip).await;
     assert_eq!(
         env.callback(&state, &code, &elsewhere.binding).await,
         failed
@@ -557,37 +557,41 @@ async fn an_invited_member_enrols_its_first_account(pool: PgPool) {
     let provider = env.seed_provider(false).await;
     let invited = seed_member(&env.pool, "invited").await;
     let username = format!("u{}", &Uuid::new_v4().simple().to_string()[..12]);
-    let enrolment = || Enrolment {
-        member: invited,
-        username: Some(VALID_USERNAME.prove(username.clone()).unwrap()),
-        display_name: None,
-    };
 
     // An active member can't be enrolled.
     let active = seed_member(&env.pool, "active").await;
-    let ip = address();
-    let flow = env.start(ip).await;
     let refused = env
-        .upstream
-        .process(BeginUpstreamSignIn {
-            flow,
-            provider,
-            return_to: "/sign-in".to_owned(),
-            enrolment: Some(Enrolment {
-                member: active,
-                ..enrolment()
-            }),
-            ip,
+        .sign_in
+        .process(StartEnrolment {
+            member: active,
+            return_to: None,
+            ip: address(),
         })
         .await;
     assert!(matches!(
         refused,
-        Err(UpstreamError::Internal(base::Error::InvalidInput))
+        Err(SignInError::Internal(base::Error::InvalidInput))
     ));
 
-    let (location, flow) = env
-        .sign_in_as(provider, &account("ann"), Some(enrolment()))
-        .await;
+    let flow = env
+        .sign_in
+        .process(StartEnrolment {
+            member: invited,
+            return_to: None,
+            ip: address(),
+        })
+        .await
+        .unwrap()
+        .flow;
+    env.sign_in
+        .process(NameEnrolment {
+            flow: flow.clone(),
+            username: Some(VALID_USERNAME.prove(username.clone()).unwrap()),
+            display_name: None,
+        })
+        .await
+        .unwrap();
+    let (location, flow) = env.sign_in_as(provider, &account("ann"), Some(flow)).await;
     assert_eq!(location, format!("{SIGN_IN_PAGE}?upstream=accepted"));
     assert_eq!(env.complete(flow).await, invited);
     let (state, username_now, display_name): (String, Option<String>, Option<String>) =

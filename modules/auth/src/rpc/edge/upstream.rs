@@ -2,11 +2,10 @@
 
 use super::sign_in::client_ip;
 use crate::entities::db::upstream_provider::UpstreamProviderId;
-use crate::rpc::api::convert::{own, upstream_kind_proto, verified};
+use crate::rpc::api::convert::{own, upstream_kind_proto};
 use crate::services::SteppedUp;
 use crate::services::upstream::{
-    Authorization, BeginUpstreamLink, BeginUpstreamSignIn, Enrolment, ListSignInProviders,
-    UpstreamService,
+    Authorization, BeginUpstreamLink, BeginUpstreamSignIn, ListSignInProviders, UpstreamService,
 };
 use app_protobuf::auth::edge as pb;
 use app_protobuf::auth::edge::upstream_sign_in_service_server::UpstreamSignInService as UpstreamApi;
@@ -15,9 +14,7 @@ use base::rpc::convert::uuid;
 use base::rpc::edge::client;
 use base::rpc::guard;
 use kanau::processor::Processor;
-use membership::services::member::MemberId;
 use membership::services::resolver::PermissionResolver;
-use membership::utils::text::{VALID_DISPLAY_NAME, VALID_USERNAME};
 use tonic::{Request, Response, Status};
 
 /// Upstream providers in the sign-in flow over gRPC, for the web server.
@@ -35,20 +32,6 @@ impl UpstreamSignInRpc {
 
 fn provider_id(text: &str) -> Result<UpstreamProviderId, Error> {
     uuid(text).map(UpstreamProviderId)
-}
-
-fn enrolment(enrolment: pb::UpstreamEnrolment) -> Result<Enrolment, Error> {
-    Ok(Enrolment {
-        member: MemberId(uuid(&enrolment.member_id)?),
-        username: enrolment
-            .username
-            .map(|name| verified(&VALID_USERNAME, name))
-            .transpose()?,
-        display_name: enrolment
-            .display_name
-            .map(|name| verified(&VALID_DISPLAY_NAME, name))
-            .transpose()?,
-    })
 }
 
 fn authorization(authorization: Authorization) -> pb::UpstreamAuthorization {
@@ -87,14 +70,12 @@ impl UpstreamApi for UpstreamSignInRpc {
         let ip = client_ip(&request)?;
         let request = request.into_inner();
         let provider = provider_id(&request.provider_id)?;
-        let enrolment = request.enrolment.map(enrolment).transpose()?;
         let begun = self
             .upstream
             .process(BeginUpstreamSignIn {
                 flow: request.flow,
                 provider,
                 return_to: request.return_to,
-                enrolment,
                 ip,
             })
             .await?;

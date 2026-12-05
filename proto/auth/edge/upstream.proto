@@ -19,7 +19,7 @@ import "auth/api/upstream_provider.proto";
 // - `accepted`: the account counted in the flow (call GetSignInStep), or was
 //   linked;
 // - `rejected`: the account signs nobody in: it is linked to no member,
-//   and no invitation or verified address links it (or it is another
+//   and no enrolment or verified address links it (or it is another
 //   member's than the flow's);
 // - `taken`: the account is linked to another member;
 // - `cancelled`: the visitor turned the provider down;
@@ -34,12 +34,13 @@ import "auth/api/upstream_provider.proto";
 //
 // FAILED_PRECONDITION: the flow's step doesn't offer UPSTREAM.
 //
-// INVALID_ARGUMENT: a `return_to` that is not a page of the web frontend, or
-// an enrolment its member can't make.
+// INVALID_ARGUMENT: a `return_to` that is not a page of the web frontend.
 service UpstreamSignInService {
   // The enabled providers, to offer on the sign-in and account pages.
   rpc ListSignInProviders(ListSignInProvidersRequest) returns (ListSignInProvidersResponse);
-  // Begin an authorization for a sign-in flow. Needs `x-client-ip`.
+  // Begin an authorization for a sign-in flow. On an enrolment flow
+  // (SignInService/StartEnrolment) the account becomes the invited
+  // member's first credential. Needs `x-client-ip`.
   rpc BeginUpstreamSignIn(BeginUpstreamSignInRequest) returns (UpstreamAuthorization);
   // Begin an authorization that links an account to the signed-in member of
   // `authorization`. Needs an authentication within the last five minutes:
@@ -56,27 +57,14 @@ message SignInProvider {
 message ListSignInProvidersRequest {}
 message ListSignInProvidersResponse { repeated SignInProvider providers = 1; }
 
-// An invited member enrolling the account as its first credential: the
-// member RedeemInvitation returned, with the names the visitor picked. A
-// first sign-in with no link signs in only this way, so the site's register
-// mode and invitations decide who may.
-message UpstreamEnrolment {
-  string member_id = 1;
-  // Required unless the invitation fixed one; then it may only repeat it.
-  optional string username = 2;
-  // Defaults to the invitation's, then to the account's name at the
-  // provider, then to the username.
-  optional string display_name = 3;
-}
-
 message BeginUpstreamSignInRequest {
   string flow = 1;
   string provider_id = 2;
   // The page to send the browser back to: a path on the web origin, or a
   // URL of it.
   string return_to = 3;
-  // Set when the flow begins an invited member's enrolment.
-  optional UpstreamEnrolment enrolment = 4;
+  reserved 4;
+  reserved "enrolment";
 }
 
 message BeginUpstreamLinkRequest {

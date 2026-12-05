@@ -1,6 +1,6 @@
 //! Passkeys: a registered passkey signs its member in without an
-//! identifier, each challenge is answered once, and a member keeps its last
-//! way to sign in.
+//! identifier, each challenge is answered once, a member keeps its last
+//! way to sign in, and an invited member enrols its first passkey.
 //!
 //! The browser and the authenticator are webauthn-authenticator-rs's
 //! software passkey, made discoverable by [`DiscoverableSoftPasskey`].
@@ -8,20 +8,24 @@
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database), Redis
 //! (`REDIS_URL`, default `redis://127.0.0.1:6379`) and Iggy (`IGGY_URL`,
 //! default `iggy://iggy:iggy@127.0.0.1:8090`, with the stream `IGGY_STREAM`,
-//! default `airi`, and the `auth_session` and `auth_sign_in` topics
-//! provisioned). The tests run on the default `@auth/policy` and
-//! `@base/site_metadata`.
+//! default `airi`, and the `auth_session`, `auth_sign_in` and
+//! `membership_member` topics provisioned). The tests run on the default
+//! `@auth/policy` and `@base/site_metadata`.
 
 use auth::entities::db::passkey::{ListPasskeysOfMember, RecordPasskeyUse};
 use auth::services::STEP_UP_MAX_AGE_SECS;
+use auth::services::enrolment::EnrolmentService;
 use auth::services::passkey::{
-    FinishPasskeySignIn, FinishRegistration, ListPasskeys, PasskeyError, PasskeyService,
-    PasskeyView, RemovePasskey, StartPasskeySignIn, StartRegistration,
+    FinishPasskeyEnrolment, FinishPasskeySignIn, FinishRegistration, ListPasskeys, PasskeyError,
+    PasskeyService, PasskeyView, RemovePasskey, StartPasskeyEnrolment, StartPasskeySignIn,
+    StartRegistration,
 };
 use auth::services::session::SessionService;
 use auth::services::sign_in::{
-    CompleteSignIn, Reported, SignInError, SignInService, StartSignIn, Started, Step,
+    CompleteSignIn, NameEnrolment, Reported, SignInError, SignInService, StartEnrolment,
+    StartSignIn, Started, StartedEnrolment, Step,
 };
+use auth::utils::method::SignInMethod;
 use auth::utils::name::VALID_CREDENTIAL_NAME;
 use base::Error;
 use base::entities::redis::RedisDb;
@@ -30,9 +34,11 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kanau::processor::Processor;
 use membership::services::access::MemberObject;
-use membership::services::member::MemberId;
+use membership::services::authz_cache::membership_db;
+use membership::services::member::{MemberId, MemberService};
 use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
+use membership::utils::text::VALID_USERNAME;
 use rebac::{Action, AuthMethod, AuthenticatedWithin, Caller, IsSelf, Subject};
 use sqlx::PgPool;
 use std::net::{IpAddr, Ipv4Addr};
@@ -160,11 +166,16 @@ async fn env(pool: PgPool) -> Env {
     );
     let sign_in = SignInService::new(
         redis.clone(),
-        publisher,
+        publisher.clone(),
         config.clone(),
         sessions,
         membership.clone(),
         resolver.clone(),
+    );
+    let members = MemberService::new(
+        membership_db(Db::new(PgSource::new(pool.clone())), redis.clone()),
+        publisher,
+        config.clone(),
     );
     Env {
         passkeys: PasskeyService::new(
@@ -172,7 +183,8 @@ async fn env(pool: PgPool) -> Env {
             redis,
             config,
             sign_in.clone(),
-            membership,
+            membership.clone(),
+            EnrolmentService::new(membership, members),
         ),
         sign_in,
         resolver,
@@ -203,6 +215,22 @@ async fn seed_member(pool: &PgPool) -> MemberId {
     .execute(pool)
     .await
     .unwrap();
+    MemberId(id)
+}
+
+/// An invited member, with no names yet.
+async fn seed_invited(pool: &PgPool) -> MemberId {
+    let id = Uuid::now_v7();
+    sqlx::query(r#"INSERT INTO "membership"."subject" ("id", "kind") VALUES ($1, 'member')"#)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "membership"."member" ("id", "state") VALUES ($1, 'invited')"#)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
     MemberId(id)
 }
 
@@ -379,6 +407,105 @@ async fn a_passkey_signs_its_member_in_without_an_identifier(pool: PgPool) {
     let listed = env.list(&caller).await;
     assert_eq!(listed.len(), 1);
     assert!(listed[0].last_used_at.is_some());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_invited_member_enrols_a_passkey_and_is_signed_in(pool: PgPool) {
+    let env = env(pool).await;
+    let ip = address();
+    let invited = seed_invited(&env.pool).await;
+    let username = format!("u{}", &Uuid::new_v4().simple().to_string()[..12]);
+
+    let StartedEnrolment { flow, enrolment } = env
+        .sign_in
+        .process(StartEnrolment {
+            member: invited,
+            return_to: None,
+            ip,
+        })
+        .await
+        .unwrap();
+    // Nothing is offered before the member has a username.
+    assert_eq!(enrolment.step, Step::Primary(Vec::new()));
+    assert!(matches!(
+        env.passkeys
+            .process(StartPasskeyEnrolment { flow: flow.clone() })
+            .await,
+        Err(PasskeyError::SignIn(SignInError::MethodNotOffered))
+    ));
+
+    let named = env
+        .sign_in
+        .process(NameEnrolment {
+            flow: flow.clone(),
+            username: Some(VALID_USERNAME.prove(username.clone()).unwrap()),
+            display_name: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(named.username.as_deref(), Some(username.as_str()));
+    assert!(named.step.methods().contains(&SignInMethod::Passkey));
+
+    let mut authenticator = DiscoverableSoftPasskey::new();
+    let options = env
+        .passkeys
+        .process(StartPasskeyEnrolment { flow: flow.clone() })
+        .await
+        .unwrap();
+    let options: CreationChallengeResponse = serde_json::from_str(&options).unwrap();
+    let answer = authenticator
+        .do_registration(Url::parse(ORIGIN).unwrap(), options)
+        .unwrap();
+    let reported = env
+        .passkeys
+        .process(FinishPasskeyEnrolment {
+            flow: flow.clone(),
+            name: VALID_CREDENTIAL_NAME.prove("Passkey".to_owned()).unwrap(),
+            credential: serde_json::to_string(&answer).unwrap(),
+            ip,
+        })
+        .await
+        .unwrap();
+    assert_eq!(reported, Reported::Accepted(Step::Complete));
+
+    let completed = env
+        .sign_in
+        .process(CompleteSignIn {
+            flow,
+            ip,
+            user_agent: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(completed.session.unwrap().session.member, invited);
+    let (state, username_now, display_name): (String, Option<String>, Option<String>) =
+        sqlx::query_as(
+            r#"SELECT "state", "username", "display_name" FROM "membership"."member" WHERE "id" = $1"#,
+        )
+        .bind(invited.0)
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(state, "active");
+    assert_eq!(username_now.as_deref(), Some(username.as_str()));
+    // Neither picked nor set by the invitation: the username.
+    assert_eq!(display_name, Some(username));
+
+    // The passkey signs the member in again, in a flow of its own.
+    let Started { flow, .. } = env
+        .sign_in
+        .process(StartSignIn {
+            identifier: None,
+            return_to: None,
+            ip,
+        })
+        .await
+        .unwrap();
+    let answer = env.answer(&flow, &mut authenticator).await;
+    assert_eq!(
+        env.finish(&flow, answer, ip).await.unwrap(),
+        Reported::Accepted(Step::Complete)
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -97,6 +97,11 @@ impl SignInMethod {
     pub const fn multi_factor(self) -> bool {
         matches!(self, Self::Passkey)
     }
+
+    /// Whether it can be an invited member's first credential.
+    pub const fn enrols(self) -> bool {
+        matches!(self, Self::Passkey | Self::Password | Self::Upstream)
+    }
 }
 
 /// Whether `methods` amount to a second factor: a passkey, or a method that

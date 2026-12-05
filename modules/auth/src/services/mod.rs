@@ -5,7 +5,8 @@
 //! ([`passkey`]), passwords ([`password`]), and TOTP with recovery codes
 //! ([`totp`]); codes mailed to a member, which sign in and verify contact
 //! addresses ([`email_code`]); and accounts at upstream providers, with the
-//! providers an administrator configures ([`upstream`]).
+//! providers an administrator configures ([`upstream`]). An invited
+//! member's first credential activates it ([`enrolment`]).
 //!
 //! A member changes its credentials only after authenticating within
 //! [`STEP_UP_MAX_AGE_SECS`] ([`SteppedUpGuard`]); reading them needs only
@@ -13,6 +14,7 @@
 
 pub mod authenticate;
 pub mod email_code;
+pub mod enrolment;
 pub mod passkey;
 pub mod password;
 pub mod secret;

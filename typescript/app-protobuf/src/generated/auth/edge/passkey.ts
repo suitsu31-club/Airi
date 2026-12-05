@@ -40,6 +40,34 @@ export interface FinishPasskeySignInResponse {
   step: SignInStep | undefined;
 }
 
+export interface StartPasskeyEnrolmentRequest {
+  flow: string;
+}
+
+export interface StartPasskeyEnrolmentResponse {
+  /**
+   * The `PublicKeyCredentialCreationOptions` for
+   * `navigator.credentials.create()`, as `{"publicKey": {...}}`, for
+   * `PublicKeyCredential.parseCreationOptionsFromJSON()`.
+   */
+  options: string;
+}
+
+export interface FinishPasskeyEnrolmentRequest {
+  flow: string;
+  /** The name the member sees the passkey under. */
+  name: string;
+  /** The `PublicKeyCredential` the browser answered with. */
+  credential: string;
+}
+
+export interface FinishPasskeyEnrolmentResponse {
+  /** Whether the passkey counted. */
+  accepted: boolean;
+  /** What the flow needs next; set when accepted. */
+  step: SignInStep | undefined;
+}
+
 function createBaseStartPasskeySignInRequest(): StartPasskeySignInRequest {
   return { flow: "" };
 }
@@ -310,12 +338,299 @@ export const FinishPasskeySignInResponse: MessageFns<FinishPasskeySignInResponse
   },
 };
 
+function createBaseStartPasskeyEnrolmentRequest(): StartPasskeyEnrolmentRequest {
+  return { flow: "" };
+}
+
+export const StartPasskeyEnrolmentRequest: MessageFns<StartPasskeyEnrolmentRequest> = {
+  encode(message: StartPasskeyEnrolmentRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.flow !== "") {
+      writer.uint32(10).string(message.flow);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): StartPasskeyEnrolmentRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseStartPasskeyEnrolmentRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.flow = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): StartPasskeyEnrolmentRequest {
+    return { flow: isSet(object.flow) ? globalThis.String(object.flow) : "" };
+  },
+
+  toJSON(message: StartPasskeyEnrolmentRequest): unknown {
+    const obj: any = {};
+    if (message.flow !== "") {
+      obj.flow = message.flow;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<StartPasskeyEnrolmentRequest>): StartPasskeyEnrolmentRequest {
+    return StartPasskeyEnrolmentRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<StartPasskeyEnrolmentRequest>): StartPasskeyEnrolmentRequest {
+    const message = createBaseStartPasskeyEnrolmentRequest();
+    message.flow = object.flow ?? "";
+    return message;
+  },
+};
+
+function createBaseStartPasskeyEnrolmentResponse(): StartPasskeyEnrolmentResponse {
+  return { options: "" };
+}
+
+export const StartPasskeyEnrolmentResponse: MessageFns<StartPasskeyEnrolmentResponse> = {
+  encode(message: StartPasskeyEnrolmentResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.options !== "") {
+      writer.uint32(10).string(message.options);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): StartPasskeyEnrolmentResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseStartPasskeyEnrolmentResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.options = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): StartPasskeyEnrolmentResponse {
+    return { options: isSet(object.options) ? globalThis.String(object.options) : "" };
+  },
+
+  toJSON(message: StartPasskeyEnrolmentResponse): unknown {
+    const obj: any = {};
+    if (message.options !== "") {
+      obj.options = message.options;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<StartPasskeyEnrolmentResponse>): StartPasskeyEnrolmentResponse {
+    return StartPasskeyEnrolmentResponse.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<StartPasskeyEnrolmentResponse>): StartPasskeyEnrolmentResponse {
+    const message = createBaseStartPasskeyEnrolmentResponse();
+    message.options = object.options ?? "";
+    return message;
+  },
+};
+
+function createBaseFinishPasskeyEnrolmentRequest(): FinishPasskeyEnrolmentRequest {
+  return { flow: "", name: "", credential: "" };
+}
+
+export const FinishPasskeyEnrolmentRequest: MessageFns<FinishPasskeyEnrolmentRequest> = {
+  encode(message: FinishPasskeyEnrolmentRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.flow !== "") {
+      writer.uint32(10).string(message.flow);
+    }
+    if (message.name !== "") {
+      writer.uint32(18).string(message.name);
+    }
+    if (message.credential !== "") {
+      writer.uint32(26).string(message.credential);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): FinishPasskeyEnrolmentRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseFinishPasskeyEnrolmentRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.flow = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.name = reader.string();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.credential = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): FinishPasskeyEnrolmentRequest {
+    return {
+      flow: isSet(object.flow) ? globalThis.String(object.flow) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      credential: isSet(object.credential) ? globalThis.String(object.credential) : "",
+    };
+  },
+
+  toJSON(message: FinishPasskeyEnrolmentRequest): unknown {
+    const obj: any = {};
+    if (message.flow !== "") {
+      obj.flow = message.flow;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.credential !== "") {
+      obj.credential = message.credential;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<FinishPasskeyEnrolmentRequest>): FinishPasskeyEnrolmentRequest {
+    return FinishPasskeyEnrolmentRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<FinishPasskeyEnrolmentRequest>): FinishPasskeyEnrolmentRequest {
+    const message = createBaseFinishPasskeyEnrolmentRequest();
+    message.flow = object.flow ?? "";
+    message.name = object.name ?? "";
+    message.credential = object.credential ?? "";
+    return message;
+  },
+};
+
+function createBaseFinishPasskeyEnrolmentResponse(): FinishPasskeyEnrolmentResponse {
+  return { accepted: false, step: undefined };
+}
+
+export const FinishPasskeyEnrolmentResponse: MessageFns<FinishPasskeyEnrolmentResponse> = {
+  encode(message: FinishPasskeyEnrolmentResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.accepted !== false) {
+      writer.uint32(8).bool(message.accepted);
+    }
+    if (message.step !== undefined) {
+      SignInStep.encode(message.step, writer.uint32(18).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): FinishPasskeyEnrolmentResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseFinishPasskeyEnrolmentResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 8) {
+            break;
+          }
+
+          message.accepted = reader.bool();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.step = SignInStep.decode(reader, reader.uint32());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): FinishPasskeyEnrolmentResponse {
+    return {
+      accepted: isSet(object.accepted) ? globalThis.Boolean(object.accepted) : false,
+      step: isSet(object.step) ? SignInStep.fromJSON(object.step) : undefined,
+    };
+  },
+
+  toJSON(message: FinishPasskeyEnrolmentResponse): unknown {
+    const obj: any = {};
+    if (message.accepted !== false) {
+      obj.accepted = message.accepted;
+    }
+    if (message.step !== undefined) {
+      obj.step = SignInStep.toJSON(message.step);
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<FinishPasskeyEnrolmentResponse>): FinishPasskeyEnrolmentResponse {
+    return FinishPasskeyEnrolmentResponse.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<FinishPasskeyEnrolmentResponse>): FinishPasskeyEnrolmentResponse {
+    const message = createBaseFinishPasskeyEnrolmentResponse();
+    message.accepted = object.accepted ?? false;
+    message.step = (object.step !== undefined && object.step !== null)
+      ? SignInStep.fromPartial(object.step)
+      : undefined;
+    return message;
+  },
+};
+
 /**
  * Passkeys in the sign-in flow, for the web server only. A passkey names
  * its member, so a flow for it may begin without an identifier. WebAuthn
  * values are JSON with binary fields in unpadded base64url, as
  * `PublicKeyCredential.toJSON()` writes them and
- * `PublicKeyCredential.parseRequestOptionsFromJSON()` reads them.
+ * `PublicKeyCredential.parseRequestOptionsFromJSON()` and
+ * `parseCreationOptionsFromJSON()` read them.
  *
  * Statuses are those of SignInService, and FAILED_PRECONDITION when the
  * flow's step offers no passkey.
@@ -350,6 +665,34 @@ export const PasskeySignInServiceDefinition = {
       responseStream: false,
       options: {},
     },
+    /**
+     * Begin registering an enrolment flow's first passkey
+     * (SignInService/StartEnrolment). Beginning again replaces the challenge.
+     */
+    startPasskeyEnrolment: {
+      name: "StartPasskeyEnrolment",
+      requestType: StartPasskeyEnrolmentRequest as typeof StartPasskeyEnrolmentRequest,
+      requestStream: false,
+      responseType: StartPasskeyEnrolmentResponse as typeof StartPasskeyEnrolmentResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * Register the passkey, activate the member and report the passkey to the
+     * flow. Needs `x-client-ip`. INVALID_ARGUMENT for a bad name, an answer
+     * the relying party refuses, or a flow that enrols nobody.
+     * FAILED_PRECONDITION also when no challenge waits, or when the member
+     * can't be activated (its username is taken, or it is no longer
+     * invited); the passkey is then not kept.
+     */
+    finishPasskeyEnrolment: {
+      name: "FinishPasskeyEnrolment",
+      requestType: FinishPasskeyEnrolmentRequest as typeof FinishPasskeyEnrolmentRequest,
+      requestStream: false,
+      responseType: FinishPasskeyEnrolmentResponse as typeof FinishPasskeyEnrolmentResponse,
+      responseStream: false,
+      options: {},
+    },
   },
 } as const;
 
@@ -371,6 +714,26 @@ export interface PasskeySignInServiceImplementation<CallContextExt = {}> {
     request: FinishPasskeySignInRequest,
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<FinishPasskeySignInResponse>>;
+  /**
+   * Begin registering an enrolment flow's first passkey
+   * (SignInService/StartEnrolment). Beginning again replaces the challenge.
+   */
+  startPasskeyEnrolment(
+    request: StartPasskeyEnrolmentRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<StartPasskeyEnrolmentResponse>>;
+  /**
+   * Register the passkey, activate the member and report the passkey to the
+   * flow. Needs `x-client-ip`. INVALID_ARGUMENT for a bad name, an answer
+   * the relying party refuses, or a flow that enrols nobody.
+   * FAILED_PRECONDITION also when no challenge waits, or when the member
+   * can't be activated (its username is taken, or it is no longer
+   * invited); the passkey is then not kept.
+   */
+  finishPasskeyEnrolment(
+    request: FinishPasskeyEnrolmentRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<FinishPasskeyEnrolmentResponse>>;
 }
 
 export interface PasskeySignInServiceClient<CallOptionsExt = {}> {
@@ -391,6 +754,26 @@ export interface PasskeySignInServiceClient<CallOptionsExt = {}> {
     request: DeepPartial<FinishPasskeySignInRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<FinishPasskeySignInResponse>;
+  /**
+   * Begin registering an enrolment flow's first passkey
+   * (SignInService/StartEnrolment). Beginning again replaces the challenge.
+   */
+  startPasskeyEnrolment(
+    request: DeepPartial<StartPasskeyEnrolmentRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<StartPasskeyEnrolmentResponse>;
+  /**
+   * Register the passkey, activate the member and report the passkey to the
+   * flow. Needs `x-client-ip`. INVALID_ARGUMENT for a bad name, an answer
+   * the relying party refuses, or a flow that enrols nobody.
+   * FAILED_PRECONDITION also when no challenge waits, or when the member
+   * can't be activated (its username is taken, or it is no longer
+   * invited); the passkey is then not kept.
+   */
+  finishPasskeyEnrolment(
+    request: DeepPartial<FinishPasskeyEnrolmentRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<FinishPasskeyEnrolmentResponse>;
 }
 
 type Builtin = Date | Function | Uint8Array | string | number | boolean | bigint | undefined;

@@ -24,6 +24,7 @@ use crate::settings::Settings;
 use anyhow::{Context, anyhow};
 use auth::services::authenticate::Authenticator;
 use auth::services::email_code::EmailCodeService;
+use auth::services::enrolment::EnrolmentService;
 use auth::services::passkey::PasskeyService;
 use auth::services::password::PasswordService;
 use auth::services::secret::ServiceAccountSecretService;
@@ -137,6 +138,7 @@ pub type Services = registry![
     TotpService,
     PasswordService,
     PasskeyService,
+    EnrolmentService,
     SignInService,
     Authenticator,
     ServiceAccountSecretService,
@@ -317,12 +319,19 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         )
     })
     .compose_subservice(|s| {
+        EnrolmentService::new(
+            s.provide::<MembershipQueryService, _>().clone(),
+            s.provide::<MemberService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
         PasskeyService::new(
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
             s.provide::<RedisDb<ReadWrite>, _>().clone(),
             s.provide::<ConfigLoader, _>().clone(),
             s.provide::<SignInService, _>().clone(),
             s.provide::<MembershipQueryService, _>().clone(),
+            s.provide::<EnrolmentService, _>().clone(),
         )
     })
     .compose_subservice(|s| {
@@ -332,6 +341,7 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<Publisher, _>().clone(),
             s.provide::<SessionService, _>().clone(),
             s.provide::<SignInService, _>().clone(),
+            s.provide::<EnrolmentService, _>().clone(),
         )
     })
     .compose_subservice(|s| {
@@ -360,7 +370,7 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<ConfigLoader, _>().clone(),
             s.provide::<SignInService, _>().clone(),
             s.provide::<MembershipQueryService, _>().clone(),
-            s.provide::<MemberService, _>().clone(),
+            s.provide::<EnrolmentService, _>().clone(),
             upstream_client,
             secret_key.clone(),
         )

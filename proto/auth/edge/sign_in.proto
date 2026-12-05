@@ -35,6 +35,26 @@ service SignInService {
   // `x-client-ip`. FAILED_PRECONDITION before that step; PERMISSION_DENIED
   // for a member who may not sign in.
   rpc CompleteSignIn(CompleteSignInRequest) returns (CompleteSignInResponse);
+  // Begin enrolling the first credential of an invited member: the member
+  // app.membership.edge.InvitationService/RedeemInvitation returned. Until
+  // the enrolment has a username (picked with NameEnrolment, or fixed by the
+  // invitation) its step offers no method; then it offers only PASSKEY,
+  // PASSWORD and UPSTREAM, and only PASSKEY when the policy would ask the
+  // member for a second factor. Enrol one credential in the flow
+  // (StartPasskeyEnrolment and FinishPasskeyEnrolment, EnrolPassword, or
+  // BeginUpstreamSignIn): it activates the member with the enrolment's
+  // names, and the flow goes on as a sign-in (CompleteSignIn at COMPLETE).
+  // Needs `x-client-ip`. NOT_FOUND: no such member. INVALID_ARGUMENT: the
+  // member is not invited, or a bad `return_to`.
+  rpc StartEnrolment(StartEnrolmentRequest) returns (StartEnrolmentResponse);
+  // The enrolment a flow began with. INVALID_ARGUMENT for a flow that
+  // enrols nobody.
+  rpc GetEnrolment(GetEnrolmentRequest) returns (Enrolment);
+  // Pick the names to activate the member with. INVALID_ARGUMENT: a name
+  // breaks its rule, the username differs from the one the invitation
+  // fixed, there is no username at all, or the flow enrols nobody.
+  // FAILED_PRECONDITION: a credential counted already.
+  rpc NameEnrolment(NameEnrolmentRequest) returns (Enrolment);
 }
 
 enum SignInStepKind {
@@ -88,4 +108,38 @@ message CompleteSignInResponse {
   google.protobuf.Timestamp session_expires_at = 2;
   // A path on the web origin to send the browser to.
   optional string return_to = 3;
+}
+
+message StartEnrolmentRequest {
+  string member_id = 1;
+  // As in StartSignInRequest.
+  optional string return_to = 2;
+}
+
+message StartEnrolmentResponse {
+  // As in StartSignInResponse.
+  string flow = 1;
+  Enrolment enrolment = 2;
+}
+
+message GetEnrolmentRequest { string flow = 1; }
+
+message NameEnrolmentRequest {
+  string flow = 1;
+  // Required unless the invitation fixed one; then it may only repeat it.
+  optional string username = 2;
+  // Unset clears an earlier pick.
+  optional string display_name = 3;
+}
+
+message Enrolment {
+  // The username the member gets: picked, else fixed by the invitation;
+  // unset while neither.
+  optional string username = 1;
+  // The invitation fixed `username`; it can't change.
+  bool username_fixed = 2;
+  // The display name the member gets: picked, else the invitation's. Unset:
+  // the name at an upstream provider, else the username.
+  optional string display_name = 3;
+  SignInStep step = 4;
 }

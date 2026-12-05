@@ -1,14 +1,17 @@
 //! `app.auth.edge.SignInService`.
 
-use crate::rpc::api::convert::auth_method_proto;
+use crate::rpc::api::convert::{auth_method_proto, verified};
 use crate::services::sign_in::{
-    CompleteSignIn, FindStep, Reported, SignInService, StartSignIn, StartStepUp, Started, Step,
+    CompleteSignIn, EnrolmentView, FindEnrolment, FindStep, NameEnrolment, Reported, SignInService,
+    StartEnrolment, StartSignIn, StartStepUp, Started, StartedEnrolment, Step,
 };
 use app_protobuf::auth::edge as pb;
 use app_protobuf::auth::edge::sign_in_service_server::SignInService as SignInApi;
-use base::rpc::convert::timestamp;
+use base::rpc::convert::{timestamp, uuid};
 use base::rpc::edge::client;
 use kanau::processor::Processor;
+use membership::entities::db::member::MemberId;
+use membership::utils::text::{VALID_DISPLAY_NAME, VALID_USERNAME};
 use std::net::IpAddr;
 use tonic::{Request, Response, Status};
 
@@ -55,6 +58,16 @@ pub(super) fn reported(reported: Reported) -> (bool, Option<pb::SignInStep>) {
     match reported {
         Reported::Accepted(next) => (true, Some(step(next))),
         Reported::Rejected => (false, None),
+    }
+}
+
+/// The wire form of an enrolment.
+fn enrolment(view: EnrolmentView) -> pb::Enrolment {
+    pb::Enrolment {
+        username: view.username,
+        username_fixed: view.username_fixed,
+        display_name: view.display_name,
+        step: Some(step(view.step)),
     }
 }
 
@@ -146,5 +159,69 @@ impl SignInApi for SignInRpc {
             session_expires_at,
             return_to: completed.return_to,
         }))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn start_enrolment(
+        &self,
+        request: Request<pb::StartEnrolmentRequest>,
+    ) -> Result<Response<pb::StartEnrolmentResponse>, Status> {
+        let ip = client_ip(&request)?;
+        let request = request.into_inner();
+        let member = MemberId(uuid(&request.member_id)?);
+        let StartedEnrolment {
+            flow,
+            enrolment: view,
+        } = self
+            .sign_in
+            .process(StartEnrolment {
+                member,
+                return_to: request.return_to,
+                ip,
+            })
+            .await?;
+        Ok(Response::new(pb::StartEnrolmentResponse {
+            flow,
+            enrolment: Some(enrolment(view)),
+        }))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn get_enrolment(
+        &self,
+        request: Request<pb::GetEnrolmentRequest>,
+    ) -> Result<Response<pb::Enrolment>, Status> {
+        client(&request)?;
+        let view = self
+            .sign_in
+            .process(FindEnrolment {
+                flow: request.into_inner().flow,
+            })
+            .await?;
+        Ok(Response::new(enrolment(view)))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn name_enrolment(
+        &self,
+        request: Request<pb::NameEnrolmentRequest>,
+    ) -> Result<Response<pb::Enrolment>, Status> {
+        client(&request)?;
+        let request = request.into_inner();
+        let view = self
+            .sign_in
+            .process(NameEnrolment {
+                flow: request.flow,
+                username: request
+                    .username
+                    .map(|name| verified(&VALID_USERNAME, name))
+                    .transpose()?,
+                display_name: request
+                    .display_name
+                    .map(|name| verified(&VALID_DISPLAY_NAME, name))
+                    .transpose()?,
+            })
+            .await?;
+        Ok(Response::new(enrolment(view)))
     }
 }

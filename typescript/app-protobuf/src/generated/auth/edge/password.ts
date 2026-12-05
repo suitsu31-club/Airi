@@ -26,6 +26,18 @@ export interface CheckPasswordResponse {
   step: SignInStep | undefined;
 }
 
+export interface EnrolPasswordRequest {
+  flow: string;
+  password: string;
+}
+
+export interface EnrolPasswordResponse {
+  /** Whether the password counted. */
+  accepted: boolean;
+  /** What the flow needs next; set when accepted. */
+  step: SignInStep | undefined;
+}
+
 function createBaseCheckPasswordRequest(): CheckPasswordRequest {
   return { flow: "", password: "" };
 }
@@ -180,6 +192,160 @@ export const CheckPasswordResponse: MessageFns<CheckPasswordResponse> = {
   },
 };
 
+function createBaseEnrolPasswordRequest(): EnrolPasswordRequest {
+  return { flow: "", password: "" };
+}
+
+export const EnrolPasswordRequest: MessageFns<EnrolPasswordRequest> = {
+  encode(message: EnrolPasswordRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.flow !== "") {
+      writer.uint32(10).string(message.flow);
+    }
+    if (message.password !== "") {
+      writer.uint32(18).string(message.password);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): EnrolPasswordRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseEnrolPasswordRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.flow = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.password = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): EnrolPasswordRequest {
+    return {
+      flow: isSet(object.flow) ? globalThis.String(object.flow) : "",
+      password: isSet(object.password) ? globalThis.String(object.password) : "",
+    };
+  },
+
+  toJSON(message: EnrolPasswordRequest): unknown {
+    const obj: any = {};
+    if (message.flow !== "") {
+      obj.flow = message.flow;
+    }
+    if (message.password !== "") {
+      obj.password = message.password;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<EnrolPasswordRequest>): EnrolPasswordRequest {
+    return EnrolPasswordRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<EnrolPasswordRequest>): EnrolPasswordRequest {
+    const message = createBaseEnrolPasswordRequest();
+    message.flow = object.flow ?? "";
+    message.password = object.password ?? "";
+    return message;
+  },
+};
+
+function createBaseEnrolPasswordResponse(): EnrolPasswordResponse {
+  return { accepted: false, step: undefined };
+}
+
+export const EnrolPasswordResponse: MessageFns<EnrolPasswordResponse> = {
+  encode(message: EnrolPasswordResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.accepted !== false) {
+      writer.uint32(8).bool(message.accepted);
+    }
+    if (message.step !== undefined) {
+      SignInStep.encode(message.step, writer.uint32(18).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): EnrolPasswordResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseEnrolPasswordResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 8) {
+            break;
+          }
+
+          message.accepted = reader.bool();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.step = SignInStep.decode(reader, reader.uint32());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): EnrolPasswordResponse {
+    return {
+      accepted: isSet(object.accepted) ? globalThis.Boolean(object.accepted) : false,
+      step: isSet(object.step) ? SignInStep.fromJSON(object.step) : undefined,
+    };
+  },
+
+  toJSON(message: EnrolPasswordResponse): unknown {
+    const obj: any = {};
+    if (message.accepted !== false) {
+      obj.accepted = message.accepted;
+    }
+    if (message.step !== undefined) {
+      obj.step = SignInStep.toJSON(message.step);
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<EnrolPasswordResponse>): EnrolPasswordResponse {
+    return EnrolPasswordResponse.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<EnrolPasswordResponse>): EnrolPasswordResponse {
+    const message = createBaseEnrolPasswordResponse();
+    message.accepted = object.accepted ?? false;
+    message.step = (object.step !== undefined && object.step !== null)
+      ? SignInStep.fromPartial(object.step)
+      : undefined;
+    return message;
+  },
+};
+
 /**
  * Passwords in the sign-in flow, for the web server only. A password checks
  * the member the flow's identifier names.
@@ -203,6 +369,23 @@ export const PasswordSignInServiceDefinition = {
       responseStream: false,
       options: {},
     },
+    /**
+     * Set an enrolment flow's first password (SignInService/StartEnrolment),
+     * activate the member and report the password to the flow. Needs
+     * `x-client-ip`. INVALID_ARGUMENT with the rule for a password
+     * `@auth/password` refuses, or for a flow that enrols nobody.
+     * FAILED_PRECONDITION when the step offers no password, or when the
+     * member can't be activated (its username is taken, or it is no longer
+     * invited); the password is then not kept.
+     */
+    enrolPassword: {
+      name: "EnrolPassword",
+      requestType: EnrolPasswordRequest as typeof EnrolPasswordRequest,
+      requestStream: false,
+      responseType: EnrolPasswordResponse as typeof EnrolPasswordResponse,
+      responseStream: false,
+      options: {},
+    },
   },
 } as const;
 
@@ -212,6 +395,19 @@ export interface PasswordSignInServiceImplementation<CallContextExt = {}> {
     request: CheckPasswordRequest,
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<CheckPasswordResponse>>;
+  /**
+   * Set an enrolment flow's first password (SignInService/StartEnrolment),
+   * activate the member and report the password to the flow. Needs
+   * `x-client-ip`. INVALID_ARGUMENT with the rule for a password
+   * `@auth/password` refuses, or for a flow that enrols nobody.
+   * FAILED_PRECONDITION when the step offers no password, or when the
+   * member can't be activated (its username is taken, or it is no longer
+   * invited); the password is then not kept.
+   */
+  enrolPassword(
+    request: EnrolPasswordRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<EnrolPasswordResponse>>;
 }
 
 export interface PasswordSignInServiceClient<CallOptionsExt = {}> {
@@ -220,6 +416,19 @@ export interface PasswordSignInServiceClient<CallOptionsExt = {}> {
     request: DeepPartial<CheckPasswordRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<CheckPasswordResponse>;
+  /**
+   * Set an enrolment flow's first password (SignInService/StartEnrolment),
+   * activate the member and report the password to the flow. Needs
+   * `x-client-ip`. INVALID_ARGUMENT with the rule for a password
+   * `@auth/password` refuses, or for a flow that enrols nobody.
+   * FAILED_PRECONDITION when the step offers no password, or when the
+   * member can't be activated (its username is taken, or it is no longer
+   * invited); the password is then not kept.
+   */
+  enrolPassword(
+    request: DeepPartial<EnrolPasswordRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<EnrolPasswordResponse>;
 }
 
 type Builtin = Date | Function | Uint8Array | string | number | boolean | bigint | undefined;

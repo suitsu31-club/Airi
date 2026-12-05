@@ -40,11 +40,21 @@
 //! A step-up is the same flow begun by a signed-in member: completing it
 //! moves the session's `authenticated_at` forward instead of creating a
 //! session, which satisfies `rebac::AuthenticatedWithin`.
+//!
+//! An enrolment is the same flow begun for an invited member, who has no
+//! credential yet ([`StartEnrolment`], the member `RedeemInvitation`
+//! returned). It offers nothing until the member has a username
+//! ([`NameEnrolment`]); then only the methods that can be a first
+//! credential ([`SignInMethod::enrols`]), and only a passkey when the
+//! member will need a second factor. The method's service enrols the
+//! credential, activates the member
+//! ([`EnrolmentService`](crate::services::enrolment::EnrolmentService)) and
+//! reports it, and the flow goes on as a sign-in.
 
 use crate::config::{FailToBanConfig, PolicyConfig};
 use crate::entities::redis::sign_in::{
-    AttemptKey, FLOWS, FindLockout, FlowState, NoticeKey, SetLockout, address_bucket,
-    failure_bucket, identifier_hash, notice_throttle,
+    AttemptKey, FLOWS, FindLockout, FlowState, NoticeKey, PendingEnrolment, SetLockout,
+    address_bucket, failure_bucket, identifier_hash, notice_throttle,
 };
 use crate::events::sign_in::IdentifierLocked;
 use crate::services::session::{
@@ -63,8 +73,13 @@ use itertools::Itertools;
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
 use membership::entities::db::role::RoleId;
-use membership::services::query::{FindSignInMember, HoldsAnyRole, MembershipQueryService};
+use membership::services::member::MemberState;
+use membership::services::query::{
+    FindMemberNames, FindRecipient, FindSignInMember, HoldsAnyRole, MembershipQueryService,
+    RecipientState,
+};
 use membership::services::resolver::PermissionResolver;
+use membership::utils::text::{ValidDisplayName, ValidUsername};
 use rebac::{Caller, Subject};
 use std::net::IpAddr;
 use std::time::{Duration, SystemTime};
@@ -72,6 +87,7 @@ use uuid::Uuid;
 use wakuwaku::entity::ReadWrite;
 use wakuwaku::entity::redis::collection::token_bucket_limiter::Admission;
 use wakuwaku::iggy::Publisher;
+use wakuwaku::proof::Proven;
 
 /// The longest identifier accepted, in bytes: any email address fits.
 const IDENTIFIER_MAX_LEN: usize = 320;
@@ -159,6 +175,9 @@ pub enum SignInError {
     /// another one can't take it over.
     #[error("a step-up continues only in its own browser")]
     StepUpElsewhere,
+    /// [`NameEnrolment`] after the enrolment's credential counted.
+    #[error("the enrolment has its credential already")]
+    Enrolled,
     #[error(transparent)]
     Internal(#[from] Error),
 }
@@ -196,6 +215,7 @@ impl From<SignInError> for tonic::Status {
             SignInError::StepUpElsewhere => {
                 tonic::Status::failed_precondition("a step-up continues only in its own browser")
             }
+            SignInError::Enrolled => tonic::Status::failed_precondition("the enrolment is done"),
             SignInError::Internal(error) => error.into(),
         }
     }
@@ -266,6 +286,7 @@ pub struct Attempt {
     member: Option<MemberId>,
     key: Option<AttemptKey>,
     ip: IpAddr,
+    enrolment: Option<PendingEnrolment>,
 }
 
 impl Attempt {
@@ -285,6 +306,11 @@ impl Attempt {
     /// flow by.
     pub const fn flow(&self) -> TokenHash {
         self.flow
+    }
+
+    /// The invited member the flow enrols, if it is an enrolment flow.
+    pub const fn enrolment(&self) -> Option<&PendingEnrolment> {
+        self.enrolment.as_ref()
     }
 }
 
@@ -376,6 +402,66 @@ pub struct Completed {
     pub return_to: Option<String>,
 }
 
+/// Begin enrolling the first credential of the invited `member` (the one
+/// `RedeemInvitation` returned). `NotFound` for an unknown member;
+/// `InvalidInput` for one that isn't invited.
+pub struct StartEnrolment {
+    pub member: MemberId,
+    pub return_to: Option<String>,
+    pub ip: IpAddr,
+}
+
+/// The enrolment `flow` began with. `InvalidInput` for a flow that enrols
+/// nobody.
+pub struct FindEnrolment {
+    pub flow: String,
+}
+
+/// Pick the names to activate the member with. `InvalidInput` when
+/// `username` differs from the one the invitation fixed, when there is no
+/// username at all, or for a flow that enrols nobody;
+/// [`SignInError::Enrolled`] once a credential counted. A `None`
+/// `display_name` clears an earlier pick.
+pub struct NameEnrolment {
+    pub flow: String,
+    pub username: Option<Proven<String, ValidUsername>>,
+    pub display_name: Option<Proven<String, ValidDisplayName>>,
+}
+
+/// An enrolment as its page shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnrolmentView {
+    pub member: MemberId,
+    /// The username the member gets: picked, else fixed by the invitation.
+    pub username: Option<String>,
+    /// The invitation fixed `username`; it can't change.
+    pub username_fixed: bool,
+    /// The display name the member gets, when known: picked, else the
+    /// invitation's.
+    pub display_name: Option<String>,
+    pub step: Step,
+}
+
+impl EnrolmentView {
+    fn new(enrolment: &PendingEnrolment, step: Step) -> Self {
+        Self {
+            member: MemberId(enrolment.member),
+            username: enrolment.username().map(str::to_owned),
+            username_fixed: enrolment.fixed_username.is_some(),
+            display_name: enrolment.display_name().map(str::to_owned),
+            step,
+        }
+    }
+}
+
+/// A flow that began an enrolment.
+#[derive(Debug)]
+pub struct StartedEnrolment {
+    /// The flow's ID, as [`Started::flow`].
+    pub flow: String,
+    pub enrolment: EnrolmentView,
+}
+
 /// What a flow needs next, given the `enabled` methods, the ones already
 /// `satisfied`, and whether its member needs a second factor.
 pub(crate) fn next_step(
@@ -400,6 +486,25 @@ pub(crate) fn next_step(
     } else {
         Step::Complete
     }
+}
+
+/// The methods an enrolment flow offers before its credential: the enabled
+/// ones that enrol, and only multi-factor ones when the member will need a
+/// second factor (`strict`). None while `named` is false.
+pub(crate) fn enrolment_methods(
+    enabled: &[SignInMethod],
+    named: bool,
+    strict: bool,
+) -> Vec<SignInMethod> {
+    if !named {
+        return Vec::new();
+    }
+    enabled
+        .iter()
+        .copied()
+        .filter(|method| method.enrols() && (!strict || method.multi_factor()))
+        .unique()
+        .collect()
 }
 
 /// The methods `state` counts.
@@ -451,26 +556,48 @@ impl SignInService {
             .ok_or(SignInError::FlowNotFound)
     }
 
+    /// Whether `member` holds a role `policy` asks a second factor of.
+    async fn holds_second_factor_role(
+        &self,
+        policy: &PolicyConfig,
+        member: Uuid,
+    ) -> Result<bool, Error> {
+        self.membership
+            .process(HoldsAnyRole {
+                subject: Subject::Member(member),
+                roles: policy
+                    .second_factor_roles
+                    .iter()
+                    .copied()
+                    .map(RoleId)
+                    .collect(),
+                now: SystemTime::now(),
+            })
+            .await
+    }
+
     /// What `state`'s flow needs next under `policy`.
     async fn step(&self, policy: &PolicyConfig, state: &FlowState) -> Result<Step, Error> {
         let satisfied = satisfied(state);
+        if let Some(enrolment) = &state.enrolment
+            && satisfied.is_empty()
+        {
+            let strict = policy.require_second_factor
+                || self
+                    .holds_second_factor_role(policy, enrolment.member)
+                    .await?;
+            return Ok(Step::Primary(enrolment_methods(
+                &policy.methods,
+                enrolment.username().is_some(),
+                strict,
+            )));
+        }
         // Asked only once a method has identified the member for sure, so
         // the roles of whoever an identifier names never show.
         let second_factor_required = match state.member_id {
             Some(_) if policy.require_second_factor => true,
             Some(member) if !satisfied.is_empty() => {
-                self.membership
-                    .process(HoldsAnyRole {
-                        subject: Subject::Member(member),
-                        roles: policy
-                            .second_factor_roles
-                            .iter()
-                            .copied()
-                            .map(RoleId)
-                            .collect(),
-                        now: SystemTime::now(),
-                    })
-                    .await?
+                self.holds_second_factor_role(policy, member).await?
             }
             _ => false,
         };
@@ -605,6 +732,7 @@ impl SignInService {
             satisfied: Vec::new(),
             return_to,
             step_up_session: None,
+            enrolment: None,
         })
         .await
     }
@@ -621,6 +749,7 @@ impl SignInService {
             satisfied: Vec::new(),
             return_to,
             step_up_session: Some(input.caller.credential()),
+            enrolment: None,
         })
         .await
     }
@@ -628,6 +757,86 @@ impl SignInService {
     async fn find_step(&self, input: FindStep) -> Result<Step, SignInError> {
         let state = self.flow(&token::hash(&input.flow)).await?;
         Ok(self.step(&self.policy().await?, &state).await?)
+    }
+
+    async fn start_enrolment(
+        &self,
+        input: StartEnrolment,
+    ) -> Result<StartedEnrolment, SignInError> {
+        let return_to = self.return_target(input.return_to).await?;
+        self.admit(&self.limits().await?, input.ip).await?;
+        let member = input.member;
+        let recipient = self
+            .membership
+            .process(FindRecipient {
+                subject: Subject::Member(member.0),
+            })
+            .await?
+            .ok_or(Error::NotFound)?;
+        if recipient.state != RecipientState::Member(MemberState::Invited) {
+            return Err(Error::InvalidInput.into());
+        }
+        let names = self
+            .membership
+            .process(FindMemberNames { member })
+            .await?
+            .ok_or(Error::NotFound)?;
+        let enrolment = PendingEnrolment {
+            member: member.0,
+            fixed_username: names.username,
+            invitation_display_name: names.display_name,
+            username: None,
+            display_name: None,
+        };
+        let view = |step| EnrolmentView::new(&enrolment, step);
+        let started = self
+            .begin(FlowState {
+                identifier_hash: None,
+                member_id: None,
+                satisfied: Vec::new(),
+                return_to,
+                step_up_session: None,
+                enrolment: Some(enrolment.clone()),
+            })
+            .await?;
+        Ok(StartedEnrolment {
+            enrolment: view(started.step),
+            flow: started.flow,
+        })
+    }
+
+    async fn find_enrolment(&self, input: FindEnrolment) -> Result<EnrolmentView, SignInError> {
+        let state = self.flow(&token::hash(&input.flow)).await?;
+        let Some(enrolment) = &state.enrolment else {
+            return Err(Error::InvalidInput.into());
+        };
+        let step = self.step(&self.policy().await?, &state).await?;
+        Ok(EnrolmentView::new(enrolment, step))
+    }
+
+    async fn name_enrolment(&self, input: NameEnrolment) -> Result<EnrolmentView, SignInError> {
+        let flow = token::hash(&input.flow);
+        let mut state = self.flow(&flow).await?;
+        let Some(enrolment) = state.enrolment.as_mut() else {
+            return Err(Error::InvalidInput.into());
+        };
+        if !state.satisfied.is_empty() {
+            return Err(SignInError::Enrolled);
+        }
+        let picked = input.username.map(|name| name.subject().clone());
+        match (&enrolment.fixed_username, &picked) {
+            (Some(fixed), Some(picked)) if fixed != picked => {
+                return Err(Error::InvalidInput.into());
+            }
+            (None, None) => return Err(Error::InvalidInput.into()),
+            _ => {}
+        }
+        enrolment.username = picked;
+        enrolment.display_name = input.display_name.map(|name| name.subject().clone());
+        let view = EnrolmentView::new(enrolment, Step::Complete);
+        let step = self.step(&self.policy().await?, &state).await?;
+        self.redis.process(FLOWS.put(&flow, state)).await?;
+        Ok(EnrolmentView { step, ..view })
     }
 
     /// Refuse every attempt on `key` while it is locked.
@@ -671,6 +880,7 @@ impl SignInService {
             member: state.member_id.map(MemberId),
             key,
             ip,
+            enrolment: state.enrolment.clone(),
         })
     }
 
@@ -738,6 +948,7 @@ impl SignInService {
             member,
             key,
             ip,
+            enrolment: _,
         } = input.attempt;
         let Outcome::Verified(verified) = input.outcome else {
             self.failed(key, member.map(|member| member.0), ip).await?;
@@ -924,6 +1135,36 @@ impl Processor<TakeOverFlow> for SignInService {
     }
 }
 
+impl Processor<StartEnrolment> for SignInService {
+    type Output = StartedEnrolment;
+    type Error = SignInError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: StartEnrolment) -> Result<StartedEnrolment, SignInError> {
+        logged(self.start_enrolment(input).await)
+    }
+}
+
+impl Processor<FindEnrolment> for SignInService {
+    type Output = EnrolmentView;
+    type Error = SignInError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: FindEnrolment) -> Result<EnrolmentView, SignInError> {
+        logged(self.find_enrolment(input).await)
+    }
+}
+
+impl Processor<NameEnrolment> for SignInService {
+    type Output = EnrolmentView;
+    type Error = SignInError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: NameEnrolment) -> Result<EnrolmentView, SignInError> {
+        logged(self.name_enrolment(input).await)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -982,6 +1223,34 @@ mod tests {
         assert_eq!(
             next_step(&[Password], &[Password], true),
             Step::SecondFactor(Vec::new())
+        );
+    }
+
+    #[test]
+    fn an_enrolment_offers_only_methods_that_enrol() {
+        assert_eq!(
+            enrolment_methods(&[Passkey, Password, EmailCode, Upstream, Totp], true, false),
+            vec![Passkey, Password, Upstream]
+        );
+    }
+
+    #[test]
+    fn an_unnamed_enrolment_offers_nothing() {
+        assert_eq!(
+            enrolment_methods(&[Passkey, Password, Upstream], false, false),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn a_strict_enrolment_offers_only_a_passkey() {
+        assert_eq!(
+            enrolment_methods(&[Passkey, Password, Upstream], true, true),
+            vec![Passkey]
+        );
+        assert_eq!(
+            enrolment_methods(&[Password, Upstream], true, true),
+            Vec::new()
         );
     }
 }

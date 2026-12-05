@@ -10,6 +10,10 @@
 //! ([`email_code`](crate::services::email_code)), which also satisfies the
 //! step-up, and sets a new one.
 //!
+//! An invited member, who has no session, sets its first password in an
+//! enrolment flow instead ([`EnrolPassword`]): the password activates the
+//! member and counts in the flow, which then signs it in.
+//!
 //! Checking a password follows the flow's sequence: [`BeginAttempt`],
 //! check, [`ReportFactor`]. When the flow has identified nobody, or the
 //! member has no password, the typed password is hashed all the same, so
@@ -21,9 +25,10 @@
 //! of taking a hash's memory each.
 
 use crate::config::PasswordConfig;
-use crate::entities::db::password::{FindPassword, RehashPassword, SetPassword};
+use crate::entities::db::password::{DeletePassword, FindPassword, RehashPassword, SetPassword};
 use crate::events::credential::PasswordChanged;
 use crate::events::session::RevocationReason;
+use crate::services::enrolment::{ActivateEnrolment, Activation, EnrolmentService};
 use crate::services::session::{EndMemberSessions, SessionService};
 use crate::services::sign_in::{
     BeginAttempt, Outcome, ReportFactor, Reported, SignInError, SignInService,
@@ -59,6 +64,7 @@ pub struct PasswordService {
     publisher: Publisher,
     sessions: SessionService,
     sign_in: SignInService,
+    enrolments: EnrolmentService,
     /// One permit per CPU: the hashes that may run at once.
     hashing: Arc<Semaphore>,
 }
@@ -70,6 +76,7 @@ impl PasswordService {
         publisher: Publisher,
         sessions: SessionService,
         sign_in: SignInService,
+        enrolments: EnrolmentService,
     ) -> Self {
         let cpus = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
         Self {
@@ -78,6 +85,7 @@ impl PasswordService {
             publisher,
             sessions,
             sign_in,
+            enrolments,
             hashing: Arc::new(Semaphore::new(cpus)),
         }
     }
@@ -89,6 +97,10 @@ pub enum PasswordError {
     /// The new password breaks `@auth/password`'s rule.
     #[error(transparent)]
     Rule(#[from] RuleError),
+    /// The enrolled member could not be activated: its username is taken,
+    /// or it is no longer invited. The password was removed again.
+    #[error("the enrolled member could not be activated")]
+    NotActivated,
     #[error(transparent)]
     SignIn(#[from] SignInError),
     #[error(transparent)]
@@ -105,6 +117,9 @@ impl From<PasswordError> for tonic::Status {
     fn from(error: PasswordError) -> Self {
         match error {
             PasswordError::Rule(rule) => tonic::Status::invalid_argument(rule.to_string()),
+            PasswordError::NotActivated => {
+                tonic::Status::failed_precondition("the member could not be activated")
+            }
             PasswordError::SignIn(error) => error.into(),
             PasswordError::Internal(error) => error.into(),
         }
@@ -132,6 +147,18 @@ pub struct CheckPassword {
     pub ip: IpAddr,
 }
 
+/// Give `flow`'s enrolling member its first password, activate it, and
+/// report the password to the flow. [`PasswordError::Rule`] before anything
+/// else; [`SignInError::MethodNotOffered`] when the step offers no password
+/// (also when the member would need a second factor); `InvalidInput` for a
+/// flow that enrols nobody; [`PasswordError::NotActivated`] when activation
+/// fails, after removing the password.
+pub struct EnrolPassword {
+    pub flow: String,
+    pub password: String,
+    pub ip: IpAddr,
+}
+
 /// `@auth/password`'s parameters can't hash anything.
 fn bad_parameters(error: argon2::Error) -> Error {
     Error::BusinessPanic(anyhow!(
@@ -152,6 +179,9 @@ fn logged<T>(result: Result<T, PasswordError>) -> Result<T, PasswordError> {
         }
         Err(PasswordError::Rule(refusal)) => {
             tracing::debug!(%refusal, "refused a password");
+        }
+        Err(PasswordError::NotActivated) => {
+            tracing::debug!("refused a password enrolment: the member can't be activated");
         }
         Err(PasswordError::SignIn(_)) | Ok(_) => {}
     }
@@ -261,6 +291,72 @@ impl PasswordService {
             .await?)
     }
 
+    async fn enrol(&self, input: EnrolPassword) -> Result<Reported, PasswordError> {
+        if input.password.len() > MAX_TYPED_BYTES {
+            return Err(Error::InvalidInput.into());
+        }
+        let config = self.password_config().await?;
+        password::check_rule(&input.password, &config)?;
+        let attempt = self
+            .sign_in
+            .process(BeginAttempt {
+                flow: input.flow,
+                method: SignInMethod::Password,
+                ip: input.ip,
+            })
+            .await?;
+        let enrolment = attempt.enrolment().cloned().ok_or(Error::InvalidInput)?;
+        let member = MemberId(enrolment.member);
+        let params = password::params(&config).map_err(bad_parameters)?;
+        let typed = input.password;
+        let hash = self
+            .hashing(move || password::hash(&typed, params))
+            .await?
+            .map_err(hash_failure)?;
+        self.db
+            .process(SetPassword {
+                member_id: member,
+                hash,
+                at: now_utc()?,
+            })
+            .await
+            .map_err(|error| match &error {
+                sqlx::Error::Database(db) if db.is_foreign_key_violation() => Error::NotFound,
+                _ => Error::from(error),
+            })?;
+        let activated = self
+            .enrolments
+            .process(ActivateEnrolment {
+                enrolment,
+                fallback_display_name: None,
+            })
+            .await;
+        let failure = match activated {
+            Ok(Activation::Activated) => None,
+            Ok(Activation::AlreadyActive) | Err(Error::InvalidInput) => {
+                Some(PasswordError::NotActivated)
+            }
+            Err(error) => Some(error.into()),
+        };
+        if let Some(failure) = failure {
+            // The member stays invited, with no credential: the enrolment
+            // can be tried again.
+            self.db
+                .process(DeletePassword { member_id: member })
+                .await?;
+            return Err(failure);
+        }
+        // No `PasswordChanged`, and no sessions to end: an invited member
+        // has none, and its first password changes nothing it knew.
+        Ok(self
+            .sign_in
+            .process(ReportFactor {
+                attempt,
+                outcome: Outcome::Verified(member),
+            })
+            .await?)
+    }
+
     /// Check `typed` against `member`'s `stored` hash, and rewrite the hash
     /// under `params` when it passes and was made under others.
     async fn verify(
@@ -343,5 +439,15 @@ impl Processor<CheckPassword> for PasswordService {
     #[tracing::instrument(skip_all)]
     async fn process(&self, input: CheckPassword) -> Result<Reported, PasswordError> {
         logged(self.check(input).await)
+    }
+}
+
+impl Processor<EnrolPassword> for PasswordService {
+    type Output = Reported;
+    type Error = PasswordError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: EnrolPassword) -> Result<Reported, PasswordError> {
+        logged(self.enrol(input).await)
     }
 }

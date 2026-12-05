@@ -28,25 +28,6 @@ export interface ListSignInProvidersResponse {
   providers: SignInProvider[];
 }
 
-/**
- * An invited member enrolling the account as its first credential: the
- * member RedeemInvitation returned, with the names the visitor picked. A
- * first sign-in with no link signs in only this way, so the site's register
- * mode and invitations decide who may.
- */
-export interface UpstreamEnrolment {
-  memberId: string;
-  /** Required unless the invitation fixed one; then it may only repeat it. */
-  username?:
-    | string
-    | undefined;
-  /**
-   * Defaults to the invitation's, then to the account's name at the
-   * provider, then to the username.
-   */
-  displayName?: string | undefined;
-}
-
 export interface BeginUpstreamSignInRequest {
   flow: string;
   providerId: string;
@@ -55,8 +36,6 @@ export interface BeginUpstreamSignInRequest {
    * URL of it.
    */
   returnTo: string;
-  /** Set when the flow begins an invited member's enrolment. */
-  enrolment?: UpstreamEnrolment | undefined;
 }
 
 export interface BeginUpstreamLinkRequest {
@@ -273,108 +252,8 @@ export const ListSignInProvidersResponse: MessageFns<ListSignInProvidersResponse
   },
 };
 
-function createBaseUpstreamEnrolment(): UpstreamEnrolment {
-  return { memberId: "", username: undefined, displayName: undefined };
-}
-
-export const UpstreamEnrolment: MessageFns<UpstreamEnrolment> = {
-  encode(message: UpstreamEnrolment, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
-    if (message.memberId !== "") {
-      writer.uint32(10).string(message.memberId);
-    }
-    if (message.username !== undefined) {
-      writer.uint32(18).string(message.username);
-    }
-    if (message.displayName !== undefined) {
-      writer.uint32(26).string(message.displayName);
-    }
-    return writer;
-  },
-
-  decode(input: BinaryReader | Uint8Array, length?: number): UpstreamEnrolment {
-    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
-    const end = length === undefined ? reader.len : reader.pos + length;
-    const message = createBaseUpstreamEnrolment();
-    while (reader.pos < end) {
-      const tag = reader.uint32();
-      switch (tag >>> 3) {
-        case 1: {
-          if (tag !== 10) {
-            break;
-          }
-
-          message.memberId = reader.string();
-          continue;
-        }
-        case 2: {
-          if (tag !== 18) {
-            break;
-          }
-
-          message.username = reader.string();
-          continue;
-        }
-        case 3: {
-          if (tag !== 26) {
-            break;
-          }
-
-          message.displayName = reader.string();
-          continue;
-        }
-      }
-      if ((tag & 7) === 4 || tag === 0) {
-        break;
-      }
-      reader.skip(tag & 7);
-    }
-    return message;
-  },
-
-  fromJSON(object: any): UpstreamEnrolment {
-    return {
-      memberId: isSet(object.memberId)
-        ? globalThis.String(object.memberId)
-        : isSet(object.member_id)
-        ? globalThis.String(object.member_id)
-        : "",
-      username: isSet(object.username) ? globalThis.String(object.username) : undefined,
-      displayName: isSet(object.displayName)
-        ? globalThis.String(object.displayName)
-        : isSet(object.display_name)
-        ? globalThis.String(object.display_name)
-        : undefined,
-    };
-  },
-
-  toJSON(message: UpstreamEnrolment): unknown {
-    const obj: any = {};
-    if (message.memberId !== "") {
-      obj.memberId = message.memberId;
-    }
-    if (message.username !== undefined) {
-      obj.username = message.username;
-    }
-    if (message.displayName !== undefined) {
-      obj.displayName = message.displayName;
-    }
-    return obj;
-  },
-
-  create(base?: DeepPartial<UpstreamEnrolment>): UpstreamEnrolment {
-    return UpstreamEnrolment.fromPartial(base ?? {});
-  },
-  fromPartial(object: DeepPartial<UpstreamEnrolment>): UpstreamEnrolment {
-    const message = createBaseUpstreamEnrolment();
-    message.memberId = object.memberId ?? "";
-    message.username = object.username ?? undefined;
-    message.displayName = object.displayName ?? undefined;
-    return message;
-  },
-};
-
 function createBaseBeginUpstreamSignInRequest(): BeginUpstreamSignInRequest {
-  return { flow: "", providerId: "", returnTo: "", enrolment: undefined };
+  return { flow: "", providerId: "", returnTo: "" };
 }
 
 export const BeginUpstreamSignInRequest: MessageFns<BeginUpstreamSignInRequest> = {
@@ -387,9 +266,6 @@ export const BeginUpstreamSignInRequest: MessageFns<BeginUpstreamSignInRequest> 
     }
     if (message.returnTo !== "") {
       writer.uint32(26).string(message.returnTo);
-    }
-    if (message.enrolment !== undefined) {
-      UpstreamEnrolment.encode(message.enrolment, writer.uint32(34).fork()).join();
     }
     return writer;
   },
@@ -425,14 +301,6 @@ export const BeginUpstreamSignInRequest: MessageFns<BeginUpstreamSignInRequest> 
           message.returnTo = reader.string();
           continue;
         }
-        case 4: {
-          if (tag !== 34) {
-            break;
-          }
-
-          message.enrolment = UpstreamEnrolment.decode(reader, reader.uint32());
-          continue;
-        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -455,7 +323,6 @@ export const BeginUpstreamSignInRequest: MessageFns<BeginUpstreamSignInRequest> 
         : isSet(object.return_to)
         ? globalThis.String(object.return_to)
         : "",
-      enrolment: isSet(object.enrolment) ? UpstreamEnrolment.fromJSON(object.enrolment) : undefined,
     };
   },
 
@@ -470,9 +337,6 @@ export const BeginUpstreamSignInRequest: MessageFns<BeginUpstreamSignInRequest> 
     if (message.returnTo !== "") {
       obj.returnTo = message.returnTo;
     }
-    if (message.enrolment !== undefined) {
-      obj.enrolment = UpstreamEnrolment.toJSON(message.enrolment);
-    }
     return obj;
   },
 
@@ -484,9 +348,6 @@ export const BeginUpstreamSignInRequest: MessageFns<BeginUpstreamSignInRequest> 
     message.flow = object.flow ?? "";
     message.providerId = object.providerId ?? "";
     message.returnTo = object.returnTo ?? "";
-    message.enrolment = (object.enrolment !== undefined && object.enrolment !== null)
-      ? UpstreamEnrolment.fromPartial(object.enrolment)
-      : undefined;
     return message;
   },
 };
@@ -667,7 +528,7 @@ export const UpstreamAuthorization: MessageFns<UpstreamAuthorization> = {
  * - `accepted`: the account counted in the flow (call GetSignInStep), or was
  *   linked;
  * - `rejected`: the account signs nobody in: it is linked to no member,
- *   and no invitation or verified address links it (or it is another
+ *   and no enrolment or verified address links it (or it is another
  *   member's than the flow's);
  * - `taken`: the account is linked to another member;
  * - `cancelled`: the visitor turned the provider down;
@@ -682,8 +543,7 @@ export const UpstreamAuthorization: MessageFns<UpstreamAuthorization> = {
  *
  * FAILED_PRECONDITION: the flow's step doesn't offer UPSTREAM.
  *
- * INVALID_ARGUMENT: a `return_to` that is not a page of the web frontend, or
- * an enrolment its member can't make.
+ * INVALID_ARGUMENT: a `return_to` that is not a page of the web frontend.
  */
 export type UpstreamSignInServiceDefinition = typeof UpstreamSignInServiceDefinition;
 export const UpstreamSignInServiceDefinition = {
@@ -699,7 +559,11 @@ export const UpstreamSignInServiceDefinition = {
       responseStream: false,
       options: {},
     },
-    /** Begin an authorization for a sign-in flow. Needs `x-client-ip`. */
+    /**
+     * Begin an authorization for a sign-in flow. On an enrolment flow
+     * (SignInService/StartEnrolment) the account becomes the invited
+     * member's first credential. Needs `x-client-ip`.
+     */
     beginUpstreamSignIn: {
       name: "BeginUpstreamSignIn",
       requestType: BeginUpstreamSignInRequest as typeof BeginUpstreamSignInRequest,
@@ -730,7 +594,11 @@ export interface UpstreamSignInServiceImplementation<CallContextExt = {}> {
     request: ListSignInProvidersRequest,
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<ListSignInProvidersResponse>>;
-  /** Begin an authorization for a sign-in flow. Needs `x-client-ip`. */
+  /**
+   * Begin an authorization for a sign-in flow. On an enrolment flow
+   * (SignInService/StartEnrolment) the account becomes the invited
+   * member's first credential. Needs `x-client-ip`.
+   */
   beginUpstreamSignIn(
     request: BeginUpstreamSignInRequest,
     context: CallContext & CallContextExt,
@@ -752,7 +620,11 @@ export interface UpstreamSignInServiceClient<CallOptionsExt = {}> {
     request: DeepPartial<ListSignInProvidersRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<ListSignInProvidersResponse>;
-  /** Begin an authorization for a sign-in flow. Needs `x-client-ip`. */
+  /**
+   * Begin an authorization for a sign-in flow. On an enrolment flow
+   * (SignInService/StartEnrolment) the account becomes the invited
+   * member's first credential. Needs `x-client-ip`.
+   */
   beginUpstreamSignIn(
     request: DeepPartial<BeginUpstreamSignInRequest>,
     options?: CallOptions & CallOptionsExt,
