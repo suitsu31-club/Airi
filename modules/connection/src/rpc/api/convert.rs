@@ -2,11 +2,13 @@
 //! domain types of the services. Every malformed value is
 //! [`Error::InvalidInput`].
 
-use crate::entities::db::application::ApplicationId;
+use crate::entities::db::application::{ApplicationEntity, ApplicationId};
 use crate::entities::db::client_secret::ClientSecretEntity;
+use crate::entities::db::consent::ConsentRow;
 use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
 use crate::entities::db::signing_key::SigningKeyState;
 use crate::services::application::ApplicationView;
+use crate::services::oidc_metadata::ProviderEndpoints;
 use crate::services::signing_key::SigningKeyView;
 use crate::services::spec::{ApplicationSpec, OidcClientSpec};
 use crate::utils::signing_key::ALGORITHM;
@@ -117,6 +119,38 @@ pub(super) fn application(view: ApplicationView) -> pb::Application {
         }),
         created_at: Some(timestamp(application.created_at)),
         updated_at: Some(timestamp(application.updated_at)),
+    }
+}
+
+/// The wire form of where relying parties find this provider.
+pub(super) fn provider_info(endpoints: ProviderEndpoints) -> pb::ProviderInfo {
+    pb::ProviderInfo {
+        issuer: endpoints.issuer,
+        discovery_url: endpoints.discovery_url,
+        jwks_uri: endpoints.jwks_uri,
+        authorization_endpoint: endpoints.authorization_endpoint,
+        scopes_supported: endpoints.scopes_supported,
+    }
+}
+
+/// The wire form of an application a member may launch.
+pub(super) fn launchable_application(application: ApplicationEntity) -> pb::LaunchableApplication {
+    pb::LaunchableApplication {
+        id: application.id.0.to_string(),
+        name: application.name,
+        icon_url: application.icon_url,
+        launch_url: application.launch_url,
+    }
+}
+
+/// The wire form of a member's consent.
+pub(super) fn consent(row: ConsentRow) -> pb::Consent {
+    pb::Consent {
+        application_id: row.application_id.0.to_string(),
+        application_name: row.application_name,
+        icon_url: row.icon_url,
+        scopes: row.scopes,
+        granted_at: Some(timestamp(row.granted_at)),
     }
 }
 

@@ -134,7 +134,7 @@ impl PartitionKey for AuditKey {
 /// `base.audit_record`.
 ///
 /// Published by: `auth` (sign-ins, credentials, sessions, upstream
-/// providers)
+/// providers), `connection` (consents)
 /// Consumed by: `base` ([`AuditLogger`](crate::hooks::audit::AuditLogger):
 /// writes it)
 /// Route: topic `base_audit`, type tag `1`, keyed by [`AuditKey`]

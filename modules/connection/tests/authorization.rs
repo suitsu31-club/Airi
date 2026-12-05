@@ -10,6 +10,7 @@
 use auth::services::authenticate::Authenticator;
 use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::{CreateSession, SessionService};
+use base::Error;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use connection::entities::db::application::ApplicationId;
@@ -18,9 +19,11 @@ use connection::services::authorization::{
     AnswerConsent, AuthorizationService, BeginAuthorization, Next, NextKind,
 };
 use connection::services::authorization_code::AuthorizationCodeService;
+use connection::services::portal::{ListConsents, OwnGuard, PortalService, RevokeConsent};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
 use membership::permissions::WriteAccessRules;
+use membership::services::access::MemberObject;
 use membership::services::access::{OwnerOr, ResourceObject};
 use membership::services::access_rule::{
     AccessRuleService, CreateAccessRule, ResourceAccessService, SetAccessRule,
@@ -28,7 +31,7 @@ use membership::services::access_rule::{
 use membership::services::authz_cache::membership_db;
 use membership::services::permission_sync::{PermissionSyncService, SyncPermissions};
 use membership::services::resolver::PermissionResolver;
-use rebac::{Action, AuthMethod, Caller, Subject};
+use rebac::{Action, AuthMethod, Caller, IsSelf, Subject};
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -52,6 +55,7 @@ struct Env {
     access: ResourceAccessService,
     rules: AccessRuleService,
     authorization: AuthorizationService,
+    portal: PortalService,
 }
 
 async fn env(pool: PgPool) -> Env {
@@ -96,13 +100,18 @@ async fn env(pool: PgPool) -> Env {
         ServiceAccountSecretService::new(
             Db::new(PgSource::new(pool.clone())),
             redis.clone(),
-            publisher,
+            publisher.clone(),
         ),
         resolver.clone(),
         config.clone(),
     );
     let access = ResourceAccessService::new(db.clone(), resolver.clone());
     Env {
+        portal: PortalService::new(
+            Db::new(PgSource::new(pool.clone())),
+            access.clone(),
+            publisher,
+        ),
         authorization: AuthorizationService::new(
             Db::new(PgSource::new(pool.clone())),
             redis.clone(),
@@ -347,6 +356,82 @@ async fn consent_is_asked_once_then_remembered(pool: PgPool) {
     let again = begin(&env, params(application, &[]), Some(&token)).await;
     assert_eq!(again.kind, NextKind::Client);
     assert!(query(&again.location, "code").is_some());
+}
+
+/// A guard for `member` acting on its own data.
+async fn own(env: &Env, member: MemberId) -> OwnGuard {
+    prove::<_, IsSelf<PermissionResolver>>(
+        Action::new(caller(member), MemberObject(member)),
+        &env.resolver,
+        CheckOrder::Sequential,
+    )
+    .await
+    .unwrap()
+}
+
+/// `member`, signed in with `token`, consents to `application`.
+async fn consent(env: &Env, application: ApplicationId, member: MemberId, token: &str) {
+    let next = begin(env, params(application, &[]), Some(token)).await;
+    assert_eq!(next.kind, NextKind::Consent);
+    env.authorization
+        .process(AnswerConsent {
+            request: request_id(&next.location),
+            caller: caller(member),
+            approve: true,
+        })
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_member_lists_and_revokes_its_own_consents(pool: PgPool) {
+    let env = env(pool).await;
+    let application = application(&env, "explicit").await;
+    admit_everyone(&env, application).await;
+    let alice = member(&env.pool, "alice").await;
+    let bob = member(&env.pool, "bob").await;
+    let alice_token = sign_in(&env, alice).await;
+    let bob_token = sign_in(&env, bob).await;
+    consent(&env, application, alice, &alice_token).await;
+    consent(&env, application, bob, &bob_token).await;
+
+    let consents = env
+        .portal
+        .process(ListConsents {
+            guard: own(&env, alice).await,
+        })
+        .await
+        .unwrap();
+    assert_eq!(consents.len(), 1);
+    assert_eq!(consents[0].application_id, application);
+    assert_eq!(consents[0].application_name, "RP");
+    assert_eq!(consents[0].scopes, ["openid", "profile"]);
+
+    env.portal
+        .process(RevokeConsent {
+            guard: own(&env, alice).await,
+            application,
+        })
+        .await
+        .unwrap();
+    let next = begin(&env, params(application, &[]), Some(&alice_token)).await;
+    assert_eq!(next.kind, NextKind::Consent);
+    let again = env
+        .portal
+        .process(RevokeConsent {
+            guard: own(&env, alice).await,
+            application,
+        })
+        .await;
+    assert!(matches!(again, Err(Error::NotFound)));
+    let bobs = env
+        .portal
+        .process(ListConsents {
+            guard: own(&env, bob).await,
+        })
+        .await
+        .unwrap();
+    assert_eq!(bobs.len(), 1);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

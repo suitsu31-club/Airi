@@ -20,17 +20,20 @@ use connection::services::application_resource;
 use connection::services::client_secret::{
     ClientSecretService, IssuedClientSecret, RotateClientSecret, VerifyClientSecret,
 };
+use connection::services::portal::{ListLaunchableApplications, PortalService};
 use connection::services::spec::{ApplicationSpec, OidcClientSpec};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
-use membership::services::access::Allowed;
+use membership::permissions::WriteAccessRules;
+use membership::services::access::{Allowed, MemberObject, OwnerOr, ResourceObject};
 use membership::services::access_rule::{
-    AccessDecision, AllowReason, CheckAccess, DenyReason, ResourceAccessService,
+    AccessDecision, AccessRuleService, AllowReason, CheckAccess, DenyReason, ResourceAccessService,
+    SetAccessRule,
 };
 use membership::services::authz_cache::membership_db;
 use membership::services::permission_sync::{PermissionSyncService, SyncPermissions};
 use membership::services::resolver::PermissionResolver;
-use rebac::{Action, AuthMethod, Caller, Organization, Subject};
+use rebac::{Action, AuthMethod, Caller, IsSelf, Organization, Subject};
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -50,6 +53,8 @@ struct Env {
     access: ResourceAccessService,
     applications: ApplicationService,
     secrets: ClientSecretService,
+    rules: AccessRuleService,
+    portal: PortalService,
     /// An identity admin: may manage every application.
     admin: MemberId,
 }
@@ -88,7 +93,8 @@ async fn env(pool: PgPool) -> Env {
         })
         .await
         .unwrap();
-    let access = ResourceAccessService::new(db, resolver.clone());
+    let access = ResourceAccessService::new(db.clone(), resolver.clone());
+    let rules = AccessRuleService::new(db);
     let config = ConfigLoader::new(Db::new(PgSource::new(pool.clone())), redis);
     let admin = member(&pool, "admin").await;
     sqlx::query(
@@ -109,7 +115,13 @@ async fn env(pool: PgPool) -> Env {
             config,
             access.clone(),
         ),
+        portal: PortalService::new(
+            Db::new(PgSource::new(pool.clone())),
+            access.clone(),
+            publisher.clone(),
+        ),
         secrets: ClientSecretService::new(Db::new(PgSource::new(pool.clone())), publisher),
+        rules,
         access,
         resolver,
         pool,
@@ -300,4 +312,55 @@ async fn deleting_an_application_deletes_its_rule(pool: PgPool) {
         check(&env, env.admin, id).await,
         AccessDecision::Deny(DenyReason::UnknownResource)
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_member_launches_only_the_applications_that_admit_it(pool: PgPool) {
+    let env = env(pool).await;
+    let open = create(&env, ClientType::Public)
+        .await
+        .application
+        .application
+        .id;
+    let closed = create(&env, ClientType::Public)
+        .await
+        .application
+        .application
+        .id;
+    let guard = prove::<_, OwnerOr<WriteAccessRules, ResourceObject>>(
+        Action::new(
+            caller(env.admin),
+            ResourceObject(application_resource(open)),
+        ),
+        &env.resolver,
+        CheckOrder::Sequential,
+    )
+    .await
+    .unwrap();
+    env.rules
+        .process(SetAccessRule {
+            guard,
+            everyone: true,
+            groups: Vec::new(),
+            roles: Vec::new(),
+        })
+        .await
+        .unwrap();
+
+    let alice = member(&env.pool, "alice").await;
+    let own = prove::<_, IsSelf<PermissionResolver>>(
+        Action::new(caller(alice), MemberObject(alice)),
+        &env.resolver,
+        CheckOrder::Sequential,
+    )
+    .await
+    .unwrap();
+    let launchable = env
+        .portal
+        .process(ListLaunchableApplications { guard: own })
+        .await
+        .unwrap();
+    let ids: Vec<ApplicationId> = launchable.iter().map(|app| app.id).collect();
+    assert_eq!(ids, [open]);
+    assert_ne!(open, closed);
 }

@@ -43,6 +43,7 @@ use connection::services::authorization::AuthorizationService;
 use connection::services::authorization_code::AuthorizationCodeService;
 use connection::services::client_secret::ClientSecretService;
 use connection::services::oidc_metadata::OidcMetadataService;
+use connection::services::portal::PortalService;
 use connection::services::signing_key::SigningKeyService;
 use mailer::services::delivery::MailDeliveryService;
 use mailer::services::mailer::MailerService;
@@ -127,6 +128,7 @@ pub type Services = registry![
     InboxChannel,
     EmailChannel,
     // connection
+    PortalService,
     AuthorizationService,
     AuthorizationCodeService,
     OidcMetadataService,
@@ -444,6 +446,13 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<Authenticator, _>().clone(),
             s.provide::<ResourceAccessService, _>().clone(),
             s.provide::<AuthorizationCodeService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        PortalService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<ResourceAccessService, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
         )
     })
     // notification

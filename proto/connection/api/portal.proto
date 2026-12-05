@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package app.connection.api;
+
+import "google/protobuf/timestamp.proto";
+
+// What a signed-in member sees of the applications. Every call acts on the
+// caller, who must be a member (a service account is INVALID_ARGUMENT). IDs
+// are UUID strings.
+service PortalService {
+  // The applications whose access rule admits the caller now, oldest first.
+  rpc ListLaunchableApplications(ListLaunchableApplicationsRequest) returns (ListLaunchableApplicationsResponse);
+  // The caller's consents, most recently granted first.
+  rpc ListConsents(ListConsentsRequest) returns (ListConsentsResponse);
+  // Forget the caller's consent to an application: its next sign-in asks
+  // again. NOT_FOUND if there is none.
+  rpc RevokeConsent(RevokeConsentRequest) returns (RevokeConsentResponse);
+}
+
+message LaunchableApplication {
+  string id = 1;
+  string name = 2;
+  optional string icon_url = 3;
+  optional string launch_url = 4;
+}
+
+message ListLaunchableApplicationsRequest {}
+
+message ListLaunchableApplicationsResponse {
+  repeated LaunchableApplication applications = 1;
+}
+
+message Consent {
+  string application_id = 1;
+  string application_name = 2;
+  optional string icon_url = 3;
+  repeated string scopes = 4;
+  google.protobuf.Timestamp granted_at = 5;
+}
+
+message ListConsentsRequest {}
+
+message ListConsentsResponse {
+  repeated Consent consents = 1;
+}
+
+message RevokeConsentRequest {
+  string application_id = 1;
+}
+
+message RevokeConsentResponse {}
