@@ -6,7 +6,9 @@
 //! finding the member a visitor signs in as. Anything a caller asks for
 //! goes through the guarded services instead.
 
-use crate::entities::db::contact_address::{ContactAddressEntity, ListContactAddresses};
+use crate::entities::db::contact_address::{
+    ContactAddressEntity, ContactAddressId, ListContactAddresses,
+};
 use crate::entities::db::grant::SubjectHoldsAnyRole;
 use crate::entities::db::group::GroupId;
 use crate::entities::db::join_request::JoinRequestApprovers;
@@ -19,6 +21,7 @@ use crate::entities::db::service_account::{
 };
 use crate::entities::db::subject::subject_id;
 use crate::permissions::{WriteGroupMembers, WriteGroups};
+use crate::services::member::ContactAddressView;
 use crate::utils::time::utc;
 use anyhow::anyhow;
 use base::Error;
@@ -151,6 +154,36 @@ impl Processor<FindSignInMember> for MembershipQueryService {
                 identifier: input.identifier,
             })
             .await?)
+    }
+}
+
+/// The address `id` of `member`, verified or not; `None` if the member
+/// has no such address.
+#[derive(Debug, Clone, Copy)]
+pub struct FindContactAddress {
+    pub member: MemberId,
+    pub id: ContactAddressId,
+}
+
+impl Processor<FindContactAddress> for MembershipQueryService {
+    type Output = Option<ContactAddressView>;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(
+        &self,
+        input: FindContactAddress,
+    ) -> Result<Option<ContactAddressView>, Error> {
+        let addresses = self
+            .db
+            .process(ListContactAddresses {
+                members: vec![input.member],
+            })
+            .await?;
+        Ok(addresses
+            .into_iter()
+            .find(|row| row.id == input.id)
+            .map(Into::into))
     }
 }
 

@@ -3,13 +3,15 @@
 //! ([`authenticate`]), the flow that signs a member in ([`sign_in`]), and
 //! the credentials a member registers and checks in that flow: passkeys
 //! ([`passkey`]), passwords ([`password`]), and TOTP with recovery codes
-//! ([`totp`]).
+//! ([`totp`]); and codes mailed to a member, which sign in and verify
+//! contact addresses ([`email_code`]).
 //!
 //! A member changes its credentials only after authenticating within
 //! [`STEP_UP_MAX_AGE_SECS`] ([`SteppedUpGuard`]); reading them needs only
 //! its own session ([`OwnGuard`]).
 
 pub mod authenticate;
+pub mod email_code;
 pub mod passkey;
 pub mod password;
 pub mod secret;

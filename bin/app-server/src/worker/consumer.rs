@@ -12,6 +12,7 @@ use crate::dependencies::Dependencies;
 use crate::settings::Settings;
 use anyhow::{Context, bail};
 use auth::events::credential::PasswordChanged;
+use auth::events::email_code::EmailCodeIssued;
 use auth::events::sign_in::IdentifierLocked;
 use auth::hooks::member_lifecycle::MemberLifecycleHook;
 use base::hooks::Ignore;
@@ -27,6 +28,7 @@ use membership::events::member::{
     MemberSuspended, MemberUpdated,
 };
 use membership::services::query::MembershipQueryService;
+use notification::hooks::email_code_issued::NotifyEmailCodeIssued;
 use notification::hooks::grant_expiring::NotifyGrantExpiring;
 use notification::hooks::invitation_issued::NotifyInvitationIssued;
 use notification::hooks::join_request_decided::NotifyJoinRequestDecided;
@@ -145,6 +147,16 @@ pub async fn start(
         let (_, runtime) = services
             .clone()
             .iggy_consumer::<NotifyPasswordChanged<Channels>, PasswordChanged, _>()
+            .start(deps.iggy.clone(), config)
+            .await?;
+        runtimes.push(runtime);
+    }
+
+    // auth_email_code: `notification` mails a member the code it asked for.
+    if let Some(config) = topics.config::<EmailCodeIssued>().await? {
+        let (_, runtime) = services
+            .clone()
+            .iggy_consumer::<NotifyEmailCodeIssued<Channels>, EmailCodeIssued, _>()
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);

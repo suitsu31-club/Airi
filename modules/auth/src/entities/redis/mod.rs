@@ -2,9 +2,11 @@
 //! ([`session`], [`secret`]), keyed by [`TokenHash`] and living 60 s each,
 //! so a request reads PostgreSQL at most once a minute per credential; the
 //! state of the sign-in flow ([`sign_in`]); passkey ceremonies waiting for
-//! the authenticator ([`passkey`]); and TOTP enrolments waiting for their
-//! confirmation code ([`totp`]).
+//! the authenticator ([`passkey`]); TOTP enrolments waiting for their
+//! confirmation code ([`totp`]); and mailed codes and links waiting to be
+//! used ([`email_code`]).
 
+pub mod email_code;
 pub mod passkey;
 pub mod secret;
 pub mod session;

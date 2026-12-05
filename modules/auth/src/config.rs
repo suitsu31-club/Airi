@@ -13,6 +13,7 @@ pub const CONFIGS: &[ConfigEntry] = &[
     ConfigEntry::of::<PolicyConfig>(),
     ConfigEntry::of::<FailToBanConfig>(),
     ConfigEntry::of::<PasswordConfig>(),
+    ConfigEntry::of::<EmailCodeConfig>(),
 ];
 
 /// `@auth/session`: how long a session lives.
@@ -182,4 +183,55 @@ impl Default for PasswordConfig {
 impl ModuleConfig for PasswordConfig {
     const CONFIG_PREFIX: &'static str = "@auth";
     const CONFIG_KEY: &'static str = "password";
+}
+
+/// `@auth/email_code`: how often codes may be mailed, and how many tries
+/// one takes. A code (and the link mailed with it) signs in through the
+/// `email_code` and `magic_link` methods, or verifies a contact address.
+///
+/// Codes are offered whatever `@mailer/transport` is: in `mocked` mode
+/// none arrives, so remove `email_code` and `magic_link` from
+/// `@auth/policy` `methods` until a transport delivers mail.
+///
+/// One identifier may be sent `max_requests` codes, regained evenly over
+/// `request_window_secs`. An identifier is what a visitor typed, the
+/// member of a step-up, a contact address being verified, and the member
+/// verifying it; an address typed to sign in and the same address being
+/// verified are one identifier. A sign-in's client address (a /64 for
+/// IPv6) may also ask for `ip_max_requests`, regained evenly over
+/// `ip_request_window_secs`. A count or duration of `0` behaves as `1`.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct EmailCodeConfig {
+    /// Tries one mailed code takes; the try past them uses it up. Each
+    /// wrong one in a sign-in is also a failed attempt
+    /// (`@auth/fail_to_ban`), so keep it under `max_failures`.
+    pub max_attempts: u32,
+    /// Codes one identifier or contact address may be sent.
+    pub max_requests: u32,
+    /// Seconds over which an identifier regains its codes.
+    pub request_window_secs: u64,
+    /// Codes one client address may ask for.
+    pub ip_max_requests: u32,
+    /// Seconds over which a client address regains its codes.
+    pub ip_request_window_secs: u64,
+}
+
+impl Default for EmailCodeConfig {
+    fn default() -> Self {
+        Self {
+            max_attempts: 3,
+            max_requests: 5,
+            // 1 hour.
+            request_window_secs: 3_600,
+            ip_max_requests: 20,
+            // 1 hour.
+            ip_request_window_secs: 3_600,
+        }
+    }
+}
+
+impl ModuleConfig for EmailCodeConfig {
+    const CONFIG_PREFIX: &'static str = "@auth";
+    const CONFIG_KEY: &'static str = "email_code";
 }

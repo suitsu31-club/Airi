@@ -85,7 +85,7 @@ impl Name for AttemptKey {
 }
 
 /// `count` tokens regained evenly over `secs` seconds; a `0` counts as `1`.
-fn rate(count: u32, secs: u64) -> (u64, Rate) {
+pub(super) fn rate(count: u32, secs: u64) -> (u64, Rate) {
     let count = u64::from(count.max(1));
     (count, Rate::new(count, Duration::from_secs(secs.max(1))))
 }

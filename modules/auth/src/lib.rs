@@ -17,6 +17,11 @@
 //! - **TOTP and recovery codes**: second factors a member enrols and
 //!   regenerates ([`TotpService`](services::totp::TotpService)); a TOTP
 //!   code or a recovery code works once;
+//! - **email codes**: a code and a link mailed to a member
+//!   ([`EmailCodeService`](services::email_code::EmailCodeService)) sign
+//!   it in, as one factor, and reset a forgotten password that way; a
+//!   link opened in another browser asks to confirm first; a code mailed to
+//!   an unverified contact address verifies it;
 //! - **service-account secrets**: a service account holds named secrets,
 //!   each with an optional expiry, rotated with an overlap;
 //! - **the Caller layer**: [`AuthLayer`](rpc::interceptor::AuthLayer)
@@ -26,22 +31,21 @@
 //! ## Module layout
 //!
 //! - [`entities`] — the `auth` tables ([`entities::db`]), the credential
-//!   caches, the sign-in flow's state, the passkey ceremonies and the TOTP
-//!   enrolments ([`entities::redis`]).
+//!   caches, the sign-in flow's state, the passkey ceremonies, the TOTP
+//!   enrolments and the mailed codes ([`entities::redis`]).
 //! - [`services`] — the operations, and the
 //!   [`Authenticator`](services::authenticate::Authenticator).
 //! - [`rpc`] — the gRPC services of both classes and the Caller layer.
-//! - [`events`] — sessions that ended, identifiers that were locked and
-//!   passwords that were set, for other modules.
+//! - [`events`] — sessions that ended, identifiers that were locked,
+//!   passwords that were set and codes to mail, for other modules.
 //! - [`hooks`] — the reaction to the member lifecycle, and the cleanup job.
 //! - [`config`] — session lifetimes, the sign-in policy, the limits on
-//!   failed attempts, and the password rule and hashing cost.
+//!   failed attempts, the password rule and hashing cost, and the limits on
+//!   mailed codes.
 //! - [`permissions`] — the permissions this module checks.
 //! - [`utils`] — tokens, methods and their factors, credential names,
-//!   passwords, TOTP and recovery codes, return targets, and time
+//!   passwords, TOTP, recovery and email codes, return targets, and time
 //!   conversion.
-//!
-//! See `AGENTS.md` at the workspace root for the full authoring guide.
 
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]

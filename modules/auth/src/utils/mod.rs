@@ -2,9 +2,11 @@
 //! ([`token`]), authentication methods and the factors they count for
 //! ([`method`]), the secret name rule ([`name`]), password hashing and the
 //! password rule ([`password`]), TOTP codes ([`totp`]), recovery codes
-//! ([`recovery_code`]), where a sign-in may return to ([`return_target`]),
-//! and time conversion ([`time`]).
+//! ([`recovery_code`]), email codes and their links ([`email_code`]), where
+//! a sign-in may return to ([`return_target`]), and time conversion
+//! ([`time`]).
 
+pub mod email_code;
 pub mod method;
 pub mod name;
 pub mod password;

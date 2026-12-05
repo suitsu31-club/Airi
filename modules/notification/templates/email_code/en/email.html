@@ -1,0 +1,8 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}Hello {{ name }},{% else %}Hello,{% endif %}</p>
+<p>{% if kind.verifies_address %}Confirm that this address is yours, so your account on {{ cx.site_name }} can use it.{% else %}You asked to sign in to {{ cx.site_name }}.{% endif %}</p>
+{% if let Some(code) = kind.code %}<p>Your code: <strong style="font-size: 20px; letter-spacing: 4px;">{{ code }}</strong></p>
+{% endif %}{% if let Some(link) = kind.link %}<p><a href="{{ link }}" style="display: inline-block; padding: 10px 16px; background-color: #18181b; color: #ffffff; text-decoration: none; border-radius: 6px;">{% if kind.verifies_address %}Verify this address{% else %}Sign in{% endif %}</a></p>
+{% endif %}<p>It works once, until <strong>{{ kind.expires_at }}</strong>. Don't share it or forward this email: whoever has it can {% if kind.verifies_address %}claim this address{% else %}sign in as you{% endif %}. If you didn't ask for it, you can ignore this email.</p>
+{% endblock %}

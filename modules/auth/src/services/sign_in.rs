@@ -20,6 +20,11 @@
 //! sign-in, then, when [`PolicyConfig`] asks for it, the methods that add a
 //! second factor.
 //!
+//! Mailed codes (`email_code`, `magic_link`) need two more calls, both for
+//! [`EmailCodeService`](crate::services::email_code::EmailCodeService):
+//! [`PrepareEmailCode`] before a code is drawn, and [`TakeOverFlow`] when a
+//! link opened in another browser moves the flow there.
+//!
 //! **Nothing here tells a visitor whether an identifier exists.** A flow
 //! begins the same way and offers the same methods whatever was typed, and
 //! an identifier that names nobody is counted and locked like any other. A
@@ -148,6 +153,10 @@ pub enum SignInError {
     /// root holder while `@auth/policy` forbids root sign-in.
     #[error("the member may not sign in")]
     Refused,
+    /// A step-up stays in the browser of its session: a link opened in
+    /// another one can't take it over.
+    #[error("a step-up continues only in its own browser")]
+    StepUpElsewhere,
     #[error(transparent)]
     Internal(#[from] Error),
 }
@@ -182,6 +191,9 @@ impl From<SignInError> for tonic::Status {
                 resource_exhausted("too many failed attempts", Some(retry_after))
             }
             SignInError::Refused => tonic::Status::permission_denied("sign-in refused"),
+            SignInError::StepUpElsewhere => {
+                tonic::Status::failed_precondition("a step-up continues only in its own browser")
+            }
             SignInError::Internal(error) => error.into(),
         }
     }
@@ -255,6 +267,58 @@ impl Attempt {
     pub const fn method(&self) -> SignInMethod {
         self.method
     }
+
+    /// The hash of the flow's ID: what a method keys its own state of the
+    /// flow by.
+    pub const fn flow(&self) -> TokenHash {
+        self.flow
+    }
+}
+
+/// Ask to mail a code for `flow`. Not exposed over RPC: the email-code
+/// service calls it before it draws a code. Refused like [`BeginAttempt`]
+/// when the step offers neither `email_code` nor `magic_link`, or the
+/// identifier is locked; `InvalidInput` for a flow begun without an
+/// identifier, whose code could go to nobody.
+pub struct PrepareEmailCode {
+    pub flow: String,
+}
+
+/// Whom a flow's code goes to, and what it carries.
+#[derive(Debug)]
+pub struct EmailCodeTarget {
+    /// The hash of the flow's ID.
+    pub flow: TokenHash,
+    /// `None` when the identifier names no active member: mail nothing,
+    /// and answer the same.
+    pub member: Option<MemberId>,
+    /// What asking for codes is counted against: the identifier typed, or
+    /// the member of a step-up.
+    pub key: AttemptKey,
+    /// The step offers `email_code`: mail a code.
+    pub code: bool,
+    /// The step offers `magic_link`: mail a link.
+    pub link: bool,
+    pub step_up: bool,
+}
+
+/// Move the flow whose ID hashes to `flow` to a new ID, for the browser a
+/// mailed link was opened in, and begin an attempt with `method` in it.
+/// The old ID stops working. Not exposed over RPC: only a link names a
+/// flow by its hash. Refused like [`BeginAttempt`], and
+/// [`SignInError::StepUpElsewhere`] for a step-up.
+pub struct TakeOverFlow {
+    pub flow: TokenHash,
+    pub method: SignInMethod,
+    pub ip: IpAddr,
+}
+
+/// A flow under its new ID, and the attempt begun in it.
+#[derive(Debug)]
+pub struct TakenOver {
+    /// The flow's new ID: a bearer secret, for the browser that took it.
+    pub flow: String,
+    pub attempt: Attempt,
 }
 
 /// What checking a credential found.
@@ -553,16 +617,12 @@ impl SignInService {
         Ok(self.step(&self.policy().await?, &state).await?)
     }
 
-    async fn begin_attempt(&self, input: BeginAttempt) -> Result<Attempt, SignInError> {
-        let flow = token::hash(&input.flow);
-        let state = self.flow(&flow).await?;
-        let step = self.step(&self.policy().await?, &state).await?;
-        if !step.methods().contains(&input.method) {
-            return Err(SignInError::MethodNotOffered);
-        }
-        let limits = self.limits().await?;
-        self.admit(&limits, input.ip).await?;
-        let key = attempt_key(&state);
+    /// Refuse every attempt on `key` while it is locked.
+    async fn check_lockout(
+        &self,
+        limits: &FailToBanConfig,
+        key: Option<AttemptKey>,
+    ) -> Result<(), SignInError> {
         if let Some(key) = key.filter(|_| limits.enabled)
             && let Some(until) = self.redis.process(FindLockout { key }).await?
         {
@@ -573,13 +633,83 @@ impl SignInService {
                 });
             }
         }
+        Ok(())
+    }
+
+    /// Begin an attempt with `method` on the flow `state`, stored as `flow`.
+    async fn attempt(
+        &self,
+        flow: TokenHash,
+        state: &FlowState,
+        method: SignInMethod,
+        ip: IpAddr,
+    ) -> Result<Attempt, SignInError> {
+        let step = self.step(&self.policy().await?, state).await?;
+        if !step.methods().contains(&method) {
+            return Err(SignInError::MethodNotOffered);
+        }
+        let limits = self.limits().await?;
+        self.admit(&limits, ip).await?;
+        let key = attempt_key(state);
+        self.check_lockout(&limits, key).await?;
         Ok(Attempt {
             flow,
-            method: input.method,
+            method,
             member: state.member_id.map(MemberId),
             key,
-            ip: input.ip,
+            ip,
         })
+    }
+
+    async fn begin_attempt(&self, input: BeginAttempt) -> Result<Attempt, SignInError> {
+        let flow = token::hash(&input.flow);
+        let state = self.flow(&flow).await?;
+        self.attempt(flow, &state, input.method, input.ip).await
+    }
+
+    async fn prepare_email_code(
+        &self,
+        input: PrepareEmailCode,
+    ) -> Result<EmailCodeTarget, SignInError> {
+        let flow = token::hash(&input.flow);
+        let state = self.flow(&flow).await?;
+        let step = self.step(&self.policy().await?, &state).await?;
+        let code = step.methods().contains(&SignInMethod::EmailCode);
+        let link = step.methods().contains(&SignInMethod::MagicLink);
+        if !code && !link {
+            return Err(SignInError::MethodNotOffered);
+        }
+        let key = attempt_key(&state).ok_or(SignInError::Internal(Error::InvalidInput))?;
+        self.check_lockout(&self.limits().await?, Some(key)).await?;
+        Ok(EmailCodeTarget {
+            flow,
+            member: state.member_id.map(MemberId),
+            key,
+            code,
+            link,
+            step_up: state.step_up_session.is_some(),
+        })
+    }
+
+    async fn take_over(&self, input: TakeOverFlow) -> Result<TakenOver, SignInError> {
+        let state = self.flow(&input.flow).await?;
+        if state.step_up_session.is_some() {
+            return Err(SignInError::StepUpElsewhere);
+        }
+        let mut attempt = self
+            .attempt(input.flow, &state, input.method, input.ip)
+            .await?;
+        let flow = token::generate(FLOW_PREFIX);
+        let moved = token::hash(&flow);
+        self.redis.process(FLOWS.put(&moved, state)).await?;
+        // Of two browsers taking one flow, only the one that removes the
+        // old ID keeps it.
+        if !self.redis.process(FLOWS.remove(&input.flow)).await? {
+            self.redis.process(FLOWS.remove(&moved)).await?;
+            return Err(SignInError::FlowNotFound);
+        }
+        attempt.flow = moved;
+        Ok(TakenOver { flow, attempt })
     }
 
     async fn report_factor(&self, input: ReportFactor) -> Result<Reported, SignInError> {
@@ -742,6 +872,26 @@ impl Processor<CompleteSignIn> for SignInService {
     #[tracing::instrument(skip_all)]
     async fn process(&self, input: CompleteSignIn) -> Result<Completed, SignInError> {
         logged(self.complete(input).await)
+    }
+}
+
+impl Processor<PrepareEmailCode> for SignInService {
+    type Output = EmailCodeTarget;
+    type Error = SignInError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: PrepareEmailCode) -> Result<EmailCodeTarget, SignInError> {
+        logged(self.prepare_email_code(input).await)
+    }
+}
+
+impl Processor<TakeOverFlow> for SignInService {
+    type Output = TakenOver;
+    type Error = SignInError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(&self, input: TakeOverFlow) -> Result<TakenOver, SignInError> {
+        logged(self.take_over(input).await)
     }
 }
 

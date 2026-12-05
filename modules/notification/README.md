@@ -221,6 +221,7 @@ manage-tool config set @notification/email '{"sender": "noreply"}'
 | --------------------------------- | ----------------------------------- | ------------------------------------------------ | --------- | ---------------- |
 | `auth.sign_in_locked`             | `auth`'s `IdentifierLocked`         | the member                                       | yes       | email, inbox     |
 | `auth.password_changed`           | `auth`'s `PasswordChanged`          | the member                                       | yes       | email, inbox     |
+| `auth.email_code`                 | `auth`'s `EmailCodeIssued`          | the member, at its notification addresses or at the address it verifies | yes | email |
 | `membership.invitation`           | `membership`'s `InvitationIssued`   | the invited member, at the invitation's address  | yes       | email            |
 | `membership.membership_expiring`  | `membership`'s `MembershipExpiring` | the member whose membership ends                 | no        | email, inbox     |
 | `membership.grant_expiring`       | `membership`'s `GrantExpiring`      | the member holding the grant; none for a group   | no        | email, inbox     |

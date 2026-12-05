@@ -1088,9 +1088,9 @@ impl Processor<SetNotificationContactAddress> for MemberService {
     }
 }
 
-/// Mark an address verified. Unguarded: only the verification path (#27)
-/// calls it. `NotFound` if the member has no such address, `InvalidInput`
-/// if it is verified for another member.
+/// Mark an address verified. Unguarded: only `auth`'s contact verification
+/// (a code mailed to the address) calls it. `NotFound` if the member has no
+/// such address, `InvalidInput` if it is verified for another member.
 #[derive(Debug, Clone, Copy)]
 pub struct MarkContactAddressVerified {
     pub member: MemberId,

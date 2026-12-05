@@ -1,0 +1,1 @@
+{% if kind.verifies_address %}確認コードを送信しました{% else %}サインインコードを送信しました{% endif %}

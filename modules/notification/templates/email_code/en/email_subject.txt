@@ -1,0 +1,1 @@
+{% if kind.verifies_address %}Verify your email address for {{ cx.site_name }}{% else %}Sign in to {{ cx.site_name }}{% endif %}

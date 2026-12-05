@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package app.auth.edge;
+
+import "auth/edge/sign_in.proto";
+import "google/protobuf/timestamp.proto";
+
+// Codes and links mailed in the sign-in flow, for the web server only: the
+// EMAIL_CODE and MAGIC_LINK methods. Either counts as one factor. A code
+// goes to the member the flow's identifier names, at its notification
+// addresses (verified ones only); it works once, for ten minutes, and
+// asking again replaces it. A forgotten password is reset by signing in
+// this way, then calling app.auth.api.PasswordService/SetPassword.
+//
+// The link opens a page of the web frontend, `/sign-in/link/<token>`, which
+// calls OpenMagicLink with the token and the flow the browser holds.
+//
+// Statuses are those of SignInService, and:
+//
+// RESOURCE_EXHAUSTED: too many codes asked for the identifier, or from the
+// client address. `retry-after` as in SignInService.
+//
+// FAILED_PRECONDITION: the flow's step offers neither method.
+//
+// No status or response depends on whether the identifier names a member.
+service EmailCodeSignInService {
+  // Mail a code (and a link, when the step offers MAGIC_LINK) for the flow.
+  // Needs `x-client-ip`. INVALID_ARGUMENT for a flow begun without an
+  // identifier: a code would go to nobody.
+  rpc RequestEmailCode(RequestEmailCodeRequest) returns (RequestEmailCodeResponse);
+  // Check the mailed code, using it up when right, and report it to the
+  // flow. Spaces and dashes don't matter. Needs `x-client-ip`.
+  rpc CheckEmailCode(CheckEmailCodeRequest) returns (CheckEmailCodeResponse);
+  // Open a mailed link. In the browser that holds its flow it counts like
+  // the code; in any other it uses nothing and asks for a confirmation.
+  // Needs `x-client-ip`. NOT_FOUND: the link ran out, was used, or a newer
+  // code replaced it.
+  rpc OpenMagicLink(OpenMagicLinkRequest) returns (OpenMagicLinkResponse);
+  // After the visitor confirmed it, use a link opened in another browser:
+  // the flow moves to this browser under a new ID, and the browser that
+  // began it can't continue. Needs `x-client-ip`. NOT_FOUND as for
+  // OpenMagicLink; FAILED_PRECONDITION for a step-up's link.
+  rpc ConfirmMagicLink(ConfirmMagicLinkRequest) returns (ConfirmMagicLinkResponse);
+}
+
+message RequestEmailCodeRequest { string flow = 1; }
+
+message RequestEmailCodeResponse {
+  // When the code and the link stop working.
+  google.protobuf.Timestamp expires_at = 1;
+}
+
+message CheckEmailCodeRequest {
+  string flow = 1;
+  string code = 2;
+}
+
+message CheckEmailCodeResponse {
+  // Whether the code counted. One that didn't is a failed attempt, and
+  // leaves the flow as it was.
+  bool accepted = 1;
+  // What the flow needs next; set when accepted.
+  SignInStep step = 2;
+}
+
+message OpenMagicLinkRequest {
+  // The token from the link's path.
+  string link = 1;
+  // The flow the browser holds, if any.
+  optional string flow = 2;
+}
+
+enum MagicLinkResult {
+  MAGIC_LINK_RESULT_UNSPECIFIED = 0;
+  // The browser holds the link's flow: the link counted. `step` is set.
+  MAGIC_LINK_RESULT_ACCEPTED = 1;
+  // The link was used, but didn't count: a failed attempt.
+  MAGIC_LINK_RESULT_REJECTED = 2;
+  // Another browser: ask the visitor whether to sign in here as
+  // `username`, then call ConfirmMagicLink. Nothing was used.
+  MAGIC_LINK_RESULT_CONFIRMATION_REQUIRED = 3;
+  // Another browser, for a step-up: only the browser that began it can use
+  // the link.
+  MAGIC_LINK_RESULT_WRONG_BROWSER = 4;
+}
+
+message OpenMagicLinkResponse {
+  MagicLinkResult result = 1;
+  // What the flow needs next; set when ACCEPTED.
+  SignInStep step = 2;
+  // Whom the sign-in is for; set when CONFIRMATION_REQUIRED.
+  optional string username = 3;
+}
+
+message ConfirmMagicLinkRequest { string link = 1; }
+
+message ConfirmMagicLinkResponse {
+  // The flow's new ID, for this browser: keep it as StartSignIn's.
+  string flow = 1;
+  bool accepted = 2;
+  // What the flow needs next; set when accepted.
+  SignInStep step = 3;
+}
