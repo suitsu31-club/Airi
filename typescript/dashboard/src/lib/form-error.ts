@@ -13,7 +13,12 @@ export type FormErrorCode =
 	| 'already_requested'
 	| 'group_closed'
 	| 'other_member'
-	| 'passkey_failed';
+	| 'passkey_failed'
+	| 'denied'
+	| 'not_found'
+	| 'conflict'
+	| 'no_such_member'
+	| 'register_mode';
 
 /** What a failed form action returns (`fail(status, FormError)`). */
 export type FormError = {
@@ -53,5 +58,15 @@ export function formErrorMessage(e: FormError): string {
 			return m.error_other_member();
 		case 'passkey_failed':
 			return m.error_passkey_failed();
+		case 'denied':
+			return m.error_denied();
+		case 'not_found':
+			return m.error_not_found();
+		case 'conflict':
+			return m.error_conflict();
+		case 'no_such_member':
+			return m.error_no_such_member();
+		case 'register_mode':
+			return m.error_register_mode();
 	}
 }

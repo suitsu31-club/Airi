@@ -1,18 +1,26 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
 	import type { Snippet } from 'svelte';
+	import type { Abilities } from '#lib/abilities.js';
+	import AppSidebar from '#lib/components/app-sidebar.svelte';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 
-	/** The frame of a members-only page: the site, and who is signed in. */
-	let { memberName, children }: { memberName: string; children: Snippet } = $props();
+	/** The frame of a members-only page: the sidebar, and the page beside it. */
+	let {
+		memberName,
+		abilities,
+		sidebarOpen,
+		children
+	}: { memberName: string; abilities: Abilities; sidebarOpen: boolean; children: Snippet } = $props();
 </script>
 
-<div class="flex min-h-svh flex-col">
-	<header class="flex items-center justify-between border-b px-6 py-3">
-		<a href={resolve('/(account)/account')} class="font-semibold">{page.data.site.name}</a>
-		<span class="text-sm text-muted-foreground">{memberName}</span>
-	</header>
-	<main class="mx-auto w-full max-w-5xl flex-1 px-6 py-8">
-		{@render children()}
-	</main>
-</div>
+<Sidebar.Provider open={sidebarOpen}>
+	<AppSidebar {memberName} {abilities} />
+	<Sidebar.Inset>
+		<header class="flex h-12 items-center border-b px-4">
+			<Sidebar.Trigger />
+		</header>
+		<main class="mx-auto w-full max-w-5xl flex-1 px-6 py-8">
+			{@render children()}
+		</main>
+	</Sidebar.Inset>
+</Sidebar.Provider>

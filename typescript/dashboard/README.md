@@ -51,6 +51,12 @@ is written here.
 `handleSession` sends a signed-out visitor of `(account)` or `(admin)` to
 `/sign-in?return_to=<path>`.
 
+Every members-only page has a sidebar: the member's own pages, then the admin
+pages their permissions open (`RoleService/GetEffectivePermissions`, read in
+`src/lib/server/shell.ts`). Pages hide what the member may not do the same
+way; the `api` call is still the check. Dates in the admin console are shown
+and entered in UTC.
+
 ## Security
 
 - **CSRF:** SvelteKit's origin check (on by default; production builds only)

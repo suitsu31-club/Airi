@@ -5,6 +5,6 @@
 	let { data, children }: LayoutProps = $props();
 </script>
 
-<AppShell memberName={data.memberName}>
+<AppShell memberName={data.memberName} abilities={data.abilities} sidebarOpen={data.sidebarOpen}>
 	{@render children()}
 </AppShell>
