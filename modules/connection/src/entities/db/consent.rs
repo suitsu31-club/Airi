@@ -1,7 +1,7 @@
 //! The `connection.consent` table: the scopes a member consented to share
 //! with an application. Deleted with the member or the application.
 
-use crate::entities::db::application::ApplicationId;
+use crate::entities::db::application::{ApplicationEntity, ApplicationId};
 use membership::entities::db::member::MemberId;
 use sqlx::PgConnection;
 use time::PrimitiveDateTime;
@@ -91,5 +91,72 @@ impl Execute<PgSource> for UpsertConsent {
         .execute(conn)
         .await?;
         Ok(())
+    }
+}
+
+/// A consent with the application's name and icon.
+#[derive(Debug, Clone)]
+pub struct ConsentRow {
+    pub application_id: ApplicationId,
+    pub application_name: String,
+    pub icon_url: Option<String>,
+    /// Sorted and deduplicated.
+    pub scopes: Vec<String>,
+    /// UTC.
+    pub granted_at: PrimitiveDateTime,
+}
+
+/// Every consent of `member_id`, most recently granted first.
+#[derive(Debug, Clone, Copy)]
+pub struct ConsentsOf {
+    pub member_id: MemberId,
+}
+
+impl Query for ConsentsOf {
+    type Effect = (Read<ConsentEntity>, Read<ApplicationEntity>);
+}
+
+impl Execute<PgSource> for ConsentsOf {
+    type Output = Vec<ConsentRow>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        sqlx::query_file_as!(
+            ConsentRow,
+            "sql/consents_of.sql",
+            self.member_id as MemberId
+        )
+        .fetch_all(conn)
+        .await
+    }
+}
+
+/// Forget what `member_id` consented to share with `application_id`; true
+/// if there was a consent.
+#[derive(Debug, Clone, Copy)]
+pub struct DeleteConsent {
+    pub member_id: MemberId,
+    pub application_id: ApplicationId,
+}
+
+impl Query for DeleteConsent {
+    type Effect = Write<ConsentEntity>;
+}
+
+impl Execute<PgSource> for DeleteConsent {
+    type Output = bool;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        let result = sqlx::query!(
+            r#"DELETE FROM "connection"."consent" WHERE "member_id" = $1 AND "application_id" = $2"#,
+            self.member_id as MemberId,
+            self.application_id as ApplicationId,
+        )
+        .execute(conn)
+        .await?;
+        Ok(result.rows_affected() > 0)
     }
 }

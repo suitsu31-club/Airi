@@ -23,6 +23,8 @@ service ApplicationService {
   // secret expires `overlap_secs` from now (0: at once, at most 7 days),
   // never later than it already would; older secrets are deleted.
   rpc RotateClientSecret(RotateClientSecretRequest) returns (RotateClientSecretResponse);
+  // Where clients find this provider: its issuer and endpoints.
+  rpc GetProviderInfo(GetProviderInfoRequest) returns (ProviderInfo);
 }
 
 enum ClientType {
@@ -132,4 +134,14 @@ message RotateClientSecretResponse {
   ClientSecret secret = 1;
   // The new secret itself. Shown only here.
   string client_secret = 2;
+}
+
+message GetProviderInfoRequest {}
+
+message ProviderInfo {
+  string issuer = 1;
+  string discovery_url = 2;
+  string jwks_uri = 3;
+  string authorization_endpoint = 4;
+  repeated string scopes_supported = 5;
 }

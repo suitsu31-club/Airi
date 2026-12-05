@@ -23,6 +23,7 @@ use crate::entities::db::oidc_client::{
 };
 use crate::events::application::{ApplicationCreated, ApplicationDeleted, ApplicationUpdated};
 use crate::permissions::{ReadApplications, WriteApplications};
+use crate::services::oidc_metadata::{ProviderEndpoints, provider_endpoints};
 use crate::services::spec::{ApplicationSpec, CheckedSpec, check_spec};
 use crate::services::{application_resource, bail, now_utc, try_run};
 use crate::utils::token::{self, CLIENT_SECRET_PREFIX, TokenHash};
@@ -108,6 +109,11 @@ pub struct GetApplication {
 
 /// Every application, oldest first, without secrets.
 pub struct ListApplications {
+    pub guard: ReadApplicationsGuard,
+}
+
+/// Where relying parties find this provider: its issuer and endpoints.
+pub struct GetProviderInfo {
     pub guard: ReadApplicationsGuard,
 }
 
@@ -356,6 +362,20 @@ impl Processor<ListApplications> for ApplicationService {
                 })
             })
             .collect())
+    }
+}
+
+impl Processor<GetProviderInfo> for ApplicationService {
+    type Output = ProviderEndpoints;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, _: GetProviderInfo) -> Result<ProviderEndpoints, Error> {
+        let config = self
+            .config
+            .process(LoadConfig::<ApplicationConnectionConfig>::new())
+            .await?;
+        Ok(provider_endpoints(&config.issuer))
     }
 }
 

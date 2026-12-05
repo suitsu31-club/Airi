@@ -9,6 +9,7 @@
 //! [`TOPICS`], and `manage-tool iggy provision` creates it.
 
 pub mod application;
+pub mod audit;
 
 use base::events::TopicSpec;
 

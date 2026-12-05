@@ -2,13 +2,15 @@
 //! [`client_secret`]) and the rules an application's settings follow
 //! ([`spec`]); the keys that sign tokens ([`signing_key`]) and the OIDC
 //! documents ([`oidc_metadata`]); the authorization endpoint
-//! ([`authorization`]) and its codes ([`authorization_code`]).
+//! ([`authorization`]) and its codes ([`authorization_code`]); what a
+//! signed-in member sees of the applications ([`portal`]).
 
 pub mod application;
 pub mod authorization;
 pub mod authorization_code;
 pub mod client_secret;
 pub mod oidc_metadata;
+pub mod portal;
 pub mod signing_key;
 pub mod spec;
 

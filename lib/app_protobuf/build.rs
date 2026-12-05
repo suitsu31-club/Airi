@@ -20,6 +20,7 @@ const PROTOS: &[&str] = &[
     "../../proto/auth/edge/upstream.proto",
     "../../proto/connection/api/application.proto",
     "../../proto/connection/api/signing_key.proto",
+    "../../proto/connection/api/portal.proto",
     "../../proto/connection/edge/authorization.proto",
     "../../proto/membership/api/common.proto",
     "../../proto/membership/api/member.proto",

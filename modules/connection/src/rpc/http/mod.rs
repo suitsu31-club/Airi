@@ -16,7 +16,9 @@
 //! cached.
 
 use crate::services::authorization::{AuthorizationService, BeginAuthorization};
-use crate::services::oidc_metadata::{OidcMetadataService, RenderDiscovery, RenderJwks};
+use crate::services::oidc_metadata::{
+    AUTHORIZE_PATH, DISCOVERY_PATH, JWKS_PATH, OidcMetadataService, RenderDiscovery, RenderJwks,
+};
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -47,11 +49,11 @@ impl OidcHttp {
             .allow_origin(Any)
             .allow_methods([Method::GET]);
         Router::new()
-            .route("/.well-known/openid-configuration", get(discovery))
-            .route("/jwks", get(jwks))
+            .route(DISCOVERY_PATH, get(discovery))
+            .route(JWKS_PATH, get(jwks))
             .layer(public)
             // Added after the CORS layer: it does not apply here.
-            .route("/authorize", get(authorize_get).post(authorize_post))
+            .route(AUTHORIZE_PATH, get(authorize_get).post(authorize_post))
             .with_state(self)
     }
 }

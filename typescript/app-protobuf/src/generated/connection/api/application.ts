@@ -218,6 +218,17 @@ export interface RotateClientSecretResponse {
   clientSecret: string;
 }
 
+export interface GetProviderInfoRequest {
+}
+
+export interface ProviderInfo {
+  issuer: string;
+  discoveryUrl: string;
+  jwksUri: string;
+  authorizationEndpoint: string;
+  scopesSupported: string[];
+}
+
 function createBaseOidcClientSettings(): OidcClientSettings {
   return {
     redirectUris: [],
@@ -1729,6 +1740,189 @@ export const RotateClientSecretResponse: MessageFns<RotateClientSecretResponse> 
   },
 };
 
+function createBaseGetProviderInfoRequest(): GetProviderInfoRequest {
+  return {};
+}
+
+export const GetProviderInfoRequest: MessageFns<GetProviderInfoRequest> = {
+  encode(_: GetProviderInfoRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetProviderInfoRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseGetProviderInfoRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(_: any): GetProviderInfoRequest {
+    return {};
+  },
+
+  toJSON(_: GetProviderInfoRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create(base?: DeepPartial<GetProviderInfoRequest>): GetProviderInfoRequest {
+    return GetProviderInfoRequest.fromPartial(base ?? {});
+  },
+  fromPartial(_: DeepPartial<GetProviderInfoRequest>): GetProviderInfoRequest {
+    const message = createBaseGetProviderInfoRequest();
+    return message;
+  },
+};
+
+function createBaseProviderInfo(): ProviderInfo {
+  return { issuer: "", discoveryUrl: "", jwksUri: "", authorizationEndpoint: "", scopesSupported: [] };
+}
+
+export const ProviderInfo: MessageFns<ProviderInfo> = {
+  encode(message: ProviderInfo, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.issuer !== "") {
+      writer.uint32(10).string(message.issuer);
+    }
+    if (message.discoveryUrl !== "") {
+      writer.uint32(18).string(message.discoveryUrl);
+    }
+    if (message.jwksUri !== "") {
+      writer.uint32(26).string(message.jwksUri);
+    }
+    if (message.authorizationEndpoint !== "") {
+      writer.uint32(34).string(message.authorizationEndpoint);
+    }
+    for (const v of message.scopesSupported) {
+      writer.uint32(42).string(v!);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ProviderInfo {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseProviderInfo();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.issuer = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.discoveryUrl = reader.string();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.jwksUri = reader.string();
+          continue;
+        }
+        case 4: {
+          if (tag !== 34) {
+            break;
+          }
+
+          message.authorizationEndpoint = reader.string();
+          continue;
+        }
+        case 5: {
+          if (tag !== 42) {
+            break;
+          }
+
+          message.scopesSupported.push(reader.string());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ProviderInfo {
+    return {
+      issuer: isSet(object.issuer) ? globalThis.String(object.issuer) : "",
+      discoveryUrl: isSet(object.discoveryUrl)
+        ? globalThis.String(object.discoveryUrl)
+        : isSet(object.discovery_url)
+        ? globalThis.String(object.discovery_url)
+        : "",
+      jwksUri: isSet(object.jwksUri)
+        ? globalThis.String(object.jwksUri)
+        : isSet(object.jwks_uri)
+        ? globalThis.String(object.jwks_uri)
+        : "",
+      authorizationEndpoint: isSet(object.authorizationEndpoint)
+        ? globalThis.String(object.authorizationEndpoint)
+        : isSet(object.authorization_endpoint)
+        ? globalThis.String(object.authorization_endpoint)
+        : "",
+      scopesSupported: globalThis.Array.isArray(object?.scopesSupported)
+        ? object.scopesSupported.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.scopes_supported)
+        ? object.scopes_supported.map((e: any) => globalThis.String(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ProviderInfo): unknown {
+    const obj: any = {};
+    if (message.issuer !== "") {
+      obj.issuer = message.issuer;
+    }
+    if (message.discoveryUrl !== "") {
+      obj.discoveryUrl = message.discoveryUrl;
+    }
+    if (message.jwksUri !== "") {
+      obj.jwksUri = message.jwksUri;
+    }
+    if (message.authorizationEndpoint !== "") {
+      obj.authorizationEndpoint = message.authorizationEndpoint;
+    }
+    if (message.scopesSupported?.length) {
+      obj.scopesSupported = message.scopesSupported;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<ProviderInfo>): ProviderInfo {
+    return ProviderInfo.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<ProviderInfo>): ProviderInfo {
+    const message = createBaseProviderInfo();
+    message.issuer = object.issuer ?? "";
+    message.discoveryUrl = object.discoveryUrl ?? "";
+    message.jwksUri = object.jwksUri ?? "";
+    message.authorizationEndpoint = object.authorizationEndpoint ?? "";
+    message.scopesSupported = object.scopesSupported?.map((e) => e) || [];
+    return message;
+  },
+};
+
 /**
  * The applications members sign in to, and their OIDC clients. Reads need
  * `connection.applications.read`; changes need
@@ -1798,6 +1992,15 @@ export const ApplicationServiceDefinition = {
       responseStream: false,
       options: {},
     },
+    /** Where clients find this provider: its issuer and endpoints. */
+    getProviderInfo: {
+      name: "GetProviderInfo",
+      requestType: GetProviderInfoRequest as typeof GetProviderInfoRequest,
+      requestStream: false,
+      responseType: ProviderInfo as typeof ProviderInfo,
+      responseStream: false,
+      options: {},
+    },
   },
 } as const;
 
@@ -1832,6 +2035,11 @@ export interface ApplicationServiceImplementation<CallContextExt = {}> {
     request: RotateClientSecretRequest,
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<RotateClientSecretResponse>>;
+  /** Where clients find this provider: its issuer and endpoints. */
+  getProviderInfo(
+    request: GetProviderInfoRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<ProviderInfo>>;
 }
 
 export interface ApplicationServiceClient<CallOptionsExt = {}> {
@@ -1865,6 +2073,11 @@ export interface ApplicationServiceClient<CallOptionsExt = {}> {
     request: DeepPartial<RotateClientSecretRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<RotateClientSecretResponse>;
+  /** Where clients find this provider: its issuer and endpoints. */
+  getProviderInfo(
+    request: DeepPartial<GetProviderInfoRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<ProviderInfo>;
 }
 
 type Builtin = Date | Function | Uint8Array | string | number | boolean | bigint | undefined;

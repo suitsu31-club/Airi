@@ -65,16 +65,46 @@ pub struct RenderJwks;
 /// The discovery document.
 pub struct RenderDiscovery;
 
+/// The discovery document's path under the issuer.
+pub const DISCOVERY_PATH: &str = "/.well-known/openid-configuration";
+/// The JWKS document's path under the issuer.
+pub const JWKS_PATH: &str = "/jwks";
+/// The authorization endpoint's path under the issuer.
+pub const AUTHORIZE_PATH: &str = "/authorize";
+
+/// Where relying parties find this provider, as an administrator configures
+/// them.
+#[derive(Debug, Clone)]
+pub struct ProviderEndpoints {
+    pub issuer: String,
+    pub discovery_url: String,
+    pub jwks_uri: String,
+    pub authorization_endpoint: String,
+    pub scopes_supported: Vec<String>,
+}
+
+/// The endpoints of the provider whose issuer is `issuer`.
+pub fn provider_endpoints(issuer: &Issuer) -> ProviderEndpoints {
+    ProviderEndpoints {
+        issuer: issuer.as_str().to_owned(),
+        discovery_url: issuer.endpoint(DISCOVERY_PATH),
+        jwks_uri: issuer.endpoint(JWKS_PATH),
+        authorization_endpoint: issuer.endpoint(AUTHORIZE_PATH),
+        scopes_supported: SUPPORTED_SCOPES.iter().map(|s| (*s).to_owned()).collect(),
+    }
+}
+
 /// The discovery document of `issuer`. Every URL in it starts with the
 /// issuer. Only what is implemented is listed.
 pub fn discovery_document(issuer: &Issuer) -> serde_json::Value {
+    let endpoints = provider_endpoints(issuer);
     json!({
-        "issuer": issuer.as_str(),
-        "authorization_endpoint": issuer.endpoint("/authorize"),
-        "jwks_uri": issuer.endpoint("/jwks"),
+        "issuer": endpoints.issuer,
+        "authorization_endpoint": endpoints.authorization_endpoint,
+        "jwks_uri": endpoints.jwks_uri,
         "response_types_supported": ["code"],
         "response_modes_supported": ["query"],
-        "scopes_supported": SUPPORTED_SCOPES,
+        "scopes_supported": endpoints.scopes_supported,
         "code_challenge_methods_supported": ["S256"],
         "id_token_signing_alg_values_supported": [ALGORITHM],
         "authorization_response_iss_parameter_supported": true,
@@ -147,5 +177,25 @@ mod tests {
             }
         }
         assert!(document.get("token_endpoint").is_none());
+    }
+
+    #[test]
+    fn provider_endpoints_match_the_discovery_document() {
+        let issuer = Issuer::try_from("https://id.example.com/oidc".to_owned()).unwrap();
+        let endpoints = provider_endpoints(&issuer);
+        let document = discovery_document(&issuer);
+        assert_eq!(
+            endpoints.discovery_url,
+            "https://id.example.com/oidc/.well-known/openid-configuration"
+        );
+        assert_eq!(document["jwks_uri"], endpoints.jwks_uri.as_str());
+        assert_eq!(
+            document["authorization_endpoint"],
+            endpoints.authorization_endpoint.as_str()
+        );
+        assert_eq!(
+            document["scopes_supported"],
+            json!(endpoints.scopes_supported)
+        );
     }
 }

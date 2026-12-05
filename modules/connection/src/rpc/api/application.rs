@@ -3,8 +3,8 @@
 use super::convert;
 use crate::permissions::{ReadApplications, WriteApplications};
 use crate::services::application::{
-    ApplicationService, CreateApplication, DeleteApplication, GetApplication, ListApplications,
-    ReadApplicationsGuard, UpdateApplication, WriteApplicationsGuard,
+    ApplicationService, CreateApplication, DeleteApplication, GetApplication, GetProviderInfo,
+    ListApplications, ReadApplicationsGuard, UpdateApplication, WriteApplicationsGuard,
 };
 use crate::services::client_secret::{ClientSecretService, RotateClientSecret};
 use app_protobuf::connection::api as pb;
@@ -105,6 +105,17 @@ impl ApplicationApi for ApplicationRpc {
         Ok(Response::new(pb::ListApplicationsResponse {
             applications: views.into_iter().map(convert::application).collect(),
         }))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn get_provider_info(
+        &self,
+        request: Request<pb::GetProviderInfoRequest>,
+    ) -> Result<Response<pb::ProviderInfo>, Status> {
+        let caller = base::rpc::caller(&request)?;
+        let guard = self.read(caller).await?;
+        let endpoints = self.applications.process(GetProviderInfo { guard }).await?;
+        Ok(Response::new(convert::provider_info(endpoints)))
     }
 
     #[tracing::instrument(skip_all, err)]
