@@ -53,6 +53,7 @@ use app_protobuf::membership::api::service_account_service_server::ServiceAccoun
 use app_protobuf::membership::api::site_settings_service_server::SiteSettingsServiceServer;
 use app_protobuf::membership::edge::invitation_service_server::InvitationServiceServer as InvitationEdgeServiceServer;
 use app_protobuf::notification::api::inbox_service_server::InboxServiceServer;
+use app_protobuf::notification::api::mail_service_server::MailServiceServer;
 use app_protobuf::notification::api::preference_service_server::PreferenceServiceServer;
 use auth::rpc::api::{
     AuditRpc, ContactVerificationRpc, EnrolmentLinkRpc, PasskeyRpc, PasswordRpc,
@@ -99,8 +100,9 @@ use membership::services::resolver::PermissionResolver;
 use membership::services::role::RoleService;
 use membership::services::service_account::ServiceAccountService;
 use membership::services::site::SiteSettingsService;
-use notification::rpc::api::{InboxRpc, PreferenceRpc};
+use notification::rpc::api::{InboxRpc, MailRpc, PreferenceRpc};
 use notification::services::inbox::InboxService;
+use notification::services::mail::MailAdminService;
 use notification::services::preference::PreferenceService;
 use std::net::SocketAddr;
 use tokio_util::sync::CancellationToken;
@@ -303,6 +305,12 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
         .compose_grpc_service(|s| {
             PreferenceServiceServer::new(PreferenceRpc::new(
                 s.provide::<PreferenceService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            MailServiceServer::new(MailRpc::new(
+                s.provide::<MailAdminService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })

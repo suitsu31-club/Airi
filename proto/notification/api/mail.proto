@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package app.notification.api;
+
+import "google/protobuf/timestamp.proto";
+
+// Outgoing mail. Reads need `notification.mail.read`; every other call
+// `notification.mail.write`. IDs are UUID strings. Credentials are
+// write-only, stored encrypted with `MAILER_SECRET_KEY`.
+service MailService {
+  rpc GetMailSettings(GetMailSettingsRequest) returns (MailSettings);
+  // INVALID_ARGUMENT for a notice sender that is unknown or disabled.
+  rpc UpdateMailSettings(UpdateMailSettingsRequest) returns (MailSettings);
+  rpc ListMailSenders(ListMailSendersRequest) returns (ListMailSendersResponse);
+  // INVALID_ARGUMENT for invalid settings or a taken name.
+  rpc CreateMailSender(CreateMailSenderRequest) returns (MailSender);
+  // Login and enabled flag stay. INVALID_ARGUMENT for a taken name or
+  // renaming the notice sender.
+  rpc UpdateMailSender(UpdateMailSenderRequest) returns (MailSender);
+  // INVALID_ARGUMENT for disabling the notice sender.
+  rpc SetMailSenderEnabled(SetMailSenderEnabledRequest) returns (MailSender);
+  rpc SetMailSenderLogin(SetMailSenderLoginRequest) returns (MailSender);
+  // One plain-text message through the sender now, whatever the mode and
+  // enabled flag; nothing is stored.
+  rpc SendTestEmail(SendTestEmailRequest) returns (SendTestEmailResponse);
+}
+
+enum MailTransportMode {
+  MAIL_TRANSPORT_MODE_UNSPECIFIED = 0;
+  MAIL_TRANSPORT_MODE_MOCKED = 1;
+  MAIL_TRANSPORT_MODE_SMTP = 2;
+}
+
+enum SmtpTlsMode {
+  SMTP_TLS_MODE_UNSPECIFIED = 0;
+  SMTP_TLS_MODE_STARTTLS = 1;
+  SMTP_TLS_MODE_IMPLICIT_TLS = 2;
+  SMTP_TLS_MODE_PLAINTEXT = 3;
+}
+
+message MailSettings {
+  MailTransportMode mode = 1;
+  optional string notice_sender = 2;
+  bool secret_key_set = 3;
+}
+
+message MailSender {
+  string id = 1;
+  string name = 2;
+  string address = 3;
+  string host = 4;
+  uint32 port = 5;
+  SmtpTlsMode tls_mode = 6;
+  bool has_login = 7;
+  bool enabled = 8;
+  string remark = 9;
+  bool sends_notices = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+}
+
+message SmtpLogin {
+  string username = 1;
+  string password = 2;
+}
+
+message GetMailSettingsRequest {}
+
+message UpdateMailSettingsRequest {
+  MailTransportMode mode = 1;
+  optional string notice_sender = 2;
+}
+
+message ListMailSendersRequest {}
+
+message ListMailSendersResponse {
+  repeated MailSender senders = 1;
+}
+
+message CreateMailSenderRequest {
+  string name = 1;
+  string address = 2;
+  string host = 3;
+  uint32 port = 4;
+  SmtpTlsMode tls_mode = 5;
+  string remark = 6;
+  SmtpLogin login = 7;
+  bool enabled = 8;
+}
+
+message UpdateMailSenderRequest {
+  string id = 1;
+  string name = 2;
+  string address = 3;
+  string host = 4;
+  uint32 port = 5;
+  SmtpTlsMode tls_mode = 6;
+  string remark = 7;
+}
+
+message SetMailSenderEnabledRequest {
+  string id = 1;
+  bool enabled = 2;
+}
+
+message SetMailSenderLoginRequest {
+  string id = 1;
+  // Unset: remove the login.
+  SmtpLogin login = 2;
+}
+
+message SendTestEmailRequest {
+  string sender_id = 1;
+  string to_address = 2;
+}
+
+message SendTestEmailResponse {
+  bool accepted = 1;
+  string reply = 2;
+}
