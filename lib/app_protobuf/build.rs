@@ -29,6 +29,7 @@ const PROTOS: &[&str] = &[
     "../../proto/membership/api/invitation.proto",
     "../../proto/membership/api/access_rule.proto",
     "../../proto/membership/api/join_request.proto",
+    "../../proto/membership/api/site.proto",
     "../../proto/membership/edge/invitation.proto",
     "../../proto/notification/api/inbox.proto",
     "../../proto/notification/api/preference.proto",

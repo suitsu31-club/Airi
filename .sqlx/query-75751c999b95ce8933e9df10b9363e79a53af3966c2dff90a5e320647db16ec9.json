@@ -1,0 +1,137 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE \"effective\" (\"group_id\", \"parent_id\") AS (\n    SELECT g.\"id\", g.\"parent_id\"\n    FROM \"membership\".\"group_membership\" AS gm\n    JOIN \"membership\".\"group\" AS g ON g.\"id\" = gm.\"group_id\"\n    WHERE gm.\"subject_id\" = $1\n      AND (gm.\"valid_from\" IS NULL OR gm.\"valid_from\" <= $2)\n      AND (gm.\"valid_until\" IS NULL OR gm.\"valid_until\" > $2)\n  UNION\n    SELECT p.\"id\", p.\"parent_id\"\n    FROM \"effective\" AS e\n    JOIN \"membership\".\"group\" AS p ON p.\"id\" = e.\"parent_id\"\n)\nSELECT\n    og.\"id\",\n    og.\"role_id\" AS \"role_id: RoleId\",\n    r.\"name\" AS \"role_name\",\n    og.\"subject_id\" AS \"subject_id: SubjectId\",\n    og.\"subject_kind\" AS \"subject_kind: SubjectKind\",\n    og.\"group_id\" AS \"group_id: GroupId\",\n    hg.\"name\" AS \"group_name?\",\n    og.\"valid_from\",\n    og.\"valid_until\",\n    og.\"created_at\"\nFROM \"membership\".\"organization_role_grant\" AS og\nJOIN \"membership\".\"role\" AS r ON r.\"id\" = og.\"role_id\"\nLEFT JOIN \"membership\".\"group\" AS hg ON hg.\"id\" = og.\"group_id\"\nWHERE og.\"subject_id\" = $1 OR og.\"group_id\" IN (SELECT \"group_id\" FROM \"effective\")\nORDER BY og.\"id\" DESC\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role_id: RoleId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "role_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.role",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subject_id: SubjectId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subject_kind: SubjectKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "subject_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "group_id: GroupId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "group_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.\"group\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "valid_from",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "valid_from"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "valid_until",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "valid_until"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "membership.organization_role_grant",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "75751c999b95ce8933e9df10b9363e79a53af3966c2dff90a5e320647db16ec9"
+}

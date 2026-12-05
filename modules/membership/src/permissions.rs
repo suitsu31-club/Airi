@@ -22,6 +22,8 @@ pub const PERMISSIONS: &[PermissionSpec] = &[
     PermissionSpec::of::<WriteGroupGrants>(),
     PermissionSpec::of::<ReadAccessRules>(),
     PermissionSpec::of::<WriteAccessRules>(),
+    PermissionSpec::of::<ReadSite>(),
+    PermissionSpec::of::<WriteSite>(),
 ];
 
 /// A unit type implementing [`Permission`], documented with its description.
@@ -168,4 +170,20 @@ permission!(
     Write,
     IdentityAdmin,
     "Change who may use any resource, such as an application."
+);
+permission!(
+    ReadSite,
+    "membership.site.read",
+    Organization,
+    Read,
+    IdentityAdmin,
+    "Read the site's settings: its name, description, registration mode, default locale and web origin."
+);
+permission!(
+    WriteSite,
+    "membership.site.write",
+    Organization,
+    Write,
+    IdentityAdmin,
+    "Change the site's settings, including the origin the web frontend is served from."
 );

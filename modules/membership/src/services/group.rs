@@ -18,15 +18,15 @@ use crate::entities::db::group::{
     SubjectsInSubtree, UpdateGroupProfile,
 };
 use crate::entities::db::group_membership::{
-    DeleteGroupMembership, EffectiveGroups, GroupMembershipEntity, InsertGroupMembership,
-    ListGroupMembershipsPage, MembershipGrant, MembershipGroupGrants, SubjectIsUndeleted,
-    SubjectMemberships, UpdateGroupMembershipWindow,
+    DeleteGroupMembership, EffectiveGroups, GroupMembershipEntity, GroupMembershipRow,
+    InsertGroupMembership, ListGroupMembershipsPage, MembershipGrant, MembershipGroupGrants,
+    SubjectIsUndeleted, SubjectMemberships, UpdateGroupMembershipWindow,
 };
 use crate::entities::db::invitation::InvitationEntity;
 use crate::entities::db::invitation_tree::InvitationTreeEntity;
 use crate::entities::db::join_request::JoinRequestEntity;
 use crate::entities::db::lock::{AdvisoryXactLock, GROUP_TREE_LOCK};
-use crate::entities::db::member::MemberEntity;
+use crate::entities::db::member::{ActiveMemberNames, FindActiveMemberByUsername, MemberEntity};
 use crate::entities::db::role::RolePermissionEntity;
 use crate::entities::db::service_account::ServiceAccountEntity;
 use crate::entities::db::subject::{SubjectEntity, SubjectId, subject_id, subject_of};
@@ -36,7 +36,10 @@ use crate::events::group::{
     GroupMoved, GroupUpdated,
 };
 use crate::events::{EventSubject, RemovalReason};
-use crate::permissions::{ReadGroup, ReadGroups, WriteGroup, WriteGroupMembers, WriteGroups};
+use crate::permissions::{
+    ReadGroup, ReadGroups, WriteGrants, WriteGroup, WriteGroupGrants, WriteGroupMembers,
+    WriteGroups,
+};
 use crate::services::access::{
     Allowed, GroupObject, GroupSubjectObject, Guard, OrgOrGroup, SelfOr, SubjectObject,
     same_caller, via_organization,
@@ -141,6 +144,16 @@ impl From<GroupEntity> for GroupView {
     }
 }
 
+/// The names that go with a listed membership.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MembershipNames {
+    pub group_slug: String,
+    pub group_name: String,
+    /// The subject's; `None` while an invited member hasn't picked them.
+    pub username: Option<String>,
+    pub display_name: Option<String>,
+}
+
 /// A direct membership.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupMembershipView {
@@ -149,6 +162,8 @@ pub struct GroupMembershipView {
     pub window: Window,
     /// UTC.
     pub created_at: PrimitiveDateTime,
+    /// Set by the listings; `None` in the replies of the writes.
+    pub names: Option<MembershipNames>,
 }
 
 impl GroupMembershipView {
@@ -161,6 +176,27 @@ impl GroupMembershipView {
                 until: membership.valid_until,
             },
             created_at: membership.created_at,
+            names: None,
+        }
+    }
+}
+
+impl From<GroupMembershipRow> for GroupMembershipView {
+    fn from(row: GroupMembershipRow) -> Self {
+        Self {
+            group_id: row.group_id,
+            subject: subject_of(row.subject_id, row.subject_kind),
+            window: Window {
+                from: row.valid_from,
+                until: row.valid_until,
+            },
+            created_at: row.created_at,
+            names: Some(MembershipNames {
+                group_slug: row.group_slug,
+                group_name: row.group_name,
+                username: row.username,
+                display_name: row.display_name,
+            }),
         }
     }
 }
@@ -270,6 +306,23 @@ pub struct RemoveGroupMember {
 /// A subject's direct memberships and the groups it counts as a member of.
 pub struct ListSubjectGroups {
     pub guard: Guard<SubjectObject, SelfOr<ReadGroups, SubjectObject>>,
+}
+
+/// The caller may look a member up to add to the group or grant a role in
+/// it: `membership.groups.write` or `membership.grants.write`, or
+/// `membership.group.members.write` or `membership.group.grants.write`
+/// there.
+pub type GroupCandidateRead = wakuwaku::proof::Or<
+    OrgOrGroup<WriteGroups, WriteGroupMembers, GroupObject>,
+    OrgOrGroup<WriteGrants, WriteGroupGrants, GroupObject>,
+>;
+
+/// The active member with that username, to add to the guard's group or
+/// grant a role in it. Any other username (an invited, suspended or deleted
+/// member's, or a contact address) is `NotFound`.
+pub struct FindGroupCandidate {
+    pub guard: Guard<GroupObject, GroupCandidateRead>,
+    pub username: Proven<String, ValidUsername>,
 }
 
 impl Processor<CreateGroup> for GroupService {
@@ -416,19 +469,8 @@ impl Processor<ListGroupMembers> for GroupService {
                 limit: input.page.limit(),
             })
             .await?;
-        Ok(
-            Page::from_rows(&input.page, rows, |row| row.subject_id.0).map(|row| {
-                GroupMembershipView {
-                    group_id: row.group_id,
-                    subject: subject_of(row.subject_id, row.subject_kind),
-                    window: Window {
-                        from: row.valid_from,
-                        until: row.valid_until,
-                    },
-                    created_at: row.created_at,
-                }
-            }),
-        )
+        Ok(Page::from_rows(&input.page, rows, |row| row.subject_id.0)
+            .map(GroupMembershipView::from))
     }
 }
 
@@ -544,7 +586,7 @@ impl Processor<ListSubjectGroups> for GroupService {
             .process(SubjectMemberships { subject: id })
             .await?
             .into_iter()
-            .map(|membership| GroupMembershipView::of(membership, subject))
+            .map(GroupMembershipView::from)
             .collect();
         let effective = self
             .db
@@ -557,6 +599,21 @@ impl Processor<ListSubjectGroups> for GroupService {
             .map(|group| group.group_id)
             .collect();
         Ok(SubjectGroupsView { direct, effective })
+    }
+}
+
+impl Processor<FindGroupCandidate> for GroupService {
+    type Output = ActiveMemberNames;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: FindGroupCandidate) -> Result<ActiveMemberNames, Error> {
+        self.db
+            .process(FindActiveMemberByUsername {
+                username: input.username.subject().clone(),
+            })
+            .await?
+            .ok_or(Error::NotFound)
     }
 }
 

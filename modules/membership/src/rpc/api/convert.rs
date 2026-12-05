@@ -3,6 +3,7 @@
 
 use crate::entities::db::access_rule::ResourceKey;
 use crate::entities::db::group::GroupId;
+use crate::entities::db::member::ActiveMemberNames;
 use crate::entities::db::role::{RoleId, RoleKind};
 use crate::services::access::HolderObject;
 use crate::services::access_rule::AccessRuleView;
@@ -20,6 +21,7 @@ use crate::services::service_account::{ServiceAccountState, ServiceAccountView};
 use crate::services::window::Window;
 use app_protobuf::membership::api as pb;
 use base::Error;
+use base::config::{RegisterMode, SiteMetadataConfig};
 use base::rpc::convert::{primitive, timestamp, uuid};
 use rebac::{Access, Scope, Subject};
 use type_safe_data::mail::EmailAddress;
@@ -167,6 +169,36 @@ fn scope_proto(scope: Scope) -> pb::Scope {
     }
 }
 
+/// A registration mode; `UNSPECIFIED` or an unknown value is invalid.
+pub(crate) fn register_mode(mode: i32) -> Result<RegisterMode, Error> {
+    match pb::RegisterMode::try_from(mode).map_err(|_| Error::InvalidInput)? {
+        pb::RegisterMode::Unspecified => Err(Error::InvalidInput),
+        pb::RegisterMode::PublicAvailable => Ok(RegisterMode::PublicAvailable),
+        pb::RegisterMode::OnlyInvited => Ok(RegisterMode::OnlyInvited),
+        pb::RegisterMode::Close => Ok(RegisterMode::Close),
+    }
+}
+
+/// The wire form of a registration mode.
+pub(crate) fn register_mode_proto(mode: RegisterMode) -> pb::RegisterMode {
+    match mode {
+        RegisterMode::PublicAvailable => pb::RegisterMode::PublicAvailable,
+        RegisterMode::OnlyInvited => pb::RegisterMode::OnlyInvited,
+        RegisterMode::Close => pb::RegisterMode::Close,
+    }
+}
+
+/// The wire form of the site's settings.
+pub(crate) fn site_settings(site: SiteMetadataConfig) -> pb::SiteSettings {
+    pb::SiteSettings {
+        site_name: site.site_name,
+        site_description: site.site_description,
+        register_mode: register_mode_proto(site.site_register_mode).into(),
+        default_locale: site.default_locale,
+        web_origin: site.web_origin.into(),
+    }
+}
+
 fn access_proto(access: Access) -> pb::Access {
     match access {
         Access::Read => pb::Access::Read,
@@ -243,11 +275,33 @@ pub(crate) fn group(group: GroupView) -> pb::Group {
 
 /// The wire form of a direct group membership.
 pub(crate) fn membership(membership: GroupMembershipView) -> pb::GroupMembership {
+    let (group_slug, group_name, username, display_name) = match membership.names {
+        Some(names) => (
+            Some(names.group_slug),
+            Some(names.group_name),
+            names.username,
+            names.display_name,
+        ),
+        None => (None, None, None, None),
+    };
     pb::GroupMembership {
         group_id: membership.group_id.0.to_string(),
         subject: Some(subject_proto(membership.subject)),
         window: Some(window_proto(membership.window)),
         created_at: Some(timestamp(membership.created_at)),
+        group_slug,
+        group_name,
+        username,
+        display_name,
+    }
+}
+
+/// The wire form of a member found for a group.
+pub(crate) fn group_candidate(member: ActiveMemberNames) -> pb::GroupCandidate {
+    pb::GroupCandidate {
+        member_id: member.id.0.to_string(),
+        username: member.username,
+        display_name: member.display_name,
     }
 }
 
@@ -283,17 +337,32 @@ pub(crate) fn organization_grant(grant: OrganizationGrantView) -> pb::Organizati
         }
         HolderObject::Group(group) => pb::organization_grant::Holder::GroupId(group.0.to_string()),
     };
+    let (role_name, group_name) = match grant.names {
+        Some(names) => (Some(names.role_name), names.group_name),
+        None => (None, None),
+    };
     pb::OrganizationGrant {
         id: grant.id.to_string(),
         role_id: grant.role_id.0.to_string(),
         holder: Some(holder),
         window: Some(window_proto(grant.window)),
         created_at: Some(timestamp(grant.created_at)),
+        role_name,
+        group_name,
     }
 }
 
 /// The wire form of a group grant.
 pub(crate) fn group_grant(grant: GroupGrantView) -> pb::GroupGrant {
+    let (role_name, group_name, username, display_name) = match grant.names {
+        Some(names) => (
+            Some(names.role_name),
+            Some(names.group_name),
+            names.username,
+            names.display_name,
+        ),
+        None => (None, None, None, None),
+    };
     pb::GroupGrant {
         id: grant.id.to_string(),
         role_id: grant.role_id.0.to_string(),
@@ -301,6 +370,10 @@ pub(crate) fn group_grant(grant: GroupGrantView) -> pb::GroupGrant {
         subject: Some(subject_proto(grant.subject)),
         window: Some(window_proto(grant.window)),
         created_at: Some(timestamp(grant.created_at)),
+        role_name,
+        group_name,
+        username,
+        display_name,
     }
 }
 
@@ -491,5 +564,8 @@ mod tests {
         assert_eq!(member_state(2).unwrap(), MemberState::Active);
         assert!(matches!(scope(0), Err(Error::InvalidInput)));
         assert_eq!(scope(2).unwrap(), Scope::Group);
+        assert!(matches!(register_mode(0), Err(Error::InvalidInput)));
+        assert!(matches!(register_mode(99), Err(Error::InvalidInput)));
+        assert!(matches!(register_mode(2), Ok(RegisterMode::OnlyInvited)));
     }
 }

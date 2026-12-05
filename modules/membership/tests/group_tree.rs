@@ -11,12 +11,13 @@ use base::Error;
 use base::entities::redis::RedisDb;
 use kanau::processor::Processor;
 use membership::entities::db::group::GroupId;
+use membership::entities::db::member::FindActiveMemberByUsername;
 use membership::permissions::PERMISSIONS;
 use membership::services::access::{GroupObject, GroupSubjectObject, SubjectObject};
 use membership::services::authz_cache::membership_db;
 use membership::services::group::{
-    AddGroupMember, CreateGroup, DeleteGroup, GroupService, ListSubjectGroups, MoveGroup,
-    ParentGuard,
+    AddGroupMember, CreateGroup, DeleteGroup, FindGroupCandidate, GroupCandidateRead, GroupService,
+    ListSubjectGroups, MoveGroup, ParentGuard,
 };
 use membership::services::resolver::PermissionResolver;
 use membership::services::window::Window;
@@ -441,10 +442,130 @@ async fn a_subject_counts_as_a_member_of_the_groups_above_its_own(pool: PgPool) 
     assert_eq!(groups.direct.len(), 1);
     assert_eq!(groups.direct[0].group_id, chain[2]);
     assert_eq!(groups.direct[0].subject, member);
+    let names = groups.direct[0].names.clone().unwrap();
+    assert_eq!(names.group_slug, "org3");
+    assert_eq!(names.group_name, "org3");
+    assert_eq!(names.username.as_deref(), Some("member"));
+    assert_eq!(names.display_name.as_deref(), Some("member"));
     let mut effective = groups.effective;
     effective.sort_by_key(|group| group.0);
     let mut expected = chain.clone();
     expected.sort_by_key(|group| group.0);
     assert_eq!(effective, expected);
     assert!(!effective.contains(&sibling));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn group_candidates_are_active_members_found_by_username(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    let admin = fixture.identity_admin("admin").await;
+    let team = fixture.create(&admin, "team", None).await;
+
+    // A custom group role holding only `membership.group.grants.write`.
+    let granter_role = Uuid::now_v7();
+    sqlx::query(
+        r#"INSERT INTO "membership"."role" ("id", "kind", "scope", "name")
+           VALUES ($1, 'custom', 'group', 'Granter')"#,
+    )
+    .bind(granter_role)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"INSERT INTO "membership"."role_permission" ("role_id", "permission_name", "scope", "role_kind")
+           VALUES ($1, 'membership.group.grants.write', 'group', 'custom')"#,
+    )
+    .bind(granter_role)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let granter = fixture.member("granter").await;
+    let plain = fixture.member("plain").await;
+    for subject in [granter, plain] {
+        sqlx::query(
+            r#"INSERT INTO "membership"."group_membership" ("group_id", "subject_id")
+               VALUES ($1, $2)"#,
+        )
+        .bind(team.0)
+        .bind(subject.id())
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        r#"INSERT INTO "membership"."group_role_grant" ("id", "role_id", "group_id", "subject_id")
+           VALUES ($1, $2, $3, $4)"#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(granter_role)
+    .bind(team.0)
+    .bind(granter.id())
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+
+    let wanted = fixture.member("wanted").await;
+    sqlx::query(
+        r#"INSERT INTO "membership"."contact_address" ("id", "member_id", "address", "verified")
+           VALUES ($1, $2, 'wanted@example.com', true)"#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(wanted.id())
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    for (username, state) in [("invitee", "invited"), ("away", "suspended")] {
+        let id = fixture.member(username).await.id();
+        sqlx::query(r#"UPDATE "membership"."member" SET "state" = $2 WHERE "id" = $1"#)
+            .bind(id)
+            .bind(state)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    }
+
+    let find = |username: &'static str| {
+        let fixture = &fixture;
+        async move {
+            let guard = prove(
+                Action::new(caller(granter), GroupObject(team)),
+                &fixture.resolver,
+                CheckOrder::Sequential,
+            )
+            .await
+            .unwrap();
+            fixture
+                .groups
+                .process(FindGroupCandidate {
+                    guard,
+                    username: VALID_USERNAME.prove(username.to_owned()).unwrap(),
+                })
+                .await
+        }
+    };
+
+    let found = find("wanted").await.unwrap();
+    assert_eq!(found.id.0, wanted.id());
+    assert_eq!(found.username, "wanted");
+    assert_eq!(found.display_name, "wanted");
+    assert!(matches!(find("invitee").await, Err(Error::NotFound)));
+    assert!(matches!(find("away").await, Err(Error::NotFound)));
+    assert!(matches!(find("nobody").await, Err(Error::NotFound)));
+
+    // An address is never a username: the lookup ignores contact addresses.
+    let by_address = Db::<PgSource, ReadOnly>::new(PgSource::new(fixture.pool.clone()))
+        .process(FindActiveMemberByUsername {
+            username: "wanted@example.com".to_owned(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(by_address, None);
+
+    let denied = prove::<_, GroupCandidateRead>(
+        Action::new(caller(plain), GroupObject(team)),
+        &fixture.resolver,
+        CheckOrder::Sequential,
+    )
+    .await;
+    assert!(denied.is_err());
 }

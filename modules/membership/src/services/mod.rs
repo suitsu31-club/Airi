@@ -66,4 +66,5 @@ pub mod query;
 pub mod resolver;
 pub mod role;
 pub mod service_account;
+pub mod site;
 pub mod window;

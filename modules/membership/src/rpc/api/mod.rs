@@ -9,7 +9,8 @@
 //! - [`RoleRpc`] — `RoleService`;
 //! - [`InvitationRpc`] — `InvitationService`;
 //! - [`AccessRuleRpc`] — `AccessRuleService`;
-//! - [`JoinRequestRpc`] — `JoinRequestService`.
+//! - [`JoinRequestRpc`] — `JoinRequestService`;
+//! - [`SiteSettingsRpc`] — `SiteSettingsService`.
 //!
 //! `app-server` mounts them on its api listener as
 //! `MemberServiceServer::new(MemberRpc::new(members, resolver))`.
@@ -36,6 +37,7 @@ mod join_request;
 mod member;
 mod role;
 mod service_account;
+mod site;
 
 pub use access_rule::AccessRuleRpc;
 pub use group::GroupRpc;
@@ -44,3 +46,4 @@ pub use join_request::JoinRequestRpc;
 pub use member::MemberRpc;
 pub use role::RoleRpc;
 pub use service_account::ServiceAccountRpc;
+pub use site::SiteSettingsRpc;

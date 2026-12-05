@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT\n    g.\"id\",\n    g.\"role_id\" AS \"role_id: RoleId\",\n    g.\"group_id\" AS \"group_id: GroupId\",\n    g.\"subject_id\" AS \"subject_id: SubjectId\",\n    s.\"kind\" AS \"subject_kind: SubjectKind\",\n    g.\"valid_from\",\n    g.\"valid_until\",\n    g.\"created_at\"\nFROM \"membership\".\"group_role_grant\" AS g\nJOIN \"membership\".\"subject\" AS s ON s.\"id\" = g.\"subject_id\"\nWHERE ($1::uuid IS NULL OR g.\"group_id\" = $1)\n  AND ($2::uuid IS NULL OR g.\"subject_id\" = $2)\n  AND ($3::uuid IS NULL OR g.\"id\" < $3)\nORDER BY g.\"id\" DESC\nLIMIT $4\n",
+  "query": "SELECT\n    g.\"id\",\n    g.\"role_id\" AS \"role_id: RoleId\",\n    g.\"group_id\" AS \"group_id: GroupId\",\n    g.\"subject_id\" AS \"subject_id: SubjectId\",\n    s.\"kind\" AS \"subject_kind: SubjectKind\",\n    g.\"valid_from\",\n    g.\"valid_until\",\n    g.\"created_at\",\n    r.\"name\" AS \"role_name\",\n    gp.\"name\" AS \"group_name\",\n    COALESCE(m.\"username\", sa.\"username\") AS \"username?\",\n    COALESCE(m.\"display_name\", sa.\"display_name\") AS \"display_name?\"\nFROM \"membership\".\"group_role_grant\" AS g\nJOIN \"membership\".\"subject\" AS s ON s.\"id\" = g.\"subject_id\"\nJOIN \"membership\".\"role\" AS r ON r.\"id\" = g.\"role_id\"\nJOIN \"membership\".\"group\" AS gp ON gp.\"id\" = g.\"group_id\"\nLEFT JOIN \"membership\".\"member\" AS m ON m.\"id\" = g.\"subject_id\"\nLEFT JOIN \"membership\".\"service_account\" AS sa ON sa.\"id\" = g.\"subject_id\"\nWHERE ($1::uuid IS NULL OR g.\"group_id\" = $1)\n  AND ($2::uuid IS NULL OR g.\"subject_id\" = $2)\n  AND ($3::uuid IS NULL OR g.\"id\" < $3)\nORDER BY g.\"id\" DESC\nLIMIT $4\n",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,40 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "role_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.role",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "group_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "membership.\"group\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "display_name?",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -108,8 +142,12 @@
       false,
       true,
       true,
-      false
+      false,
+      false,
+      false,
+      null,
+      null
     ]
   },
-  "hash": "a7e2f132b864c984bab8b9141765c660e055c205a3dde6c2152977d42fc50905"
+  "hash": "e5c87c5a52b7502d49b093aaf8f9ca2dd42de52fab934d0b25de7ab4dcee9ae7"
 }

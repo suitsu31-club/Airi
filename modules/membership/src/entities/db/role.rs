@@ -217,6 +217,32 @@ impl Execute<PgSource> for ListRoles {
     }
 }
 
+/// Which of `roles` exist.
+#[derive(Debug)]
+pub struct ExistingRoles {
+    pub roles: Vec<RoleId>,
+}
+
+impl Query for ExistingRoles {
+    type Effect = Read<RoleEntity>;
+}
+
+impl Execute<PgSource> for ExistingRoles {
+    type Output = Vec<RoleId>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        let roles: Vec<Uuid> = self.roles.into_iter().map(|id| id.0).collect();
+        sqlx::query_scalar!(
+            r#"SELECT "id" AS "id: RoleId" FROM "membership"."role" WHERE "id" = ANY($1)"#,
+            &roles[..],
+        )
+        .fetch_all(conn)
+        .await
+    }
+}
+
 /// Every row of `membership.role_permission`.
 #[derive(Debug)]
 pub struct AllRolePermissions;

@@ -21,7 +21,8 @@ use crate::entities::db::grant::{
     DeleteGroupGrant, DeleteOrganizationGrant, FindGroupGrant, FindOrganizationGrant,
     GroupGrantRow, GroupGrantsOfRole, GroupRoleGrantEntity, InsertGroupGrant,
     InsertOrganizationGrant, ListGroupGrants as ListGroupGrantRows,
-    ListOrganizationGrants as ListOrganizationGrantRows, OrganizationGrantsOfRole,
+    ListOrganizationGrants as ListOrganizationGrantRows, ListSubjectOrganizationGrants,
+    NamedGroupGrantRow, NamedOrganizationGrantRow, OrganizationGrantsOfRole,
     OrganizationRoleGrantEntity, SetGroupGrantWindow as SetGroupGrantWindowRow,
     SetOrganizationGrantWindow as SetOrganizationGrantWindowRow,
 };
@@ -38,7 +39,7 @@ use crate::entities::db::role::{
 use crate::entities::db::root_holders::OtherActiveRootHolders;
 use crate::entities::db::service_account::ServiceAccountEntity;
 use crate::entities::db::subject::{
-    SubjectEntity, SubjectIsActive, subject_id, subject_kind, subject_of,
+    SubjectEntity, SubjectId, SubjectIsActive, SubjectKind, subject_id, subject_kind, subject_of,
 };
 use crate::entities::redis::authz::SubjectAuthz;
 use crate::events::RemovalReason;
@@ -163,6 +164,14 @@ impl RoleView {
     }
 }
 
+/// The names that go with an organization grant listed for its subject.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrganizationGrantNames {
+    pub role_name: String,
+    /// The holding group's, when a group holds it.
+    pub group_name: Option<String>,
+}
+
 /// An organization role held by a subject or a group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrganizationGrantView {
@@ -172,33 +181,76 @@ pub struct OrganizationGrantView {
     pub window: Window,
     /// UTC.
     pub created_at: PrimitiveDateTime,
+    /// Set by [`ListSubjectGrants`]; `None` elsewhere.
+    pub names: Option<OrganizationGrantNames>,
+}
+
+/// The single holder of organization grant `id`.
+fn holder(
+    id: Uuid,
+    subject: Option<SubjectId>,
+    kind: Option<SubjectKind>,
+    group: Option<GroupId>,
+) -> Result<HolderObject, Error> {
+    match (subject, kind, group) {
+        (Some(subject), Some(kind), None) => Ok(HolderObject::Subject(subject_of(subject, kind))),
+        (None, None, Some(group)) => Ok(HolderObject::Group(group)),
+        _ => Err(Error::Io(anyhow!("grant {id} has no single holder"))),
+    }
 }
 
 impl TryFrom<OrganizationRoleGrantEntity> for OrganizationGrantView {
     type Error = Error;
 
     fn try_from(grant: OrganizationRoleGrantEntity) -> Result<Self, Error> {
-        let holder = match (grant.subject_id, grant.subject_kind, grant.group_id) {
-            (Some(id), Some(kind), None) => HolderObject::Subject(subject_of(id, kind)),
-            (None, None, Some(group)) => HolderObject::Group(group),
-            _ => {
-                return Err(Error::Io(anyhow!(
-                    "grant {} has no single holder",
-                    grant.id
-                )));
-            }
-        };
         Ok(Self {
             id: grant.id,
             role_id: grant.role_id,
-            holder,
+            holder: holder(
+                grant.id,
+                grant.subject_id,
+                grant.subject_kind,
+                grant.group_id,
+            )?,
             window: Window {
                 from: grant.valid_from,
                 until: grant.valid_until,
             },
             created_at: grant.created_at,
+            names: None,
         })
     }
+}
+
+impl TryFrom<NamedOrganizationGrantRow> for OrganizationGrantView {
+    type Error = Error;
+
+    fn try_from(row: NamedOrganizationGrantRow) -> Result<Self, Error> {
+        Ok(Self {
+            id: row.id,
+            role_id: row.role_id,
+            holder: holder(row.id, row.subject_id, row.subject_kind, row.group_id)?,
+            window: Window {
+                from: row.valid_from,
+                until: row.valid_until,
+            },
+            created_at: row.created_at,
+            names: Some(OrganizationGrantNames {
+                role_name: row.role_name,
+                group_name: row.group_name,
+            }),
+        })
+    }
+}
+
+/// The names that go with a listed group grant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupGrantNames {
+    pub role_name: String,
+    pub group_name: String,
+    /// The subject's; `None` while an invited member hasn't picked them.
+    pub username: Option<String>,
+    pub display_name: Option<String>,
 }
 
 /// A group role held by a direct member of a group.
@@ -211,6 +263,8 @@ pub struct GroupGrantView {
     pub window: Window,
     /// UTC.
     pub created_at: PrimitiveDateTime,
+    /// Set by the listings; `None` in the replies of the writes.
+    pub names: Option<GroupGrantNames>,
 }
 
 impl GroupGrantView {
@@ -225,6 +279,7 @@ impl GroupGrantView {
                 until: grant.valid_until,
             },
             created_at: grant.created_at,
+            names: None,
         }
     }
 }
@@ -241,8 +296,40 @@ impl From<GroupGrantRow> for GroupGrantView {
                 until: row.valid_until,
             },
             created_at: row.created_at,
+            names: None,
         }
     }
+}
+
+impl From<NamedGroupGrantRow> for GroupGrantView {
+    fn from(row: NamedGroupGrantRow) -> Self {
+        Self {
+            id: row.id,
+            role_id: row.role_id,
+            group_id: row.group_id,
+            subject: subject_of(row.subject_id, row.subject_kind),
+            window: Window {
+                from: row.valid_from,
+                until: row.valid_until,
+            },
+            created_at: row.created_at,
+            names: Some(GroupGrantNames {
+                role_name: row.role_name,
+                group_name: row.group_name,
+                username: row.username,
+                display_name: row.display_name,
+            }),
+        }
+    }
+}
+
+/// A subject's grants, with names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubjectGrantsView {
+    /// Granted to it, or to a group it counts as a member of now.
+    pub organization: Vec<OrganizationGrantView>,
+    /// Its group grants, whatever their windows.
+    pub group: Vec<GroupGrantView>,
 }
 
 /// The group permissions a subject holds over `anchor` and every group under
@@ -398,6 +485,23 @@ pub struct GetEffectivePermissions {
     pub guard: Guard<SubjectObject, SelfOr<ReadRoles, SubjectObject>>,
 }
 
+/// The guard's subject's grants with names: organization grants held
+/// directly or through a group it counts as a member of now, and its group
+/// grants, whatever their windows.
+pub struct ListSubjectGrants {
+    pub guard: Guard<SubjectObject, SelfOr<ReadRoles, SubjectObject>>,
+}
+
+/// The caller may grant group roles in the group: `membership.grants.write`,
+/// or `membership.group.grants.write` there.
+pub type GrantableRolesGuard =
+    Guard<GroupObject, OrgOrGroup<WriteGrants, WriteGroupGrants, GroupObject>>;
+
+/// The group-scoped roles, which may be granted in the guard's group.
+pub struct ListGrantableGroupRoles {
+    pub guard: GrantableRolesGuard,
+}
+
 impl Processor<ListPermissions> for RoleService {
     type Output = Vec<PermissionView>;
     type Error = Error;
@@ -423,21 +527,17 @@ impl Processor<ListRoles> for RoleService {
 
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, _: ListRoles) -> Result<Vec<RoleView>, Error> {
-        let roles = self.db.process(ListRoleRows).await?;
-        let mut permissions: HashMap<RoleId, Vec<String>> = HashMap::new();
-        for row in self.db.process(AllRolePermissions).await? {
-            permissions
-                .entry(row.role_id)
-                .or_default()
-                .push(row.permission_name.0);
-        }
-        Ok(roles
-            .into_iter()
-            .map(|role| {
-                let names = permissions.remove(&role.id).unwrap_or_default();
-                RoleView::new(role, names)
-            })
-            .collect())
+        self.roles_where(|_| true).await
+    }
+}
+
+impl Processor<ListGrantableGroupRoles> for RoleService {
+    type Output = Vec<RoleView>;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, _: ListGrantableGroupRoles) -> Result<Vec<RoleView>, Error> {
+        self.roles_where(|role| role.scope == Scope::Group).await
     }
 }
 
@@ -804,6 +904,66 @@ impl Processor<GetEffectivePermissions> for RoleService {
         let SubjectObject(subject) = input.guard.subject().object;
         let authz = self.resolver.authz(subject, SystemTime::now()).await?;
         Ok(authz.into())
+    }
+}
+
+impl Processor<ListSubjectGrants> for RoleService {
+    type Output = SubjectGrantsView;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: ListSubjectGrants) -> Result<SubjectGrantsView, Error> {
+        let SubjectObject(subject) = input.guard.subject().object;
+        let id = subject_id(subject);
+        let (_, now) = now()?;
+        let organization = self
+            .db
+            .process(ListSubjectOrganizationGrants { subject: id, now })
+            .await?
+            .into_iter()
+            .map(OrganizationGrantView::try_from)
+            .collect::<Result<_, _>>()?;
+        let group = self
+            .db
+            .process(ListGroupGrantRows {
+                group: None,
+                subject: Some(id),
+                before: None,
+                limit: i64::MAX,
+            })
+            .await?
+            .into_iter()
+            .map(GroupGrantView::from)
+            .collect();
+        Ok(SubjectGrantsView {
+            organization,
+            group,
+        })
+    }
+}
+
+impl RoleService {
+    /// Every role `keep` accepts, with its permissions.
+    async fn roles_where(
+        &self,
+        keep: impl Fn(&RoleEntity) -> bool,
+    ) -> Result<Vec<RoleView>, Error> {
+        let roles = self.db.process(ListRoleRows).await?;
+        let mut permissions: HashMap<RoleId, Vec<String>> = HashMap::new();
+        for row in self.db.process(AllRolePermissions).await? {
+            permissions
+                .entry(row.role_id)
+                .or_default()
+                .push(row.permission_name.0);
+        }
+        Ok(roles
+            .into_iter()
+            .filter(|role| keep(role))
+            .map(|role| {
+                let names = permissions.remove(&role.id).unwrap_or_default();
+                RoleView::new(role, names)
+            })
+            .collect())
     }
 }
 

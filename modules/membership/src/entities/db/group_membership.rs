@@ -251,7 +251,8 @@ impl Execute<PgSource> for MembershipGroupGrants {
     }
 }
 
-/// A direct membership, with the kind of its subject.
+/// A direct membership, with the kind and names of its subject and the
+/// group's names.
 #[derive(Debug, Clone)]
 pub struct GroupMembershipRow {
     pub group_id: GroupId,
@@ -263,6 +264,11 @@ pub struct GroupMembershipRow {
     pub valid_until: Option<PrimitiveDateTime>,
     /// UTC.
     pub created_at: PrimitiveDateTime,
+    pub group_slug: String,
+    pub group_name: String,
+    /// `None` while an invited member hasn't picked one.
+    pub username: Option<String>,
+    pub display_name: Option<String>,
 }
 
 /// A page of the direct memberships of `group`, whatever their windows,
@@ -276,7 +282,13 @@ pub struct ListGroupMembershipsPage {
 }
 
 impl Query for ListGroupMembershipsPage {
-    type Effect = (Read<GroupMembershipEntity>, Read<SubjectEntity>);
+    type Effect = (
+        Read<GroupMembershipEntity>,
+        Read<SubjectEntity>,
+        Read<GroupEntity>,
+        Read<MemberEntity>,
+        Read<ServiceAccountEntity>,
+    );
 }
 
 impl Execute<PgSource> for ListGroupMembershipsPage {
@@ -297,28 +309,31 @@ impl Execute<PgSource> for ListGroupMembershipsPage {
     }
 }
 
-/// Every direct membership of `subject`, whatever its window.
+/// Every direct membership of `subject`, whatever its window, by group ID.
 #[derive(Debug)]
 pub struct SubjectMemberships {
     pub subject: SubjectId,
 }
 
 impl Query for SubjectMemberships {
-    type Effect = Read<GroupMembershipEntity>;
+    type Effect = (
+        Read<GroupMembershipEntity>,
+        Read<SubjectEntity>,
+        Read<GroupEntity>,
+        Read<MemberEntity>,
+        Read<ServiceAccountEntity>,
+    );
 }
 
 impl Execute<PgSource> for SubjectMemberships {
-    type Output = Vec<GroupMembershipEntity>;
+    type Output = Vec<GroupMembershipRow>;
     type Error = sqlx::Error;
 
     #[tracing::instrument(skip_all, err)]
     async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
-        sqlx::query_as!(
-            GroupMembershipEntity,
-            r#"SELECT "group_id" AS "group_id: GroupId", "subject_id" AS "subject_id: SubjectId",
-                "valid_from", "valid_until", "created_at", "noticed_valid_until"
-            FROM "membership"."group_membership" WHERE "subject_id" = $1
-            ORDER BY "group_id""#,
+        sqlx::query_file_as!(
+            GroupMembershipRow,
+            "sql/subject_memberships.sql",
             self.subject as SubjectId,
         )
         .fetch_all(conn)

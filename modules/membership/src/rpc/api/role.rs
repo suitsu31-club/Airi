@@ -11,10 +11,10 @@ use crate::services::access::{
 use crate::services::resolver::PermissionResolver;
 use crate::services::role::{
     CreateRole, DeleteRole, GetEffectivePermissions, GetRole, GrantGroupRole,
-    GrantOrganizationRole, GroupGrantGuard, GroupGrantsGuard, ListGroupGrants,
-    ListOrganizationGrants, ListPermissions, ListRoles, ReadRolesGuard, RevokeGroupRole,
-    RevokeOrganizationRole, RoleService, SetGroupGrantWindow, SetOrganizationGrantWindow,
-    UpdateRole, VALID_ROLE_NAME, WriteRolesGuard,
+    GrantOrganizationRole, GroupGrantGuard, GroupGrantsGuard, ListGrantableGroupRoles,
+    ListGroupGrants, ListOrganizationGrants, ListPermissions, ListRoles, ListSubjectGrants,
+    ReadRolesGuard, RevokeGroupRole, RevokeOrganizationRole, RoleService, SetGroupGrantWindow,
+    SetOrganizationGrantWindow, UpdateRole, VALID_ROLE_NAME, WriteRolesGuard,
 };
 use app_protobuf::membership::api as pb;
 use app_protobuf::membership::api::role_service_server::RoleService as RoleApi;
@@ -385,5 +385,51 @@ impl RoleApi for RoleRpc {
             .process(GetEffectivePermissions { guard })
             .await?;
         Ok(Response::new(convert::effective_permissions(view)))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn list_subject_grants(
+        &self,
+        request: Request<pb::ListSubjectGrantsRequest>,
+    ) -> Result<Response<pb::ListSubjectGrantsResponse>, Status> {
+        let caller = base::rpc::caller(&request)?;
+        let subject = convert::subject(request.get_ref().subject.as_ref())?;
+        let guard = guard::<_, SelfOr<ReadRoles, SubjectObject>>(
+            &self.resolver,
+            caller,
+            SubjectObject(subject),
+        )
+        .await?;
+        let view = self.roles.process(ListSubjectGrants { guard }).await?;
+        Ok(Response::new(pb::ListSubjectGrantsResponse {
+            organization_grants: view
+                .organization
+                .into_iter()
+                .map(convert::organization_grant)
+                .collect(),
+            group_grants: view.group.into_iter().map(convert::group_grant).collect(),
+        }))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn list_grantable_group_roles(
+        &self,
+        request: Request<pb::ListGrantableGroupRolesRequest>,
+    ) -> Result<Response<pb::ListRolesResponse>, Status> {
+        let caller = base::rpc::caller(&request)?;
+        let group = convert::group_id(&request.get_ref().group_id)?;
+        let guard = guard::<_, OrgOrGroup<WriteGrants, WriteGroupGrants, GroupObject>>(
+            &self.resolver,
+            caller,
+            GroupObject(group),
+        )
+        .await?;
+        let roles = self
+            .roles
+            .process(ListGrantableGroupRoles { guard })
+            .await?;
+        Ok(Response::new(pb::ListRolesResponse {
+            roles: roles.into_iter().map(convert::role).collect(),
+        }))
     }
 }

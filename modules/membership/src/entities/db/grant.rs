@@ -6,8 +6,10 @@
 
 use crate::entities::db::group::{GroupEntity, GroupId};
 use crate::entities::db::group_membership::GroupMembershipEntity;
+use crate::entities::db::member::MemberEntity;
 use crate::entities::db::permission::PermissionName;
-use crate::entities::db::role::{RoleId, RoleKind, RolePermissionEntity};
+use crate::entities::db::role::{RoleEntity, RoleId, RoleKind, RolePermissionEntity};
+use crate::entities::db::service_account::ServiceAccountEntity;
 use crate::entities::db::subject::{SubjectEntity, SubjectId, SubjectKind};
 use sqlx::PgConnection;
 use time::PrimitiveDateTime;
@@ -606,6 +608,28 @@ impl Execute<PgSource> for GroupGrantsOfRole {
     }
 }
 
+/// A group grant with the kind and names of its subject and the names of its
+/// role and group.
+#[derive(Debug, Clone)]
+pub struct NamedGroupGrantRow {
+    pub id: Uuid,
+    pub role_id: RoleId,
+    pub group_id: GroupId,
+    pub subject_id: SubjectId,
+    pub subject_kind: SubjectKind,
+    /// UTC.
+    pub valid_from: Option<PrimitiveDateTime>,
+    /// UTC.
+    pub valid_until: Option<PrimitiveDateTime>,
+    /// UTC.
+    pub created_at: PrimitiveDateTime,
+    pub role_name: String,
+    pub group_name: String,
+    /// `None` while an invited member hasn't picked one.
+    pub username: Option<String>,
+    pub display_name: Option<String>,
+}
+
 /// One page of group grants, newest first, optionally only in `group` or
 /// of `subject`.
 #[derive(Debug)]
@@ -618,22 +642,85 @@ pub struct ListGroupGrants {
 }
 
 impl Query for ListGroupGrants {
-    type Effect = (Read<GroupRoleGrantEntity>, Read<SubjectEntity>);
+    type Effect = (
+        Read<GroupRoleGrantEntity>,
+        Read<SubjectEntity>,
+        Read<RoleEntity>,
+        Read<GroupEntity>,
+        Read<MemberEntity>,
+        Read<ServiceAccountEntity>,
+    );
 }
 
 impl Execute<PgSource> for ListGroupGrants {
-    type Output = Vec<GroupGrantRow>;
+    type Output = Vec<NamedGroupGrantRow>;
     type Error = sqlx::Error;
 
     #[tracing::instrument(skip_all, err)]
     async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
         sqlx::query_file_as!(
-            GroupGrantRow,
+            NamedGroupGrantRow,
             "sql/list_group_grants.sql",
             self.group as Option<GroupId>,
             self.subject as Option<SubjectId>,
             self.before,
             self.limit,
+        )
+        .fetch_all(conn)
+        .await
+    }
+}
+
+/// An organization grant with the names of its role and holding group.
+#[derive(Debug, Clone)]
+pub struct NamedOrganizationGrantRow {
+    pub id: Uuid,
+    pub role_id: RoleId,
+    pub role_name: String,
+    pub subject_id: Option<SubjectId>,
+    pub subject_kind: Option<SubjectKind>,
+    pub group_id: Option<GroupId>,
+    /// Set when a group holds it.
+    pub group_name: Option<String>,
+    /// UTC.
+    pub valid_from: Option<PrimitiveDateTime>,
+    /// UTC.
+    pub valid_until: Option<PrimitiveDateTime>,
+    /// UTC.
+    pub created_at: PrimitiveDateTime,
+}
+
+/// The organization grants `subject` holds, whatever their windows: those
+/// granted to it, and those granted to a group it counts as a member of at
+/// `now` (one of its memberships open at `now`, or a group above one).
+/// Newest first.
+#[derive(Debug)]
+pub struct ListSubjectOrganizationGrants {
+    pub subject: SubjectId,
+    /// UTC.
+    pub now: PrimitiveDateTime,
+}
+
+impl Query for ListSubjectOrganizationGrants {
+    type Effect = (
+        Read<OrganizationRoleGrantEntity>,
+        Read<RoleEntity>,
+        Read<GroupMembershipEntity>,
+        Read<GroupEntity>,
+    );
+}
+
+impl Execute<PgSource> for ListSubjectOrganizationGrants {
+    type Output = Vec<NamedOrganizationGrantRow>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        sqlx::query_file_as!(
+            NamedOrganizationGrantRow,
+            "sql/list_subject_organization_grants.sql",
+            self.subject as SubjectId,
+            self.now,
         )
         .fetch_all(conn)
         .await

@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package app.membership.api;
+
+// The site's settings (`@base/site_metadata`). Reading needs
+// `membership.site.read`; changing them `membership.site.write`.
+service SiteSettingsService {
+  rpc GetSiteSettings(GetSiteSettingsRequest) returns (SiteSettings);
+  // Replaces every setting. A new `web_origin` moves the web frontend and
+  // every link app-server mails.
+  rpc UpdateSiteSettings(UpdateSiteSettingsRequest) returns (SiteSettings);
+}
+
+enum RegisterMode {
+  REGISTER_MODE_UNSPECIFIED = 0;
+  // Public and individual invitations.
+  REGISTER_MODE_PUBLIC_AVAILABLE = 1;
+  // Individual invitations only.
+  REGISTER_MODE_ONLY_INVITED = 2;
+  // No invitations.
+  REGISTER_MODE_CLOSE = 3;
+}
+
+message SiteSettings {
+  string site_name = 1;
+  string site_description = 2;
+  RegisterMode register_mode = 3;
+  // A BCP 47 language tag.
+  string default_locale = 4;
+  // Scheme, host and non-default port, no path.
+  string web_origin = 5;
+}
+
+message GetSiteSettingsRequest {}
+
+message UpdateSiteSettingsRequest {
+  SiteSettings settings = 1;
+}

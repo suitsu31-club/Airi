@@ -5,9 +5,10 @@ use crate::entities::db::group::GroupId;
 use crate::permissions::{ReadGroups, WriteGroups};
 use crate::services::access::{Allowed, GroupObject, GroupSubjectObject, SelfOr, SubjectObject};
 use crate::services::group::{
-    AddGroupMember, CreateGroup, DeleteGroup, GetGroup, GroupMemberWrite, GroupRead, GroupService,
-    GroupWrite, ListGroupMembers, ListGroups, ListSubjectGroups, MoveGroup, ParentGuard,
-    ReadParentGuard, RemoveGroupMember, SetGroupMembershipWindow, UpdateGroup,
+    AddGroupMember, CreateGroup, DeleteGroup, FindGroupCandidate, GetGroup, GroupCandidateRead,
+    GroupMemberWrite, GroupRead, GroupService, GroupWrite, ListGroupMembers, ListGroups,
+    ListSubjectGroups, MoveGroup, ParentGuard, ReadParentGuard, RemoveGroupMember,
+    SetGroupMembershipWindow, UpdateGroup,
 };
 use crate::services::resolver::PermissionResolver;
 use crate::utils::text::{VALID_DISPLAY_NAME, VALID_GROUP_DESCRIPTION, VALID_USERNAME};
@@ -280,5 +281,22 @@ impl GroupApi for GroupRpc {
                 .map(|group| group.0.to_string())
                 .collect(),
         }))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn find_group_candidate(
+        &self,
+        request: Request<pb::FindGroupCandidateRequest>,
+    ) -> Result<Response<pb::GroupCandidate>, Status> {
+        let caller = base::rpc::caller(&request)?;
+        let req = request.into_inner();
+        let id = convert::group_id(&req.group_id)?;
+        let username = convert::verified(&VALID_USERNAME, req.username)?;
+        let guard = guard::<_, GroupCandidateRead>(&self.resolver, caller, GroupObject(id)).await?;
+        let member = self
+            .groups
+            .process(FindGroupCandidate { guard, username })
+            .await?;
+        Ok(Response::new(convert::group_candidate(member)))
     }
 }

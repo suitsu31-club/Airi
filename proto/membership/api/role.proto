@@ -29,6 +29,15 @@ service RoleService {
   rpc ListGroupGrants(ListGroupGrantsRequest) returns (ListGroupGrantsResponse);
   // Needs `membership.roles.read`, or the caller is the subject.
   rpc GetEffectivePermissions(GetEffectivePermissionsRequest) returns (EffectivePermissions);
+  // The subject's grants with role names: organization grants held directly
+  // or through a group it is a member of now (or one above it), and its
+  // group grants, whatever their windows. Needs `membership.roles.read`, or
+  // the caller is the subject.
+  rpc ListSubjectGrants(ListSubjectGrantsRequest) returns (ListSubjectGrantsResponse);
+  // The group-scoped roles that may be granted in the group: needs
+  // `membership.grants.write`, or `membership.group.grants.write` on the
+  // group or a group above it.
+  rpc ListGrantableGroupRoles(ListGrantableGroupRolesRequest) returns (ListRolesResponse);
 }
 
 enum Scope {
@@ -81,6 +90,10 @@ message OrganizationGrant {
   }
   Window window = 5;
   google.protobuf.Timestamp created_at = 6;
+  // Set by ListSubjectGrants.
+  optional string role_name = 7;
+  // The holding group's name, when a group holds it.
+  optional string group_name = 8;
 }
 
 // A group-scoped role held by a direct member of `group_id`, covering that
@@ -92,6 +105,13 @@ message GroupGrant {
   Subject subject = 4;
   Window window = 5;
   google.protobuf.Timestamp created_at = 6;
+  // Set by ListGroupGrants and ListSubjectGrants; unset in the replies of the
+  // writes.
+  optional string role_name = 7;
+  optional string group_name = 8;
+  // The subject's names; unset while an invited member hasn't picked them.
+  optional string username = 9;
+  optional string display_name = 10;
 }
 
 message GroupPermissions {
@@ -196,4 +216,17 @@ message ListGroupGrantsResponse {
 
 message GetEffectivePermissionsRequest {
   Subject subject = 1;
+}
+
+message ListSubjectGrantsRequest {
+  Subject subject = 1;
+}
+
+message ListSubjectGrantsResponse {
+  repeated OrganizationGrant organization_grants = 1;
+  repeated GroupGrant group_grants = 2;
+}
+
+message ListGrantableGroupRolesRequest {
+  string group_id = 1;
 }
