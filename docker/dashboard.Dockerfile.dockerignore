@@ -1,0 +1,11 @@
+# Only the Bun workspace, without installed or generated files.
+*
+!package.json
+!bun.lock
+!typescript
+**/node_modules
+**/*.tsbuildinfo
+typescript/dashboard/build
+typescript/dashboard/.svelte-kit
+typescript/dashboard/src/lib/paraglide
+typescript/dashboard/project.inlang/cache

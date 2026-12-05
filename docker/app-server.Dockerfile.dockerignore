@@ -1,0 +1,11 @@
+# Only what `cargo build` reads.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!.sqlx
+!bin
+!lib
+!modules
+!proto
+!migrations

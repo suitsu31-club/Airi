@@ -80,6 +80,35 @@ docker compose -f compose.test.yaml down     # discards every database and topic
 the test database starts empty, and `#[sqlx::test]` migrates a fresh database
 for each test.
 
+## Container images
+
+[`docker/`](docker) builds two images, both distroless on Debian 13's glibc
+and running as a non-root user. Build them from the repository root:
+
+```sh
+docker build -f docker/app-server.Dockerfile -t airi-app-server .
+docker build -f docker/dashboard.Dockerfile -t airi-dashboard .
+```
+
+| Image | Runs | Ports |
+|---|---|---|
+| `airi-app-server` | `app-server`; `manage-tool` is beside it | 50051 gRPC `api`, 50052 gRPC `edge`, 8000 HTTP, 8080 health |
+| `airi-dashboard` | the SvelteKit web app on Bun | 3000 (`PORT`) |
+
+Both are configured through the environment their binaries read:
+[`app-server`](bin/app-server/README.md#settings) and
+[the dashboard](typescript/dashboard/README.md#environment). Run
+`manage-tool` by naming it after the image:
+
+```sh
+docker run --rm -e DATABASE_URL=... airi-app-server manage-tool migrate up
+```
+
+The `edge` listener binds to loopback by default. When the dashboard runs in
+another container, set `GRPC_EDGE_LISTEN=0.0.0.0:50052` on `app-server`, keep
+that port off the public network, and point the dashboard's `GRPC_EDGE_URL`
+and `GRPC_API_URL` at it.
+
 ## Extending
 
 Read [`AGENTS.md`](AGENTS.md) before adding code. It describes the module
