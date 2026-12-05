@@ -207,11 +207,18 @@ async fn lists_by_filter_newest_first(pool: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn records_each_config_change(pool: PgPool) {
     let db = db(pool);
-    for seconds in [60, 120] {
+    let member = Uuid::now_v7();
+    let credential = Uuid::now_v7();
+    // The operator's CLI first, then a member: newest first below.
+    for (seconds, actor) in [
+        (60, None),
+        (120, Some((Subject::Member(member), credential))),
+    ] {
         db.process(UpsertModuleConfig {
             value: AuditConfig {
                 delete_records_older_than: seconds,
             },
+            actor,
         })
         .await
         .unwrap();
@@ -225,12 +232,15 @@ async fn records_each_config_change(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(records.len(), 2, "one record per change");
-    for record in records {
+    for record in &records {
         assert_eq!(record.action, "base.config.changed");
         assert_eq!(record.details, json!({"key": "@base/audit"}));
-        assert_eq!(record.actor, None);
         assert_eq!(record.subject, None);
     }
+    assert_eq!(records[0].actor, Some(Subject::Member(member)));
+    assert_eq!(records[0].credential_id, Some(credential));
+    assert_eq!(records[1].actor, None);
+    assert_eq!(records[1].credential_id, None);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

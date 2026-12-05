@@ -1,6 +1,6 @@
 //! The `base.module_config` table: one JSON value per [`ModuleConfig`] key.
 
-use super::audit_record::AuditRecordEntity;
+use super::audit_record::{AuditRecordEntity, kind};
 use sqlx::PgConnection;
 use sqlx::types::Json;
 use std::marker::PhantomData;
@@ -75,9 +75,12 @@ impl<T: ModuleConfig> Execute<PgSource> for FindModuleConfig<T> {
 
 /// Insert or replace the stored value of `T`, and record the change in the
 /// audit log (`base.config.changed`, with the key) in the same statement.
-/// The record names no actor, and not the value, which may hold a secret.
+/// The record names the actor when there is one, and not the value, which
+/// may hold a secret.
 pub struct UpsertModuleConfig<T: ModuleConfig> {
     pub value: T,
+    /// Who changed it and with which credential; `None` for an operator's CLI.
+    pub actor: Option<(rebac::Subject, Uuid)>,
 }
 
 impl<T: ModuleConfig> Query for UpsertModuleConfig<T> {
@@ -96,6 +99,9 @@ impl<T: ModuleConfig> Execute<PgSource> for UpsertModuleConfig<T> {
             key,
             Json(&self.value) as _,
             Uuid::now_v7(),
+            self.actor.map(|(s, _)| s.id()),
+            self.actor.map(|(s, _)| kind(s)),
+            self.actor.map(|(_, c)| c),
         )
         .execute(conn)
         .await?;

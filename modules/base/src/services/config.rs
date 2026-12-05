@@ -38,6 +38,8 @@ impl<T: ModuleConfig> Default for LoadConfig<T> {
 /// Store `value` as the current value of `T`.
 pub struct UpdateConfig<T: ModuleConfig> {
     pub value: T,
+    /// Who changed it; `None` for an operator's CLI.
+    pub by: Option<rebac::Caller>,
 }
 
 /// Reads configuration. PostgreSQL is only read on a cache miss, so it may be
@@ -103,7 +105,10 @@ impl<T: ModuleConfig> Processor<UpdateConfig<T>> for ConfigUpdater {
         tracing::Span::current().record("key", key.as_str());
 
         self.pg
-            .process(UpsertModuleConfig { value: input.value })
+            .process(UpsertModuleConfig {
+                value: input.value,
+                actor: input.by.as_ref().map(|c| (c.subject(), c.credential())),
+            })
             .await?;
         self.redis.process(MODULE_CONFIG_CACHE.remove(&key)).await?;
         Ok(())
@@ -174,6 +179,6 @@ fn get_json<T: ModuleConfig>(pg: &Db<PgSource, ReadOnly>) -> ErasedOp<'_, serde_
 fn set_json<'a, T: ModuleConfig>(updater: &'a ConfigUpdater, json: &'a str) -> ErasedOp<'a, ()> {
     Box::pin(async move {
         let value: T = serde_json::from_str(json).map_err(DeserializeError::from)?;
-        updater.process(UpdateConfig { value }).await
+        updater.process(UpdateConfig { value, by: None }).await
     })
 }

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH \"upserted\" AS (\n    INSERT INTO \"base\".\"module_config\" (\"key\", \"value\")\n    VALUES ($1, $2)\n    ON CONFLICT (\"key\") DO UPDATE\n    SET \"value\" = EXCLUDED.\"value\",\n        \"last_updated_at\" = now() AT TIME ZONE 'UTC'\n    RETURNING \"key\", \"last_updated_at\"\n)\nINSERT INTO \"base\".\"audit_record\" (\"id\", \"occurred_at\", \"action\", \"actor_id\", \"actor_kind\", \"credential_id\", \"details\")\nSELECT $3, \"last_updated_at\", 'base.config.changed', $4, $5, $6, jsonb_build_object('key', \"key\")\nFROM \"upserted\"\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af5e46b9b2779641e9cb26e7b47576d9f1cc49a62d15a3555575aa2dc0ca597e"
+}

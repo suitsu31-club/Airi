@@ -526,6 +526,7 @@ async fn env(pool: PgPool) -> Env {
                 site_register_mode: RegisterMode::PublicAvailable,
                 ..SiteMetadataConfig::default()
             },
+            by: None,
         })
         .await
         .unwrap();
