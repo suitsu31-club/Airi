@@ -19,6 +19,15 @@
 //! [`EdgeAuth`] is the only reader of the forwarded keys, and handlers get
 //! them from [`client`]. On any other listener nothing reads them and
 //! [`client`] fails, so no client can state its own address.
+//!
+//! `base`'s own `edge` services (`app.base.edge`):
+//!
+//! - [`SiteRpc`] — `SiteService`: the site's name, description and web
+//!   origin.
+
+mod site;
+
+pub use site::SiteRpc;
 
 use std::net::IpAddr;
 use tonic::metadata::MetadataMap;

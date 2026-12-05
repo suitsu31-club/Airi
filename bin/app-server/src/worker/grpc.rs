@@ -35,6 +35,7 @@ use app_protobuf::auth::edge::password_sign_in_service_server::PasswordSignInSer
 use app_protobuf::auth::edge::sign_in_service_server::SignInServiceServer;
 use app_protobuf::auth::edge::totp_sign_in_service_server::TotpSignInServiceServer;
 use app_protobuf::auth::edge::upstream_sign_in_service_server::UpstreamSignInServiceServer;
+use app_protobuf::base::edge::site_service_server::SiteServiceServer;
 use app_protobuf::connection::api::application_service_server::ApplicationServiceServer;
 use app_protobuf::connection::api::signing_key_service_server::SigningKeyServiceServer;
 use app_protobuf::connection::edge::authorization_service_server::AuthorizationServiceServer;
@@ -67,7 +68,8 @@ use auth::services::sign_in::SignInService;
 use auth::services::totp::TotpService;
 use auth::services::upstream::UpstreamService;
 use auth::services::upstream::provider::UpstreamProviderService;
-use base::rpc::edge::EdgeAuth;
+use base::rpc::edge::{EdgeAuth, SiteRpc};
+use base::services::config::ConfigLoader;
 use connection::rpc::api::{ApplicationRpc, SigningKeyRpc};
 use connection::rpc::edge::AuthorizationEdgeRpc;
 use connection::services::application::ApplicationService;
@@ -285,6 +287,10 @@ fn edge_router(services: &Services, health: &HealthCheck, auth: EdgeAuth) -> Rou
     let (_, register) = services
         .clone()
         .compose_grpc_service(|_| health.grpc_service())
+        // base
+        .compose_grpc_service(|s| {
+            SiteServiceServer::new(SiteRpc::new(s.provide::<ConfigLoader, _>().clone()))
+        })
         // membership
         .compose_grpc_service(|s| {
             InvitationEdgeServiceServer::new(InvitationEdgeRpc::new(
