@@ -4,10 +4,12 @@
 //! state of the sign-in flow ([`sign_in`]); passkey ceremonies waiting for
 //! the authenticator ([`passkey`]); TOTP enrolments waiting for their
 //! confirmation code ([`totp`]); mailed codes and links waiting to be
-//! used ([`email_code`]); and authorizations waiting for an upstream
+//! used ([`email_code`]); enrolment links for invited members
+//! ([`enrolment_link`]); and authorizations waiting for an upstream
 //! provider's callback ([`upstream`]).
 
 pub mod email_code;
+pub mod enrolment_link;
 pub mod passkey;
 pub mod secret;
 pub mod session;

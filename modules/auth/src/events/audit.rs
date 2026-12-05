@@ -112,3 +112,7 @@ pub const UPSTREAM_PROVIDER_UPDATED: AuditAction =
 /// `provider_id`.
 pub const UPSTREAM_PROVIDER_DELETED: AuditAction =
     AuditAction::new("auth.upstream_provider.deleted");
+
+/// An invited member was issued an enrolment link. Actor: the caller;
+/// subject: the member. Details: `expires_at_unix_ms`.
+pub const ENROLMENT_LINK_ISSUED: AuditAction = AuditAction::new("auth.enrolment_link.issued");

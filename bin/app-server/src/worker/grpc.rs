@@ -23,10 +23,12 @@ use crate::settings::Settings;
 use anyhow::Context;
 use app_protobuf::auth::api::audit_service_server::AuditServiceServer;
 use app_protobuf::auth::api::contact_verification_service_server::ContactVerificationServiceServer;
+use app_protobuf::auth::api::enrolment_link_service_server::EnrolmentLinkServiceServer;
 use app_protobuf::auth::api::passkey_service_server::PasskeyServiceServer;
 use app_protobuf::auth::api::password_service_server::PasswordServiceServer;
 use app_protobuf::auth::api::service_account_secret_service_server::ServiceAccountSecretServiceServer;
 use app_protobuf::auth::api::session_service_server::SessionServiceServer;
+use app_protobuf::auth::api::sign_in_settings_service_server::SignInSettingsServiceServer;
 use app_protobuf::auth::api::totp_service_server::TotpServiceServer;
 use app_protobuf::auth::api::upstream_identity_service_server::UpstreamIdentityServiceServer;
 use app_protobuf::auth::api::upstream_provider_service_server::UpstreamProviderServiceServer;
@@ -53,8 +55,9 @@ use app_protobuf::membership::edge::invitation_service_server::InvitationService
 use app_protobuf::notification::api::inbox_service_server::InboxServiceServer;
 use app_protobuf::notification::api::preference_service_server::PreferenceServiceServer;
 use auth::rpc::api::{
-    AuditRpc, ContactVerificationRpc, PasskeyRpc, PasswordRpc, ServiceAccountSecretRpc, SessionRpc,
-    TotpRpc, UpstreamIdentityRpc, UpstreamProviderRpc,
+    AuditRpc, ContactVerificationRpc, EnrolmentLinkRpc, PasskeyRpc, PasswordRpc,
+    ServiceAccountSecretRpc, SessionRpc, SignInSettingsRpc, TotpRpc, UpstreamIdentityRpc,
+    UpstreamProviderRpc,
 };
 use auth::rpc::edge::{
     EmailCodeSignInRpc, PasskeySignInRpc, PasswordSignInRpc, SignInRpc, TotpSignInRpc,
@@ -68,6 +71,7 @@ use auth::services::passkey::PasskeyService;
 use auth::services::password::PasswordService;
 use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
+use auth::services::settings::SignInSettingsService;
 use auth::services::sign_in::SignInService;
 use auth::services::totp::TotpService;
 use auth::services::upstream::UpstreamService;
@@ -260,6 +264,18 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
         .compose_grpc_service(|s| {
             AuditServiceServer::new(AuditRpc::new(
                 s.provide::<AuditService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            EnrolmentLinkServiceServer::new(EnrolmentLinkRpc::new(
+                s.provide::<SignInService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            SignInSettingsServiceServer::new(SignInSettingsRpc::new(
+                s.provide::<SignInSettingsService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })

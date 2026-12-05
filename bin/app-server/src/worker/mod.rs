@@ -30,6 +30,7 @@ use auth::services::passkey::PasskeyService;
 use auth::services::password::PasswordService;
 use auth::services::secret::ServiceAccountSecretService;
 use auth::services::session::SessionService;
+use auth::services::settings::SignInSettingsService;
 use auth::services::sign_in::SignInService;
 use auth::services::totp::TotpService;
 use auth::services::upstream::UpstreamService;
@@ -136,6 +137,7 @@ pub type Services = registry![
     ClientSecretService,
     ApplicationService,
     // auth
+    SignInSettingsService,
     AuditService,
     UpstreamProviderService,
     UpstreamService,
@@ -406,6 +408,14 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         )
     })
     .compose_subservice(|s| AuditService::new(s.provide::<Db<PgSource, ReadOnly>, _>().clone()))
+    .compose_subservice(|s| {
+        SignInSettingsService::new(
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<ConfigUpdater, _>().clone(),
+            s.provide::<MembershipQueryService, _>().clone(),
+            s.provide::<PermissionResolver, _>().clone(),
+        )
+    })
     // connection
     .compose_subservice(|s| {
         ApplicationService::new(

@@ -1,6 +1,7 @@
 //! Bearer tokens: a session token, a service-account secret, the ID of a
-//! sign-in flow, the token of an emailed link, or the `state` of an
-//! upstream authorization and the cookie binding it to its browser.
+//! sign-in flow, the token of an emailed link, the token of an enrolment
+//! link, or the `state` of an upstream authorization and the cookie binding
+//! it to its browser.
 //!
 //! A token is its kind's prefix and 32 random bytes in unpadded base64url
 //! (43 characters). Only the [`TokenHash`] of the whole string is stored.
@@ -16,6 +17,8 @@ pub const SERVICE_SECRET_PREFIX: &str = "svc_";
 pub const FLOW_PREFIX: &str = "flw_";
 /// The prefix of the token an emailed link holds.
 pub const MAGIC_LINK_PREFIX: &str = "mln_";
+/// The prefix of the token an enrolment link holds.
+pub const ENROLMENT_LINK_PREFIX: &str = "enl_";
 /// The prefix of the `state` an upstream authorization request carries.
 pub const UPSTREAM_STATE_PREFIX: &str = "ust_";
 /// The prefix of the browser binding of an upstream authorization.

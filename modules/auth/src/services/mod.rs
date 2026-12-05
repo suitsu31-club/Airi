@@ -7,7 +7,8 @@
 //! addresses ([`email_code`]); and accounts at upstream providers, with the
 //! providers an administrator configures ([`upstream`]). An invited
 //! member's first credential activates it ([`enrolment`]). The audit log
-//! is read through [`audit`].
+//! is read through [`audit`]; administrators change the sign-in policy and
+//! session lifetimes through [`settings`].
 //!
 //! A member changes its credentials only after authenticating within
 //! [`STEP_UP_MAX_AGE_SECS`] ([`SteppedUpGuard`]); reading them needs only
@@ -21,6 +22,7 @@ pub mod passkey;
 pub mod password;
 pub mod secret;
 pub mod session;
+pub mod settings;
 pub mod sign_in;
 pub mod totp;
 pub mod upstream;

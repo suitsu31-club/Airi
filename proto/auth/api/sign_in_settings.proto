@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package app.auth.api;
+
+import "auth/api/session.proto";
+
+// `@auth/policy`, `@auth/session`, and `@auth/upstream`'s redirect URI
+// (read-only). Reading needs `auth.settings.read`; updates need
+// `auth.settings.write`. An update replaces the whole part it names.
+service SignInSettingsService {
+  rpc GetSignInSettings(GetSignInSettingsRequest) returns (SignInSettings);
+  // INVALID_ARGUMENT: a method UNSPECIFIED, SERVICE_SECRET or listed twice;
+  // no method begins a sign-in or enrols a first credential; a second
+  // factor is required (globally or by role) but none is listed;
+  // `require_second_factor` without PASSKEY; a role ID malformed or naming
+  // no role. PERMISSION_DENIED also when changing `permit_root_sign_in`
+  // without holding root.
+  rpc UpdateSignInPolicy(UpdateSignInPolicyRequest) returns (SignInSettings);
+  // INVALID_ARGUMENT unless 60 <= idle_lifetime_secs <= absolute_lifetime_secs.
+  rpc UpdateSessionLifetimes(UpdateSessionLifetimesRequest) returns (SignInSettings);
+}
+
+message SignInPolicy {
+  bool permit_root_sign_in = 1;
+  repeated AuthMethod methods = 2;
+  bool require_second_factor = 3;
+  repeated string second_factor_role_ids = 4;
+}
+
+message SessionLifetimes {
+  uint32 idle_lifetime_secs = 1;
+  uint32 absolute_lifetime_secs = 2;
+}
+
+message SignInSettings {
+  SignInPolicy policy = 1;
+  SessionLifetimes session = 2;
+  string upstream_redirect_uri = 3;
+}
+
+message GetSignInSettingsRequest {}
+
+message UpdateSignInPolicyRequest {
+  SignInPolicy policy = 1;
+}
+
+message UpdateSessionLifetimesRequest {
+  SessionLifetimes session = 1;
+}

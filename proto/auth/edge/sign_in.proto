@@ -47,6 +47,12 @@ service SignInService {
   // Needs `x-client-ip`. NOT_FOUND: no such member. INVALID_ARGUMENT: the
   // member is not invited, or a bad `return_to`.
   rpc StartEnrolment(StartEnrolmentRequest) returns (StartEnrolmentResponse);
+  // As StartEnrolment, for the member of an enrolment link
+  // (app.auth.api.EnrolmentLinkService); the link is used up once the flow
+  // begins. Needs `x-client-ip`. NOT_FOUND: an unknown, used or expired
+  // link. INVALID_ARGUMENT: the member is no longer invited, or a bad
+  // `return_to`.
+  rpc StartEnrolmentFromLink(StartEnrolmentFromLinkRequest) returns (StartEnrolmentResponse);
   // The enrolment a flow began with. INVALID_ARGUMENT for a flow that
   // enrols nobody.
   rpc GetEnrolment(GetEnrolmentRequest) returns (Enrolment);
@@ -113,6 +119,11 @@ message CompleteSignInResponse {
 message StartEnrolmentRequest {
   string member_id = 1;
   // As in StartSignInRequest.
+  optional string return_to = 2;
+}
+
+message StartEnrolmentFromLinkRequest {
+  string link = 1;
   optional string return_to = 2;
 }
 

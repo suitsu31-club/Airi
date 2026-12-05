@@ -13,6 +13,9 @@ pub const PERMISSIONS: &[PermissionSpec] = &[
     PermissionSpec::of::<ReadUpstreamProviders>(),
     PermissionSpec::of::<WriteUpstreamProviders>(),
     PermissionSpec::of::<ReadAuditLog>(),
+    PermissionSpec::of::<WriteEnrolmentLinks>(),
+    PermissionSpec::of::<ReadSignInSettings>(),
+    PermissionSpec::of::<WriteSignInSettings>(),
 ];
 
 /// A unit type implementing [`Permission`], documented with its description.
@@ -87,4 +90,28 @@ permission!(
     Read,
     IdentityAdmin,
     "Read the audit log of every module."
+);
+permission!(
+    WriteEnrolmentLinks,
+    "auth.enrolment_links.write",
+    Organization,
+    Write,
+    IdentityAdmin,
+    "Issue an invited member a link to enrol its first credential."
+);
+permission!(
+    ReadSignInSettings,
+    "auth.settings.read",
+    Organization,
+    Read,
+    IdentityAdmin,
+    "Read the sign-in policy and session lifetimes."
+);
+permission!(
+    WriteSignInSettings,
+    "auth.settings.write",
+    Organization,
+    Write,
+    IdentityAdmin,
+    "Change the sign-in policy and session lifetimes."
 );
