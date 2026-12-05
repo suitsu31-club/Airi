@@ -20,7 +20,7 @@
 	<Card.Header>
 		<Card.Title><h1>{m.sign_in_title()}</h1></Card.Title>
 	</Card.Header>
-	<Card.Content class="flex flex-col gap-6">
+	<Card.Content class="flex flex-col gap-6" onsubmitcapture={() => (clientError = null)}>
 		{#if data.expired}
 			<Alert.Root><Alert.Description>{m.sign_in_expired()}</Alert.Description></Alert.Root>
 		{/if}
