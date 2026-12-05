@@ -22,10 +22,28 @@ const handleSession: Handle = async ({ event, resolve }) => {
 	return resolve(event);
 };
 
+/**
+ * Headers for every response SvelteKit renders. The content security policy
+ * is `csp` in vite.config.ts, where SvelteKit can add its script nonce.
+ */
+const handleSecurityHeaders: Handle = async ({ event, resolve }) => {
+	const response = await resolve(event);
+	response.headers.set('x-content-type-options', 'nosniff');
+	response.headers.set('x-frame-options', 'DENY');
+	// Not `no-referrer`: browsers then send `Origin: null` with same-origin
+	// form posts, and SvelteKit's CSRF check rejects them.
+	response.headers.set('referrer-policy', 'same-origin');
+	response.headers.set('cross-origin-opener-policy', 'same-origin');
+	if (event.url.protocol === 'https:') {
+		response.headers.set('strict-transport-security', 'max-age=63072000');
+	}
+	return response;
+};
+
 const handleParaglide: Handle = ({ event, resolve }) => paraglideMiddleware(event.request, ({ request, locale }) => {
 	return resolve({ ...event, request }, {
 		transformPageChunk: ({ html }) => html.replace('%paraglide.lang%', locale).replace('%paraglide.dir%', getTextDirection(locale))
 	});
 });
 
-export const handle: Handle = sequence(handleSession, handleParaglide);
+export const handle: Handle = sequence(handleSecurityHeaders, handleSession, handleParaglide);

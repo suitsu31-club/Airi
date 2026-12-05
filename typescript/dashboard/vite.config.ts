@@ -18,6 +18,26 @@ export default defineConfig({
 				experimental: { async: true }
 			},
 			adapter: adapter(),
+			// SvelteKit adds a per-response nonce for its own bootstrap script, so
+			// no inline script runs without one. In dev it also allows inline
+			// <style>, which Vite injects.
+			csp: {
+				mode: 'auto',
+				directives: {
+					'default-src': ['self'],
+					'script-src': ['self'],
+					'style-src': ['self'],
+					// Style attributes: app.html's wrapper and shadcn-svelte components
+					// render them. They cannot run script.
+					'style-src-attr': ['unsafe-inline'],
+					'object-src': ['none'],
+					'base-uri': ['self'],
+					'frame-ancestors': ['none']
+					// No `form-action`: browsers apply it to the redirect after a
+					// submission, and the consent page (#45) redirects to the relying
+					// party's origin.
+				}
+			},
 			experimental: { remoteFunctions: true }
 		}),
 
