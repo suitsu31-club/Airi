@@ -1,0 +1,19 @@
+{
+  "name": "grpc-client",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "type": "module",
+  "description": "The web server's gRPC connection to app-server: channels, edge credentials, and gRPC-status-to-HTTP mapping.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsc"
+  },
+  "dependencies": {
+    "nice-grpc": "^2.2.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
+}
