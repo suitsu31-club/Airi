@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title" xmlns:c2pa="http://c2pa.org/manifest">
+  <title id="title">Mint ice cream logo</title>
+  <style>
+    .mint  { fill: oklch(0.6 0.0776 172.54); }
+    .light { stroke: oklch(0.8 0.06 172.54); }
+    .dark  { fill: oklch(0.48 0.07 172.54); }
+    .cone  { fill: oklch(0.82 0.09 75); }
+    .waffle{ stroke: oklch(0.66 0.1 65); }
+    .chip  { fill: oklch(0.33 0.05 40); }
+  </style>
+  <defs>
+    <clipPath id="coneClip">
+      <path d="M160 268 L352 268 L268 452 Q256 476 244 452 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Cone -->
+  <path class="cone" fill="#e7bc81" d="M160 268 L352 268 L268 452 Q256 476 244 452 Z"/>
+  <g clip-path="url(#coneClip)" class="waffle" stroke="#bc854d" stroke-width="8" stroke-linecap="round">
+    <path d="M120 250 L340 470 M160 250 L380 470 M200 250 L420 470 M240 250 L460 470 M80 250 L300 470 M40 250 L260 470"/>
+    <path d="M392 250 L172 470 M352 250 L132 470 M312 250 L92 470 M272 250 L52 470 M432 250 L212 470 M472 250 L252 470"/>
+  </g>
+
+  <!-- Scoop shadow (offset copy for depth) -->
+  <path class="dark" fill="#2d6a59" d="
+    M136 258 C136 176 190 112 256 112 C322 112 376 176 376 258
+    C376 278 366 288 352 288 L340 288 C330 288 326 296 326 306 L326 324
+    C326 336 310 336 310 324 L310 304 C310 296 304 290 296 290 L232 290
+    C222 290 218 298 218 308 L218 338 C218 352 198 352 198 338 L198 304
+    C198 296 192 290 184 290 L160 288 C146 288 136 278 136 258 Z"/>
+
+  <!-- Scoop -->
+  <path class="mint" fill="#4a8f7b" d="
+    M136 250 C136 168 190 104 256 104 C322 104 376 168 376 250
+    C376 270 366 280 352 280 L340 280 C330 280 326 288 326 298 L326 316
+    C326 328 310 328 310 316 L310 296 C310 288 304 282 296 282 L232 282
+    C222 282 218 290 218 300 L218 330 C218 344 198 344 198 330 L198 296
+    C198 288 192 282 184 282 L160 280 C146 280 136 270 136 250 Z"/>
+
+  <!-- Highlight -->
+  <path class="light" stroke="#96cbba" fill="none" stroke-width="14" stroke-linecap="round"
+        d="M170 214 C172 172 198 140 234 128"/>
+
+  <!-- Chocolate chips -->
+  <g class="chip" fill="#4b2c21">
+    <rect x="206" y="160" width="20" height="13" rx="5" transform="rotate(-20 216 166)"/>
+    <rect x="282" y="144" width="18" height="12" rx="5" transform="rotate(25 291 150)"/>
+    <rect x="318" y="208" width="20" height="13" rx="5" transform="rotate(-35 328 214)"/>
+    <rect x="248" y="220" width="18" height="12" rx="5" transform="rotate(15 257 226)"/>
+    <rect x="180" y="236" width="16" height="11" rx="5" transform="rotate(40 188 241)"/>
+    <rect x="290" y="250" width="16" height="11" rx="5" transform="rotate(-10 298 255)"/>
+  </g>
+</svg>
