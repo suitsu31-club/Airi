@@ -20,7 +20,7 @@
 		<Card.Title><h1>{m.enrol_title()}</h1></Card.Title>
 		<Card.Description>{m.enrol_description()}</Card.Description>
 	</Card.Header>
-	<Card.Content class="flex flex-col gap-6">
+	<Card.Content class="flex flex-col gap-6" onsubmitcapture={() => (clientError = null)}>
 		<FormAlert form={clientError ?? form} />
 
 		<form method="POST" action="?/names" use:enhance={() => ({ update }) => update({ reset: false })}>

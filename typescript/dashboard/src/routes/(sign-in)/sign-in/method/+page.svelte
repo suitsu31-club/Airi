@@ -25,7 +25,7 @@
 	<Card.Header>
 		<Card.Title><h1>{m.method_title()}</h1></Card.Title>
 	</Card.Header>
-	<Card.Content class="flex flex-col gap-6">
+	<Card.Content class="flex flex-col gap-6" onsubmitcapture={() => (clientError = null)}>
 		<FormAlert form={clientError ?? form} />
 		{#each sections as section, index (section)}
 			{#if index > 0}

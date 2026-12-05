@@ -22,7 +22,8 @@
 		mode: 'sign-in' | 'enrol';
 		autofill?: boolean;
 		label: string;
-		onerror: (e: FormError) => void;
+		/** A failure of the ceremony itself, or `null` when a new one starts. */
+		onerror: (e: FormError | null) => void;
 	} = $props();
 
 	let hydrated = $state(false);
@@ -50,6 +51,7 @@
 		conditional?.abort();
 		conditional = null;
 		busy = true;
+		onerror(null);
 		try {
 			await ceremony(undefined, new AbortController().signal);
 		} catch {

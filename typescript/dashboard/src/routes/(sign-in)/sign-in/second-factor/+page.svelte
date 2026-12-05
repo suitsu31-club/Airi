@@ -19,7 +19,7 @@
 		<Card.Title><h1>{m.second_factor_title()}</h1></Card.Title>
 		<Card.Description>{m.second_factor_description()}</Card.Description>
 	</Card.Header>
-	<Card.Content class="flex flex-col gap-6">
+	<Card.Content class="flex flex-col gap-6" onsubmitcapture={() => (clientError = null)}>
 		<FormAlert form={clientError ?? form} />
 		{#each data.methods as method, index (method)}
 			{#if index > 0}
