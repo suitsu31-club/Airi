@@ -94,7 +94,7 @@
 									<Item.Title>{consent.applicationName}</Item.Title>
 									{#if consent.grantedAt}
 										<Item.Description>
-											{m.apps_granted()}: {formatDate(consent.grantedAt)}
+											{m.apps_granted_on({ date: formatDate(consent.grantedAt) })}
 										</Item.Description>
 									{/if}
 									<div class="flex flex-wrap gap-1">

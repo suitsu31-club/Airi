@@ -78,11 +78,12 @@
 	});
 
 	const recoveryCodes = $derived(form?.recoveryCodes ?? null);
-</script>
 
-{#snippet when(date: Date | null)}
-	{date ? formatDate(date) : m.security_never()}
-{/snippet}
+	/** `date` for the reader, or that it never happened. */
+	function whenText(date: Date | null): string {
+		return date ? formatDate(date) : m.security_never();
+	}
+</script>
 
 {#snippet rows(count: number)}
 	<div class="flex flex-col gap-2.5">
@@ -137,8 +138,7 @@
 											{#if passkey.synced}<Badge variant="secondary">{m.security_passkey_synced()}</Badge>{/if}
 										</Item.Title>
 										<Item.Description>
-											{m.created_at()}: {@render when(passkey.createdAt)} · {m.security_last_used()}:
-											{@render when(passkey.lastUsedAt)}
+											{m.security_passkey_meta({ created: whenText(passkey.createdAt), lastUsed: whenText(passkey.lastUsedAt) })}
 										</Item.Description>
 									</Item.Content>
 									<Item.Actions>
@@ -332,8 +332,10 @@
 											<Item.Description>{identity.label}</Item.Description>
 										{/if}
 										<Item.Description>
-											{m.security_upstream_linked_at()}: {@render when(identity.createdAt)} · {m.security_last_used()}:
-											{@render when(identity.lastUsedAt)}
+											{m.security_upstream_meta({
+												linked: whenText(identity.createdAt),
+												lastUsed: whenText(identity.lastUsedAt)
+											})}
 										</Item.Description>
 									</Item.Content>
 									<Item.Actions>
