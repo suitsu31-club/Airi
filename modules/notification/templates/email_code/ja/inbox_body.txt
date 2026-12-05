@@ -1,0 +1,1 @@
+{% if kind.verifies_address %}{{ cx.site_name }} のメールアドレスを確認するコードを、そのアドレスに送信しました。{% else %}{{ cx.site_name }} へのサインインに使うコードをメールで送信しました。{% endif %}{{ kind.expires_at }} まで有効です。

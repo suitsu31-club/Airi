@@ -5,9 +5,10 @@
 //! authenticating within
 //! [`STEP_UP_MAX_AGE_SECS`](crate::services::STEP_UP_MAX_AGE_SECS). Setting
 //! one ends every other session of the member and publishes
-//! [`PasswordChanged`]. A
-//! forgotten password is reset the same way: the member signs in with an
-//! email code (#27), which also satisfies the step-up, and sets a new one.
+//! [`PasswordChanged`]. A forgotten password is reset the same way: the
+//! member signs in with a mailed code
+//! ([`email_code`](crate::services::email_code)), which also satisfies the
+//! step-up, and sets a new one.
 //!
 //! Checking a password follows the flow's sequence: [`BeginAttempt`],
 //! check, [`ReportFactor`]. When the flow has identified nobody, or the

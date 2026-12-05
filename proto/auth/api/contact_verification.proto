@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package app.auth.api;
+
+import "google/protobuf/timestamp.proto";
+
+// Verifying the caller's own contact addresses (app.membership.api's
+// MemberService lists them) by a code mailed to the address. A service
+// account has none: INVALID_ARGUMENT.
+//
+// The mail also holds a link to a page of the web frontend,
+// `/contact-addresses/verify/<token>`, which calls VerifyContactLink with
+// the token for the signed-in member.
+service ContactVerificationService {
+  // Mail a code and a link to one of the caller's unverified addresses,
+  // replacing its earlier code; they work for an hour. NOT_FOUND for an
+  // address the caller hasn't; INVALID_ARGUMENT for a verified one;
+  // RESOURCE_EXHAUSTED when too many codes were asked for the address or by
+  // the caller (`retry-after` as in app.auth.edge.SignInService).
+  rpc RequestContactVerification(RequestContactVerificationRequest)
+      returns (RequestContactVerificationResponse);
+  // Verify the address with its mailed code, which is then used up.
+  // INVALID_ARGUMENT for a wrong or expired code, after too many tries, and
+  // when the address is verified for another member already.
+  rpc VerifyContactAddress(VerifyContactAddressRequest) returns (VerifyContactAddressResponse);
+  // Verify the address a mailed link was sent to. NOT_FOUND: the link ran
+  // out, was used, or a newer code replaced it; PERMISSION_DENIED: it
+  // belongs to another member.
+  rpc VerifyContactLink(VerifyContactLinkRequest) returns (VerifyContactLinkResponse);
+}
+
+message RequestContactVerificationRequest { string contact_address_id = 1; }
+
+message RequestContactVerificationResponse {
+  // When the code and the link stop working.
+  google.protobuf.Timestamp expires_at = 1;
+}
+
+message VerifyContactAddressRequest {
+  string contact_address_id = 1;
+  string code = 2;
+}
+
+message VerifyContactAddressResponse {}
+
+message VerifyContactLinkRequest {
+  // The token from the link's path.
+  string link = 1;
+}
+
+message VerifyContactLinkResponse {
+  // The address that is now verified.
+  string contact_address_id = 1;
+}

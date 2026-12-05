@@ -21,11 +21,13 @@ use super::Services;
 use crate::health_check::HealthCheck;
 use crate::settings::Settings;
 use anyhow::Context;
+use app_protobuf::auth::api::contact_verification_service_server::ContactVerificationServiceServer;
 use app_protobuf::auth::api::passkey_service_server::PasskeyServiceServer;
 use app_protobuf::auth::api::password_service_server::PasswordServiceServer;
 use app_protobuf::auth::api::service_account_secret_service_server::ServiceAccountSecretServiceServer;
 use app_protobuf::auth::api::session_service_server::SessionServiceServer;
 use app_protobuf::auth::api::totp_service_server::TotpServiceServer;
+use app_protobuf::auth::edge::email_code_sign_in_service_server::EmailCodeSignInServiceServer;
 use app_protobuf::auth::edge::passkey_sign_in_service_server::PasskeySignInServiceServer;
 use app_protobuf::auth::edge::password_sign_in_service_server::PasswordSignInServiceServer;
 use app_protobuf::auth::edge::sign_in_service_server::SignInServiceServer;
@@ -43,10 +45,15 @@ use app_protobuf::membership::api::service_account_service_server::ServiceAccoun
 use app_protobuf::membership::edge::invitation_service_server::InvitationServiceServer as InvitationEdgeServiceServer;
 use app_protobuf::notification::api::inbox_service_server::InboxServiceServer;
 use app_protobuf::notification::api::preference_service_server::PreferenceServiceServer;
-use auth::rpc::api::{PasskeyRpc, PasswordRpc, ServiceAccountSecretRpc, SessionRpc, TotpRpc};
-use auth::rpc::edge::{PasskeySignInRpc, PasswordSignInRpc, SignInRpc, TotpSignInRpc};
+use auth::rpc::api::{
+    ContactVerificationRpc, PasskeyRpc, PasswordRpc, ServiceAccountSecretRpc, SessionRpc, TotpRpc,
+};
+use auth::rpc::edge::{
+    EmailCodeSignInRpc, PasskeySignInRpc, PasswordSignInRpc, SignInRpc, TotpSignInRpc,
+};
 use auth::rpc::interceptor::AuthLayer;
 use auth::services::authenticate::Authenticator;
+use auth::services::email_code::EmailCodeService;
 use auth::services::passkey::PasskeyService;
 use auth::services::password::PasswordService;
 use auth::services::secret::ServiceAccountSecretService;
@@ -210,6 +217,12 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })
+        .compose_grpc_service(|s| {
+            ContactVerificationServiceServer::new(ContactVerificationRpc::new(
+                s.provide::<EmailCodeService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
         // connection
         .compose_grpc_service(|s| {
             ApplicationServiceServer::new(ApplicationRpc::new(
@@ -275,6 +288,11 @@ fn edge_router(services: &Services, health: &HealthCheck, auth: EdgeAuth) -> Rou
         })
         .compose_grpc_service(|s| {
             TotpSignInServiceServer::new(TotpSignInRpc::new(s.provide::<TotpService, _>().clone()))
+        })
+        .compose_grpc_service(|s| {
+            EmailCodeSignInServiceServer::new(EmailCodeSignInRpc::new(
+                s.provide::<EmailCodeService, _>().clone(),
+            ))
         })
         // connection
         .compose_grpc_service(|s| {

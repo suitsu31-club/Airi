@@ -1,0 +1,1 @@
+{% if kind.verifies_address %}A code to verify an email address on {{ cx.site_name }} was mailed to it.{% else %}A code to sign in to {{ cx.site_name }} was mailed to you.{% endif %} It works until {{ kind.expires_at }}.

@@ -1,0 +1,8 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}{{ name }} 様{% else %}こんにちは。{% endif %}</p>
+<p>{% if kind.verifies_address %}{{ cx.site_name }} のアカウントでこのメールアドレスを使うため、ご本人のアドレスであることを確認してください。{% else %}{{ cx.site_name }} へのサインインのご依頼を受け付けました。{% endif %}</p>
+{% if let Some(code) = kind.code %}<p>確認コード: <strong style="font-size: 20px; letter-spacing: 4px;">{{ code }}</strong></p>
+{% endif %}{% if let Some(link) = kind.link %}<p><a href="{{ link }}" style="display: inline-block; padding: 10px 16px; background-color: #18181b; color: #ffffff; text-decoration: none; border-radius: 6px;">{% if kind.verifies_address %}このアドレスを確認する{% else %}サインインする{% endif %}</a></p>
+{% endif %}<p><strong>{{ kind.expires_at }}</strong> まで、一度だけ使えます。{% if kind.verifies_address %}知った人がこのアドレスを登録できてしまうため{% else %}知った人があなたとしてサインインできてしまうため{% endif %}、他人に教えたり、このメールを転送したりしないでください。心当たりがない場合は、このメールを無視してください。</p>
+{% endblock %}

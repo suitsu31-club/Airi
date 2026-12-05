@@ -4,6 +4,7 @@
 //! [`TOPICS`], and `manage-tool iggy provision` creates it.
 
 pub mod credential;
+pub mod email_code;
 pub mod session;
 pub mod sign_in;
 
@@ -14,4 +15,5 @@ pub const TOPICS: &[TopicSpec] = &[
     TopicSpec::of::<session::SessionKey>(3),
     TopicSpec::of::<sign_in::SignInKey>(3),
     TopicSpec::of::<credential::CredentialKey>(3),
+    TopicSpec::of::<email_code::EmailCodeKey>(3),
 ];
