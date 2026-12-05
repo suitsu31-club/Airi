@@ -58,6 +58,28 @@ migrations/   SQL migrations for every module, in order (0001, 0002, ...)
 typescript/   Bun workspace: web app and the generated TypeScript client
 ```
 
+## Testing
+
+Integration tests need PostgreSQL, Redis and Iggy. [`compose.test.yaml`](compose.test.yaml)
+starts throwaway ones on offset ports, so it runs beside a development stack:
+
+```sh
+docker compose -f compose.test.yaml up -d --wait
+
+export SQLX_OFFLINE=true \
+  DATABASE_URL=postgres://airi:airi@127.0.0.1:15432/airi \
+  REDIS_URL=redis://127.0.0.1:16379 \
+  IGGY_URL=iggy://iggy:iggy@127.0.0.1:18090
+cargo run -p manage-tool -- iggy provision   # once per stack: the topics events go to
+cargo test --workspace
+
+docker compose -f compose.test.yaml down     # discards every database and topic
+```
+
+`SQLX_OFFLINE=true` keeps the `query!` macros on the committed `.sqlx/` data:
+the test database starts empty, and `#[sqlx::test]` migrates a fresh database
+for each test.
+
 ## Extending
 
 Read [`AGENTS.md`](AGENTS.md) before adding code. It describes the module
