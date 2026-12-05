@@ -1,7 +1,8 @@
 //! Passwords: a password set in a stepped-up session signs its member in
 //! and ends the member's other sessions, a hash follows the configured
 //! parameters, a password lets a member remove its last passkey, and an
-//! invited member enrols its first password.
+//! invited member enrols its first password, also through an enrolment
+//! link an administrator issued.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database), Redis
 //! (`REDIS_URL`, default `redis://127.0.0.1:6379`) and Iggy (`IGGY_URL`,
@@ -22,21 +23,22 @@ use auth::services::password::{
 };
 use auth::services::session::{CreateSession, ResolveSession, SessionService};
 use auth::services::sign_in::{
-    CompleteSignIn, NameEnrolment, Reported, SignInService, StartEnrolment, StartSignIn, Started,
-    Step,
+    CompleteSignIn, IssueEnrolmentLink, NameEnrolment, Reported, SignInError, SignInService,
+    StartEnrolment, StartEnrolmentFromLink, StartSignIn, Started, Step,
 };
 use auth::services::{OwnGuard, SteppedUpGuard};
 use auth::utils::password::{self, RuleError};
+use base::Error;
 use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use kanau::processor::Processor;
-use membership::services::access::MemberObject;
+use membership::services::access::{Allowed, MemberObject};
 use membership::services::authz_cache::membership_db;
 use membership::services::member::{MemberId, MemberService};
 use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
 use membership::utils::text::VALID_USERNAME;
-use rebac::{Action, AuthMethod, Caller, Subject};
+use rebac::{Access, Action, AuthMethod, Caller, Scope, Subject};
 use sqlx::PgPool;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
@@ -50,6 +52,9 @@ use wakuwaku::iggy::Publisher;
 use wakuwaku::proof::{CheckOrder, prove};
 
 const PASSWORD: &str = "correct horse battery";
+const ROOT_ROLE: &str = "00000000-0000-7000-8000-000000000001";
+const IDENTITY_ADMIN_ROLE: &str = "00000000-0000-7000-8000-000000000002";
+const GROUP_MAINTAINER_ROLE: &str = "00000000-0000-7000-8000-000000000003";
 
 struct Env {
     pool: PgPool,
@@ -544,4 +549,140 @@ async fn a_password_lets_a_member_remove_its_last_passkey(pool: PgPool) {
     ));
     env.set(&caller, PASSWORD).await.unwrap();
     remove().await.unwrap();
+}
+
+/// Every permission of `membership` and `auth`, held by the built-in roles
+/// as `manage-tool permissions sync` sets them up.
+async fn seed_permissions(pool: &PgPool) {
+    for spec in membership::permissions::PERMISSIONS
+        .iter()
+        .chain(auth::permissions::PERMISSIONS)
+    {
+        let (scope, role) = match spec.scope {
+            Scope::Organization => ("organization", IDENTITY_ADMIN_ROLE),
+            Scope::Group => ("group", GROUP_MAINTAINER_ROLE),
+        };
+        let access = match spec.access {
+            Access::Read => "read",
+            Access::Write => "write",
+        };
+        sqlx::query(
+            r#"INSERT INTO "membership"."permission" ("name", "scope", "access", "description")
+               VALUES ($1, $2, $3, $4)"#,
+        )
+        .bind(spec.name)
+        .bind(scope)
+        .bind(access)
+        .bind(spec.description)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            r#"INSERT INTO "membership"."role_permission"
+                   ("role_id", "permission_name", "scope", "role_kind")
+               SELECT "id", $2, "scope", "kind" FROM "membership"."role" WHERE "id" = $1::uuid"#,
+        )
+        .bind(role)
+        .bind(spec.name)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+/// Grant the built-in organization role `role` to the member.
+async fn grant(pool: &PgPool, member: MemberId, role: &str) {
+    sqlx::query(
+        r#"INSERT INTO "membership"."organization_role_grant"
+               ("id", "role_id", "role_kind", "subject_id", "subject_kind")
+           SELECT $1, "id", "kind", $3, 'member' FROM "membership"."role" WHERE "id" = $2::uuid"#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(role)
+    .bind(member.0)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// An identity administrator, with the permissions seeded.
+async fn seed_admin(pool: &PgPool) -> MemberId {
+    seed_permissions(pool).await;
+    let admin = seed_member(pool, &username()).await;
+    grant(pool, admin, IDENTITY_ADMIN_ROLE).await;
+    admin
+}
+
+impl Env {
+    /// `admin` issues `member` an enrolment link, guarded as the handler
+    /// does: the link's token.
+    async fn issue_link(&self, admin: MemberId, member: MemberId) -> Result<String, Error> {
+        let guard = prove::<_, Allowed<auth::permissions::WriteEnrolmentLinks, MemberObject>>(
+            Action::new(caller(admin, Uuid::now_v7()), MemberObject(member)),
+            &self.resolver,
+            CheckOrder::Sequential,
+        )
+        .await
+        .map_err(Error::from)?;
+        let issued = self.sign_in.process(IssueEnrolmentLink { guard }).await?;
+        let token = issued.link.rsplit('/').next().unwrap().to_owned();
+        assert!(token.starts_with("enl_"), "{}", issued.link);
+        Ok(token)
+    }
+
+    async fn open_link(&self, link: &str, ip: IpAddr) -> Result<String, SignInError> {
+        self.sign_in
+            .process(StartEnrolmentFromLink {
+                link: link.to_owned(),
+                return_to: None,
+                ip,
+            })
+            .await
+            .map(|started| started.flow)
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_enrolment_link_enrols_its_member_once(pool: PgPool) {
+    let env = env(pool).await;
+    let ip = address();
+    let admin = seed_admin(&env.pool).await;
+    let invited = seed_invited(&env.pool).await;
+
+    let link = env.issue_link(admin, invited).await.unwrap();
+    let flow = env.open_link(&link, ip).await.unwrap();
+    env.name_enrolment(&flow, &picked_username()).await;
+    assert_eq!(
+        env.enrol(&flow, ip).await.unwrap(),
+        Reported::Accepted(Step::Complete)
+    );
+    assert_eq!(env.member_state(invited).await, "active");
+
+    assert!(matches!(
+        env.open_link(&link, ip).await,
+        Err(SignInError::LinkNotFound)
+    ));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_enrolment_link_is_only_for_an_invited_member(pool: PgPool) {
+    let env = env(pool).await;
+    let admin = seed_admin(&env.pool).await;
+    let active = seed_member(&env.pool, &username()).await;
+    assert!(matches!(
+        env.issue_link(admin, active).await,
+        Err(Error::InvalidInput)
+    ));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_enrolment_link_never_hands_over_more_than_its_issuer_holds(pool: PgPool) {
+    let env = env(pool).await;
+    let admin = seed_admin(&env.pool).await;
+    let invited = seed_invited(&env.pool).await;
+    grant(&env.pool, invited, ROOT_ROLE).await;
+    assert!(matches!(
+        env.issue_link(admin, invited).await,
+        Err(Error::PermissionsDenied)
+    ));
 }

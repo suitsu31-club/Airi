@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package app.auth.api;
+
+import "google/protobuf/timestamp.proto";
+
+// Links that let an invited member enrol its first credential. Needs
+// `auth.enrolment_links.write`.
+service EnrolmentLinkService {
+  // A link for the invited member `member_id`, in this response only (only
+  // its hash is stored; nothing is mailed). Opening it begins an enrolment
+  // (app.auth.edge.SignInService/StartEnrolmentFromLink); it works once,
+  // until `expires_at`. NOT_FOUND: no such member. INVALID_ARGUMENT: the
+  // member is not invited. PERMISSION_DENIED also when the member holds
+  // root, secret, or an organization permission the caller lacks.
+  rpc IssueEnrolmentLink(IssueEnrolmentLinkRequest) returns (IssueEnrolmentLinkResponse);
+}
+
+message IssueEnrolmentLinkRequest {
+  string member_id = 1;
+}
+
+message IssueEnrolmentLinkResponse {
+  // `<web_origin>/enrol/link/<token>`.
+  string link = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}

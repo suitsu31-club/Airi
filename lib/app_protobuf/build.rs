@@ -12,6 +12,8 @@ const PROTOS: &[&str] = &[
     "../../proto/auth/api/upstream_provider.proto",
     "../../proto/auth/api/upstream_identity.proto",
     "../../proto/auth/api/audit.proto",
+    "../../proto/auth/api/enrolment_link.proto",
+    "../../proto/auth/api/sign_in_settings.proto",
     "../../proto/auth/edge/sign_in.proto",
     "../../proto/auth/edge/passkey.proto",
     "../../proto/auth/edge/password.proto",

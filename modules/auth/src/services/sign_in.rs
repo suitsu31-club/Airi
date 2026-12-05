@@ -50,25 +50,34 @@
 //! credential, activates the member
 //! ([`EnrolmentService`](crate::services::enrolment::EnrolmentService)) and
 //! reports it, and the flow goes on as a sign-in.
+//!
+//! An administrator may instead give an invited member an enrolment link
+//! ([`IssueEnrolmentLink`]): opening it ([`StartEnrolmentFromLink`]) begins
+//! the same enrolment, once.
 
 use crate::config::{FailToBanConfig, PolicyConfig};
+use crate::entities::redis::enrolment_link::{
+    ENROLMENT_LINK_LIFETIME, ENROLMENT_LINKS, EnrolmentLink,
+};
 use crate::entities::redis::sign_in::{
     AttemptKey, FLOWS, FindLockout, FlowState, NoticeKey, PendingEnrolment, SetLockout,
     address_bucket, failure_bucket, identifier_hash, notice_throttle,
 };
 use crate::events::audit::{
-    SIGN_IN_FAILED, SIGN_IN_LOCKED, SIGN_IN_REFUSED, SIGN_IN_SUCCEEDED, STEP_UP_SUCCEEDED,
+    ENROLMENT_LINK_ISSUED, SIGN_IN_FAILED, SIGN_IN_LOCKED, SIGN_IN_REFUSED, SIGN_IN_SUCCEEDED,
+    STEP_UP_SUCCEEDED,
 };
 use crate::events::sign_in::IdentifierLocked;
+use crate::permissions::WriteEnrolmentLinks;
 use crate::services::session::{
     CreateSession, CreatedSession, RefreshAuthentication, SessionService,
 };
 use crate::utils::method::{self, SignInMethod, second_factor_satisfied};
 use crate::utils::return_target;
-use crate::utils::time::instant_unix_ms;
-use crate::utils::token::{self, FLOW_PREFIX, TokenHash};
+use crate::utils::time::{instant_unix_ms, utc};
+use crate::utils::token::{self, ENROLMENT_LINK_PREFIX, FLOW_PREFIX, TokenHash};
 use base::Error;
-use base::config::SiteMetadataConfig;
+use base::config::{SiteMetadataConfig, WebOrigin};
 use base::entities::redis::{RedisDb, address_name};
 use base::events::audit::AuditRecord;
 use base::rpc::resource_exhausted;
@@ -77,6 +86,7 @@ use itertools::Itertools;
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
 use membership::entities::db::role::RoleId;
+use membership::services::access::{Allowed, Guard, MemberObject};
 use membership::services::member::MemberState;
 use membership::services::query::{
     FindMemberNames, FindRecipient, FindSignInMember, HoldsAnyRole, MembershipQueryService,
@@ -87,6 +97,7 @@ use membership::utils::text::{ValidDisplayName, ValidUsername};
 use rebac::{Caller, Subject};
 use std::net::IpAddr;
 use std::time::{Duration, SystemTime};
+use time::PrimitiveDateTime;
 use uuid::Uuid;
 use wakuwaku::entity::ReadWrite;
 use wakuwaku::entity::redis::collection::token_bucket_limiter::Admission;
@@ -182,6 +193,10 @@ pub enum SignInError {
     /// [`NameEnrolment`] after the enrolment's credential counted.
     #[error("the enrolment has its credential already")]
     Enrolled,
+    /// No enrolment link has the token: it never existed, ran out, or was
+    /// used.
+    #[error("no such enrolment link")]
+    LinkNotFound,
     #[error(transparent)]
     Internal(#[from] Error),
 }
@@ -220,6 +235,7 @@ impl From<SignInError> for tonic::Status {
                 tonic::Status::failed_precondition("a step-up continues only in its own browser")
             }
             SignInError::Enrolled => tonic::Status::failed_precondition("the enrolment is done"),
+            SignInError::LinkNotFound => tonic::Status::not_found("enrolment link not found"),
             SignInError::Internal(error) => error.into(),
         }
     }
@@ -486,6 +502,40 @@ pub struct StartedEnrolment {
     /// The flow's ID, as [`Started::flow`].
     pub flow: String,
     pub enrolment: EnrolmentView,
+}
+
+/// An enrolment link may be issued for the member.
+pub type EnrolmentLinkGuard = Guard<MemberObject, Allowed<WriteEnrolmentLinks, MemberObject>>;
+
+/// Issue the invited member the guard names a link to enrol its first
+/// credential, returned only here. `NotFound` for an unknown member;
+/// `InvalidInput` for one that isn't invited; `PermissionsDenied` when the
+/// member holds root, secret, or an organization permission the caller
+/// lacks, unless the caller holds root.
+pub struct IssueEnrolmentLink {
+    pub guard: EnrolmentLinkGuard,
+}
+
+/// An issued enrolment link.
+#[derive(Debug)]
+pub struct IssuedEnrolmentLink {
+    /// `<web_origin>/enrol/link/<token>`.
+    pub link: String,
+    pub expires_at: PrimitiveDateTime,
+}
+
+/// [`StartEnrolment`] for the member an enrolment link was issued for. The
+/// link is used up; [`SignInError::LinkNotFound`] for an unknown, used or
+/// expired one.
+pub struct StartEnrolmentFromLink {
+    pub link: String,
+    pub return_to: Option<String>,
+    pub ip: IpAddr,
+}
+
+/// The page an enrolment link opens.
+pub fn enrolment_link(origin: &WebOrigin, token: &str) -> String {
+    format!("{}/enrol/link/{token}", origin.as_str())
 }
 
 /// What a flow needs next, given the `enabled` methods, the ones already
@@ -803,7 +853,15 @@ impl SignInService {
     ) -> Result<StartedEnrolment, SignInError> {
         let return_to = self.return_target(input.return_to).await?;
         self.admit(&self.limits().await?, input.ip).await?;
-        let member = input.member;
+        self.enrol(input.member, return_to).await
+    }
+
+    /// Begin the enrolment of the invited `member`; `return_to` is checked.
+    async fn enrol(
+        &self,
+        member: MemberId,
+        return_to: Option<String>,
+    ) -> Result<StartedEnrolment, SignInError> {
         let recipient = self
             .membership
             .process(FindRecipient {
@@ -841,6 +899,86 @@ impl SignInService {
         Ok(StartedEnrolment {
             enrolment: view(started.step),
             flow: started.flow,
+        })
+    }
+
+    async fn start_enrolment_from_link(
+        &self,
+        input: StartEnrolmentFromLink,
+    ) -> Result<StartedEnrolment, SignInError> {
+        let return_to = self.return_target(input.return_to).await?;
+        self.admit(&self.limits().await?, input.ip).await?;
+        let hash = token::hash(&input.link);
+        let link = self
+            .redis
+            .process(ENROLMENT_LINKS.get(&hash))
+            .await?
+            .ok_or(SignInError::LinkNotFound)?;
+        // Removing is the one-time gate: of two concurrent uses, one wins.
+        if !self.redis.process(ENROLMENT_LINKS.remove(&hash)).await? {
+            return Err(SignInError::LinkNotFound);
+        }
+        self.enrol(MemberId(link.member_id), return_to).await
+    }
+
+    async fn issue_enrolment_link(
+        &self,
+        input: IssueEnrolmentLink,
+    ) -> Result<IssuedEnrolmentLink, Error> {
+        let action = input.guard.subject();
+        let member = action.object.0;
+        let recipient = self
+            .membership
+            .process(FindRecipient {
+                subject: Subject::Member(member.0),
+            })
+            .await?
+            .ok_or(Error::NotFound)?;
+        if recipient.state != RecipientState::Member(MemberState::Invited) {
+            return Err(Error::InvalidInput);
+        }
+        // No escalation: the link's holder will act as the member.
+        let now = SystemTime::now();
+        let caller = self.resolver.authz(action.caller.subject(), now).await?;
+        if !caller.root {
+            let target = self.resolver.authz(Subject::Member(member.0), now).await?;
+            if target.root
+                || target.secret
+                || target
+                    .organization
+                    .iter()
+                    .any(|permission| !caller.organization.contains(permission))
+            {
+                return Err(Error::PermissionsDenied);
+            }
+        }
+        let site = self
+            .config
+            .process(LoadConfig::<SiteMetadataConfig>::new())
+            .await?;
+        let token = token::generate(ENROLMENT_LINK_PREFIX);
+        let expires = now
+            .checked_add(ENROLMENT_LINK_LIFETIME)
+            .ok_or_else(|| Error::Io(anyhow::anyhow!("time out of range")))?;
+        let expires_at =
+            utc(expires).ok_or_else(|| Error::Io(anyhow::anyhow!("time out of range")))?;
+        self.redis
+            .process(ENROLMENT_LINKS.put(
+                &token::hash(&token),
+                EnrolmentLink {
+                    member_id: member.0,
+                },
+            ))
+            .await?;
+        AuditRecord::new(ENROLMENT_LINK_ISSUED)
+            .caller(&action.caller)
+            .subject(Subject::Member(member.0))
+            .detail("expires_at_unix_ms", instant_unix_ms(expires))
+            .publish(&self.publisher)
+            .await?;
+        Ok(IssuedEnrolmentLink {
+            link: enrolment_link(&site.web_origin, &token),
+            expires_at,
         })
     }
 
@@ -1233,6 +1371,29 @@ impl Processor<StartEnrolment> for SignInService {
     }
 }
 
+impl Processor<StartEnrolmentFromLink> for SignInService {
+    type Output = StartedEnrolment;
+    type Error = SignInError;
+
+    #[tracing::instrument(skip_all)]
+    async fn process(
+        &self,
+        input: StartEnrolmentFromLink,
+    ) -> Result<StartedEnrolment, SignInError> {
+        logged(self.start_enrolment_from_link(input).await)
+    }
+}
+
+impl Processor<IssueEnrolmentLink> for SignInService {
+    type Output = IssuedEnrolmentLink;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: IssueEnrolmentLink) -> Result<IssuedEnrolmentLink, Error> {
+        self.issue_enrolment_link(input).await
+    }
+}
+
 impl Processor<FindEnrolment> for SignInService {
     type Output = EnrolmentView;
     type Error = SignInError;
@@ -1259,6 +1420,15 @@ mod tests {
     use SignInMethod::{EmailCode, Passkey, Password, RecoveryCode, Totp, Upstream};
 
     const ENABLED: [SignInMethod; 5] = [Passkey, Password, Totp, RecoveryCode, EmailCode];
+
+    #[test]
+    fn enrolment_links_are_pages_of_the_web_origin() {
+        let origin = WebOrigin::try_from("https://id.example.com".to_owned()).unwrap();
+        assert_eq!(
+            enrolment_link(&origin, "enl_abc"),
+            "https://id.example.com/enrol/link/enl_abc"
+        );
+    }
 
     #[test]
     fn a_flow_begins_with_a_method_that_can_stand_alone() {

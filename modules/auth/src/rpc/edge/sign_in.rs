@@ -3,7 +3,8 @@
 use crate::rpc::api::convert::{auth_method_proto, verified};
 use crate::services::sign_in::{
     CompleteSignIn, EnrolmentView, FindEnrolment, FindStep, NameEnrolment, Reported, SignInService,
-    StartEnrolment, StartSignIn, StartStepUp, Started, StartedEnrolment, Step,
+    StartEnrolment, StartEnrolmentFromLink, StartSignIn, StartStepUp, Started, StartedEnrolment,
+    Step,
 };
 use app_protobuf::auth::edge as pb;
 use app_protobuf::auth::edge::sign_in_service_server::SignInService as SignInApi;
@@ -176,6 +177,30 @@ impl SignInApi for SignInRpc {
             .sign_in
             .process(StartEnrolment {
                 member,
+                return_to: request.return_to,
+                ip,
+            })
+            .await?;
+        Ok(Response::new(pb::StartEnrolmentResponse {
+            flow,
+            enrolment: Some(enrolment(view)),
+        }))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn start_enrolment_from_link(
+        &self,
+        request: Request<pb::StartEnrolmentFromLinkRequest>,
+    ) -> Result<Response<pb::StartEnrolmentResponse>, Status> {
+        let ip = client_ip(&request)?;
+        let request = request.into_inner();
+        let StartedEnrolment {
+            flow,
+            enrolment: view,
+        } = self
+            .sign_in
+            .process(StartEnrolmentFromLink {
+                link: request.link,
                 return_to: request.return_to,
                 ip,
             })

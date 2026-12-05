@@ -133,6 +133,11 @@ export interface StartEnrolmentRequest {
   returnTo?: string | undefined;
 }
 
+export interface StartEnrolmentFromLinkRequest {
+  link: string;
+  returnTo?: string | undefined;
+}
+
 export interface StartEnrolmentResponse {
   /** As in StartSignInResponse. */
   flow: string;
@@ -923,6 +928,86 @@ export const StartEnrolmentRequest: MessageFns<StartEnrolmentRequest> = {
   },
 };
 
+function createBaseStartEnrolmentFromLinkRequest(): StartEnrolmentFromLinkRequest {
+  return { link: "", returnTo: undefined };
+}
+
+export const StartEnrolmentFromLinkRequest: MessageFns<StartEnrolmentFromLinkRequest> = {
+  encode(message: StartEnrolmentFromLinkRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.link !== "") {
+      writer.uint32(10).string(message.link);
+    }
+    if (message.returnTo !== undefined) {
+      writer.uint32(18).string(message.returnTo);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): StartEnrolmentFromLinkRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseStartEnrolmentFromLinkRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.link = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.returnTo = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): StartEnrolmentFromLinkRequest {
+    return {
+      link: isSet(object.link) ? globalThis.String(object.link) : "",
+      returnTo: isSet(object.returnTo)
+        ? globalThis.String(object.returnTo)
+        : isSet(object.return_to)
+        ? globalThis.String(object.return_to)
+        : undefined,
+    };
+  },
+
+  toJSON(message: StartEnrolmentFromLinkRequest): unknown {
+    const obj: any = {};
+    if (message.link !== "") {
+      obj.link = message.link;
+    }
+    if (message.returnTo !== undefined) {
+      obj.returnTo = message.returnTo;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<StartEnrolmentFromLinkRequest>): StartEnrolmentFromLinkRequest {
+    return StartEnrolmentFromLinkRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<StartEnrolmentFromLinkRequest>): StartEnrolmentFromLinkRequest {
+    const message = createBaseStartEnrolmentFromLinkRequest();
+    message.link = object.link ?? "";
+    message.returnTo = object.returnTo ?? undefined;
+    return message;
+  },
+};
+
 function createBaseStartEnrolmentResponse(): StartEnrolmentResponse {
   return { flow: "", enrolment: undefined };
 }
@@ -1365,6 +1450,21 @@ export const SignInServiceDefinition = {
       options: {},
     },
     /**
+     * As StartEnrolment, for the member of an enrolment link
+     * (app.auth.api.EnrolmentLinkService); the link is used up once the flow
+     * begins. Needs `x-client-ip`. NOT_FOUND: an unknown, used or expired
+     * link. INVALID_ARGUMENT: the member is no longer invited, or a bad
+     * `return_to`.
+     */
+    startEnrolmentFromLink: {
+      name: "StartEnrolmentFromLink",
+      requestType: StartEnrolmentFromLinkRequest as typeof StartEnrolmentFromLinkRequest,
+      requestStream: false,
+      responseType: StartEnrolmentResponse as typeof StartEnrolmentResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
      * The enrolment a flow began with. INVALID_ARGUMENT for a flow that
      * enrols nobody.
      */
@@ -1443,6 +1543,17 @@ export interface SignInServiceImplementation<CallContextExt = {}> {
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<StartEnrolmentResponse>>;
   /**
+   * As StartEnrolment, for the member of an enrolment link
+   * (app.auth.api.EnrolmentLinkService); the link is used up once the flow
+   * begins. Needs `x-client-ip`. NOT_FOUND: an unknown, used or expired
+   * link. INVALID_ARGUMENT: the member is no longer invited, or a bad
+   * `return_to`.
+   */
+  startEnrolmentFromLink(
+    request: StartEnrolmentFromLinkRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<StartEnrolmentResponse>>;
+  /**
    * The enrolment a flow began with. INVALID_ARGUMENT for a flow that
    * enrols nobody.
    */
@@ -1503,6 +1614,17 @@ export interface SignInServiceClient<CallOptionsExt = {}> {
    */
   startEnrolment(
     request: DeepPartial<StartEnrolmentRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<StartEnrolmentResponse>;
+  /**
+   * As StartEnrolment, for the member of an enrolment link
+   * (app.auth.api.EnrolmentLinkService); the link is used up once the flow
+   * begins. Needs `x-client-ip`. NOT_FOUND: an unknown, used or expired
+   * link. INVALID_ARGUMENT: the member is no longer invited, or a bad
+   * `return_to`.
+   */
+  startEnrolmentFromLink(
+    request: DeepPartial<StartEnrolmentFromLinkRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<StartEnrolmentResponse>;
   /**

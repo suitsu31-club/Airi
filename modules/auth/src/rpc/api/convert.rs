@@ -1,12 +1,15 @@
 //! Conversions between the wire types of `app.auth.api` and the domain
 //! types of the services. Every malformed value is [`Error::InvalidInput`].
 
+use crate::config::{PolicyConfig, SessionConfig};
 use crate::entities::db::upstream_provider::UpstreamKind;
 use crate::services::passkey::PasskeyView;
 use crate::services::secret::SecretView;
 use crate::services::session::SessionView;
+use crate::services::settings::SignInSettings;
 use crate::services::upstream::IdentityView;
 use crate::services::upstream::provider::ProviderView;
+use crate::utils::method::SignInMethod;
 use app_protobuf::auth::api as pb;
 use app_protobuf::membership::api as mpb;
 use base::Error;
@@ -217,5 +220,84 @@ pub(crate) fn audit_record(record: AuditRecordEntity) -> pb::AuditRecord {
         ip: record.ip.map(|ip| ip.to_string()),
         user_agent: record.user_agent,
         details: Some(details),
+    }
+}
+
+/// The sign-in method of the wire `method`; UNSPECIFIED, SERVICE_SECRET
+/// and unknown values are `InvalidInput`.
+pub(crate) fn sign_in_method(method: i32) -> Result<SignInMethod, Error> {
+    let method = match pb::AuthMethod::try_from(method).map_err(|_| Error::InvalidInput)? {
+        pb::AuthMethod::Unspecified | pb::AuthMethod::ServiceSecret => {
+            return Err(Error::InvalidInput);
+        }
+        pb::AuthMethod::Password => AuthMethod::Password,
+        pb::AuthMethod::Totp => AuthMethod::Totp,
+        pb::AuthMethod::RecoveryCode => AuthMethod::RecoveryCode,
+        pb::AuthMethod::Passkey => AuthMethod::Passkey,
+        pb::AuthMethod::EmailCode => AuthMethod::EmailCode,
+        pb::AuthMethod::MagicLink => AuthMethod::MagicLink,
+        pb::AuthMethod::Upstream => AuthMethod::Upstream,
+    };
+    SignInMethod::from_auth_method(method).ok_or(Error::InvalidInput)
+}
+
+/// The sign-in policy of the wire `policy`; a missing one is
+/// `InvalidInput`.
+pub(crate) fn sign_in_policy(policy: Option<pb::SignInPolicy>) -> Result<PolicyConfig, Error> {
+    let policy = policy.ok_or(Error::InvalidInput)?;
+    Ok(PolicyConfig {
+        permit_root_sign_in: policy.permit_root_sign_in,
+        methods: policy
+            .methods
+            .into_iter()
+            .map(sign_in_method)
+            .collect::<Result<_, _>>()?,
+        require_second_factor: policy.require_second_factor,
+        second_factor_roles: policy
+            .second_factor_role_ids
+            .iter()
+            .map(|id| uuid(id))
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+/// The session lifetimes of the wire `session`; a missing one is
+/// `InvalidInput`.
+pub(crate) fn session_lifetimes(
+    session: Option<pb::SessionLifetimes>,
+) -> Result<SessionConfig, Error> {
+    let session = session.ok_or(Error::InvalidInput)?;
+    Ok(SessionConfig {
+        idle_lifetime_secs: session.idle_lifetime_secs.into(),
+        absolute_lifetime_secs: session.absolute_lifetime_secs.into(),
+    })
+}
+
+/// The wire form of the sign-in settings; a lifetime past `u32` shows as
+/// `u32::MAX`.
+pub(crate) fn sign_in_settings(settings: SignInSettings) -> pb::SignInSettings {
+    let secs = |secs: u64| u32::try_from(secs).unwrap_or(u32::MAX);
+    pb::SignInSettings {
+        policy: Some(pb::SignInPolicy {
+            permit_root_sign_in: settings.policy.permit_root_sign_in,
+            methods: settings
+                .policy
+                .methods
+                .into_iter()
+                .map(|method| auth_method_proto(method.auth_method()).into())
+                .collect(),
+            require_second_factor: settings.policy.require_second_factor,
+            second_factor_role_ids: settings
+                .policy
+                .second_factor_roles
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+        }),
+        session: Some(pb::SessionLifetimes {
+            idle_lifetime_secs: secs(settings.session.idle_lifetime_secs),
+            absolute_lifetime_secs: secs(settings.session.absolute_lifetime_secs),
+        }),
+        upstream_redirect_uri: settings.upstream_redirect_uri,
     }
 }
