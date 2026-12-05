@@ -1,4 +1,4 @@
-import { error, type RequestEvent } from '@sveltejs/kit';
+import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { MemberServiceDefinition, type Member } from 'app-protobuf/membership/api/member';
 import { ClientError, Status, type Backend, type Clients, type EndUser } from 'grpc-client';
 
@@ -10,6 +10,11 @@ import { ClientError, Status, type Backend, type Clients, type EndUser } from 'g
 export const SESSION_COOKIE = '__Host-airi_session';
 
 const SESSION_TOKEN = /^ses_[A-Za-z0-9_-]{43}$/;
+
+/** Keep the session `token` in the browser, until `expires` when known. */
+export function setSessionCookie(cookies: Cookies, token: string, expires: Date | undefined) {
+	cookies.set(SESSION_COOKIE, token, { path: '/', httpOnly: true, secure: true, sameSite: 'lax', expires });
+}
 
 /**
  * The sign-in page; `return_to` is where to go once signed in. Rust sends
