@@ -14,7 +14,7 @@ use kanau::processor::Processor;
 use serde_json::{Map, Value, json};
 
 /// The form body of a request.
-type Body = Result<Form<Vec<(String, String)>>, FormRejection>;
+pub(super) type Body = Result<Form<Vec<(String, String)>>, FormRejection>;
 
 pub(super) async fn token(
     State(http): State<OidcHttp>,
@@ -91,7 +91,7 @@ fn params(body: Body) -> Result<Vec<(String, String)>, TokenError> {
 
 /// The `Authorization` header; a value that isn't visible ASCII counts as
 /// empty, which fails authentication.
-fn authorization(headers: &HeaderMap) -> Option<String> {
+pub(super) fn authorization(headers: &HeaderMap) -> Option<String> {
     headers
         .get(header::AUTHORIZATION)
         .map(|value| value.to_str().unwrap_or_default().to_owned())
@@ -162,7 +162,7 @@ fn error_response(error: &TokenError) -> Response {
 }
 
 /// `response`, marked never to be cached (RFC 6749 §5.1).
-fn no_store(mut response: Response) -> Response {
+pub(super) fn no_store(mut response: Response) -> Response {
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));

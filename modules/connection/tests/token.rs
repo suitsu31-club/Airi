@@ -20,6 +20,7 @@ use connection::entities::db::application::ApplicationId;
 use connection::entities::redis::authorization::CodeState;
 use connection::services::application_resource;
 use connection::services::authorization_code::{AuthorizationCodeService, IssueCode};
+use connection::services::claims::{ClaimsService, NoExtraClaims};
 use connection::services::client_secret::ClientSecretService;
 use connection::services::portal::{OwnGuard, PortalService, RevokeConsent};
 use connection::services::signing_key::{PublishedSigningKeys, SigningKeyService};
@@ -36,6 +37,7 @@ use membership::services::access_rule::{
 };
 use membership::services::authz_cache::membership_db;
 use membership::services::permission_sync::{PermissionSyncService, SyncPermissions};
+use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
 use rebac::{Action, AuthMethod, Caller, IsSelf, Subject};
 use serde_json::Value;
@@ -121,6 +123,12 @@ async fn env(pool: PgPool) -> Env {
             authenticator,
             sessions.clone(),
             access.clone(),
+            ClaimsService::new(
+                MembershipQueryService::new(Db::<PgSource, ReadOnly>::new(PgSource::new(
+                    pool.clone(),
+                ))),
+                Arc::new(NoExtraClaims),
+            ),
         ),
         portal: PortalService::new(pg(), access.clone(), publisher),
         rules: AccessRuleService::new(db),

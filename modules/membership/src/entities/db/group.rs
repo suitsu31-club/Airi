@@ -206,6 +206,41 @@ impl Execute<PgSource> for FindGroup {
     }
 }
 
+/// A group's ID with its slug.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupSlug {
+    pub id: GroupId,
+    pub slug: String,
+}
+
+/// The slugs of those of `groups` that exist, by slug.
+#[derive(Debug)]
+pub struct GroupSlugs {
+    pub groups: Vec<GroupId>,
+}
+
+impl Query for GroupSlugs {
+    type Effect = Read<GroupEntity>;
+}
+
+impl Execute<PgSource> for GroupSlugs {
+    type Output = Vec<GroupSlug>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        let groups: Vec<Uuid> = self.groups.into_iter().map(|id| id.0).collect();
+        sqlx::query_as!(
+            GroupSlug,
+            r#"SELECT "id" AS "id: GroupId", "slug" FROM "membership"."group"
+            WHERE "id" = ANY($1) ORDER BY "slug""#,
+            &groups[..],
+        )
+        .fetch_all(conn)
+        .await
+    }
+}
+
 /// Change the fields of `group` that are set; `None` if the group doesn't
 /// exist. A taken slug is a unique violation.
 #[derive(Debug)]

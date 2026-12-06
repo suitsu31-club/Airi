@@ -52,8 +52,8 @@ message OidcClientSettings {
   repeated string redirect_uris = 1;
   // At most 20, with the same rules.
   repeated string post_logout_redirect_uris = 2;
-  // Must include `openid`; out of `openid`, `profile`, `email`,
-  // `offline_access`.
+  // Must include `openid`; out of `openid`, `profile`, `email`, `groups`,
+  // `roles`, `offline_access`.
   repeated string allowed_scopes = 3;
   // Unset: 3600. 60 to the configured maximum.
   optional uint32 access_token_lifetime_secs = 4;
@@ -62,6 +62,23 @@ message OidcClientSettings {
   // Unset: 2592000 (30 days). 60 to 31536000 (365 days).
   optional uint32 refresh_token_lifetime_secs = 6;
   ConsentPolicy consent_policy = 7;
+  // The claim the member's group slugs are released under (scope `groups`).
+  // Unset: `groups`. 1–255 printable ASCII characters without `"` or `\`,
+  // not a registered or standard claim name, and not `roles_claim`.
+  optional string groups_claim = 8;
+  // The claim the member's role names are released under (scope `roles`).
+  // Unset: `roles`. Same rules as `groups_claim`.
+  optional string roles_claim = 9;
+  // Group IDs; only these groups are released. At most 100; empty: every
+  // group.
+  repeated string group_filter = 10;
+  // Whether the `profile` claims also go in the ID token (with the
+  // `profile` scope); otherwise only the userinfo endpoint returns them.
+  bool profile_in_id_token = 11;
+  // Where a logout token is posted when a member's session that signed in to
+  // the application ends: `https`, or `http` on a loopback host; no
+  // fragment; at most 2048 bytes. Unset: no back-channel logout.
+  optional string backchannel_logout_uri = 12;
 }
 
 // A client secret, without its value.
@@ -85,6 +102,12 @@ message OidcClient {
   // The unexpired secrets, newest first; empty in lists and for public
   // clients.
   repeated ClientSecret secrets = 10;
+  string groups_claim = 11;
+  string roles_claim = 12;
+  // Group IDs, sorted; empty: every group.
+  repeated string group_filter = 13;
+  bool profile_in_id_token = 14;
+  optional string backchannel_logout_uri = 15;
 }
 
 message Application {
@@ -144,4 +167,6 @@ message ProviderInfo {
   string jwks_uri = 3;
   string authorization_endpoint = 4;
   repeated string scopes_supported = 5;
+  string userinfo_endpoint = 6;
+  string end_session_endpoint = 7;
 }

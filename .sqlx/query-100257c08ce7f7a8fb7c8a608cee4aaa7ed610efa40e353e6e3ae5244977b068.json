@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM \"connection\".\"session_application\"\n            WHERE \"session_id\" = $1 AND \"application_id\" = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "100257c08ce7f7a8fb7c8a608cee4aaa7ed610efa40e353e6e3ae5244977b068"
+}

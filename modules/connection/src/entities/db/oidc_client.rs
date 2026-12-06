@@ -30,7 +30,10 @@ text_enum! {
 /// A row of `connection.oidc_client`.
 ///
 /// `redirect_uris` holds 1–20 entries and `post_logout_redirect_uris` at
-/// most 20; `allowed_scopes` includes `openid`; every lifetime is positive.
+/// most 20; `allowed_scopes` includes `openid`; every lifetime is positive;
+/// `groups_claim` and `roles_claim` are 1–255 characters and differ;
+/// `group_filter` holds at most 100 entries; `backchannel_logout_uri` is at
+/// most 2048 characters.
 #[derive(Debug, Clone)]
 pub struct OidcClientEntity {
     pub application_id: ApplicationId,
@@ -43,6 +46,17 @@ pub struct OidcClientEntity {
     pub id_token_lifetime_secs: i32,
     pub refresh_token_lifetime_secs: i32,
     pub consent_policy: ConsentPolicy,
+    /// The claim the member's groups are released under.
+    pub groups_claim: String,
+    /// The claim the member's roles are released under.
+    pub roles_claim: String,
+    /// Group IDs; only these groups are released. Sorted, distinct; empty:
+    /// every group.
+    pub group_filter: Vec<Uuid>,
+    /// Whether the `profile` claims also go in the ID token.
+    pub profile_in_id_token: bool,
+    /// Where logout tokens are posted when a session ends; `None`: nowhere.
+    pub backchannel_logout_uri: Option<String>,
 }
 
 impl Entity for OidcClientEntity {}
@@ -71,14 +85,16 @@ impl Execute<PgSource> for InsertOidcClient {
             INSERT INTO "connection"."oidc_client"
                 ("application_id", "client_type", "redirect_uris", "post_logout_redirect_uris",
                  "allowed_scopes", "access_token_lifetime_secs", "id_token_lifetime_secs",
-                 "refresh_token_lifetime_secs", "consent_policy")
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                 "refresh_token_lifetime_secs", "consent_policy", "groups_claim", "roles_claim",
+                 "group_filter", "profile_in_id_token", "backchannel_logout_uri")
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             RETURNING
                 "application_id" AS "application_id: ApplicationId",
                 "client_type" AS "client_type: ClientType", "redirect_uris",
                 "post_logout_redirect_uris", "allowed_scopes", "access_token_lifetime_secs",
                 "id_token_lifetime_secs", "refresh_token_lifetime_secs",
-                "consent_policy" AS "consent_policy: ConsentPolicy"
+                "consent_policy" AS "consent_policy: ConsentPolicy", "groups_claim",
+                "roles_claim", "group_filter", "profile_in_id_token", "backchannel_logout_uri"
             "#,
             client.application_id as ApplicationId,
             client.client_type as ClientType,
@@ -89,6 +105,11 @@ impl Execute<PgSource> for InsertOidcClient {
             client.id_token_lifetime_secs,
             client.refresh_token_lifetime_secs,
             client.consent_policy as ConsentPolicy,
+            client.groups_claim,
+            client.roles_claim,
+            &client.group_filter,
+            client.profile_in_id_token,
+            client.backchannel_logout_uri,
         )
         .fetch_one(conn)
         .await
@@ -119,7 +140,8 @@ impl Execute<PgSource> for FindOidcClient {
                 "client_type" AS "client_type: ClientType", "redirect_uris",
                 "post_logout_redirect_uris", "allowed_scopes", "access_token_lifetime_secs",
                 "id_token_lifetime_secs", "refresh_token_lifetime_secs",
-                "consent_policy" AS "consent_policy: ConsentPolicy"
+                "consent_policy" AS "consent_policy: ConsentPolicy", "groups_claim",
+                "roles_claim", "group_filter", "profile_in_id_token", "backchannel_logout_uri"
             FROM "connection"."oidc_client"
             WHERE "application_id" = $1
             "#,
@@ -154,7 +176,8 @@ impl Execute<PgSource> for OidcClientsOf {
                 "client_type" AS "client_type: ClientType", "redirect_uris",
                 "post_logout_redirect_uris", "allowed_scopes", "access_token_lifetime_secs",
                 "id_token_lifetime_secs", "refresh_token_lifetime_secs",
-                "consent_policy" AS "consent_policy: ConsentPolicy"
+                "consent_policy" AS "consent_policy: ConsentPolicy", "groups_claim",
+                "roles_claim", "group_filter", "profile_in_id_token", "backchannel_logout_uri"
             FROM "connection"."oidc_client"
             WHERE "application_id" = ANY($1)
             "#,
@@ -177,6 +200,11 @@ pub struct UpdateOidcClient {
     pub id_token_lifetime_secs: i32,
     pub refresh_token_lifetime_secs: i32,
     pub consent_policy: ConsentPolicy,
+    pub groups_claim: String,
+    pub roles_claim: String,
+    pub group_filter: Vec<Uuid>,
+    pub profile_in_id_token: bool,
+    pub backchannel_logout_uri: Option<String>,
 }
 
 impl Query for UpdateOidcClient {
@@ -195,14 +223,17 @@ impl Execute<PgSource> for UpdateOidcClient {
             UPDATE "connection"."oidc_client"
             SET "redirect_uris" = $2, "post_logout_redirect_uris" = $3, "allowed_scopes" = $4,
                 "access_token_lifetime_secs" = $5, "id_token_lifetime_secs" = $6,
-                "refresh_token_lifetime_secs" = $7, "consent_policy" = $8
+                "refresh_token_lifetime_secs" = $7, "consent_policy" = $8, "groups_claim" = $9,
+                "roles_claim" = $10, "group_filter" = $11, "profile_in_id_token" = $12,
+                "backchannel_logout_uri" = $13
             WHERE "application_id" = $1
             RETURNING
                 "application_id" AS "application_id: ApplicationId",
                 "client_type" AS "client_type: ClientType", "redirect_uris",
                 "post_logout_redirect_uris", "allowed_scopes", "access_token_lifetime_secs",
                 "id_token_lifetime_secs", "refresh_token_lifetime_secs",
-                "consent_policy" AS "consent_policy: ConsentPolicy"
+                "consent_policy" AS "consent_policy: ConsentPolicy", "groups_claim",
+                "roles_claim", "group_filter", "profile_in_id_token", "backchannel_logout_uri"
             "#,
             self.application_id as ApplicationId,
             &self.redirect_uris,
@@ -212,6 +243,11 @@ impl Execute<PgSource> for UpdateOidcClient {
             self.id_token_lifetime_secs,
             self.refresh_token_lifetime_secs,
             self.consent_policy as ConsentPolicy,
+            self.groups_claim,
+            self.roles_claim,
+            &self.group_filter,
+            self.profile_in_id_token,
+            self.backchannel_logout_uri,
         )
         .fetch_optional(conn)
         .await
@@ -243,7 +279,8 @@ impl Execute<PgSource> for LockOidcClient {
                 "client_type" AS "client_type: ClientType", "redirect_uris",
                 "post_logout_redirect_uris", "allowed_scopes", "access_token_lifetime_secs",
                 "id_token_lifetime_secs", "refresh_token_lifetime_secs",
-                "consent_policy" AS "consent_policy: ConsentPolicy"
+                "consent_policy" AS "consent_policy: ConsentPolicy", "groups_claim",
+                "roles_claim", "group_filter", "profile_in_id_token", "backchannel_logout_uri"
             FROM "connection"."oidc_client"
             WHERE "application_id" = $1
             FOR UPDATE

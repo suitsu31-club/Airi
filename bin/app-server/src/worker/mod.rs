@@ -42,7 +42,10 @@ use clap::ValueEnum;
 use connection::services::application::ApplicationService;
 use connection::services::authorization::AuthorizationService;
 use connection::services::authorization_code::AuthorizationCodeService;
+use connection::services::backchannel::{BackChannelClient, BackChannelLogoutService};
+use connection::services::claims::{ClaimsService, NoExtraClaims};
 use connection::services::client_secret::ClientSecretService;
+use connection::services::logout::LogoutService;
 use connection::services::oidc_metadata::OidcMetadataService;
 use connection::services::portal::PortalService;
 use connection::services::signing_key::SigningKeyService;
@@ -133,7 +136,10 @@ pub type Services = registry![
     InboxChannel,
     EmailChannel,
     // connection
+    BackChannelLogoutService,
+    LogoutService,
     TokenService,
+    ClaimsService,
     PortalService,
     AuthorizationService,
     AuthorizationCodeService,
@@ -190,6 +196,8 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
         .context("reading MAILER_SECRET_KEY")?
         .map(Arc::new);
     let upstream_client = ProviderClient::new().context("building the upstream HTTP client")?;
+    let backchannel_client =
+        BackChannelClient::new().context("building the back-channel logout HTTP client")?;
 
     let services = ServiceBuilder::new(Db::<PgSource, ReadWrite>::new(PgSource::new(
         deps.pg.clone(),
@@ -479,6 +487,14 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<Publisher, _>().clone(),
         )
     })
+    // Replace `NoExtraClaims` with your own `ExtraClaims` to add claims in
+    // code.
+    .compose_subservice(|s| {
+        ClaimsService::new(
+            s.provide::<MembershipQueryService, _>().clone(),
+            Arc::new(NoExtraClaims),
+        )
+    })
     .compose_subservice(|s| {
         TokenService::new(
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
@@ -489,6 +505,25 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<Authenticator, _>().clone(),
             s.provide::<SessionService, _>().clone(),
             s.provide::<ResourceAccessService, _>().clone(),
+            s.provide::<ClaimsService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        LogoutService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<SigningKeyService, _>().clone(),
+            s.provide::<Authenticator, _>().clone(),
+            s.provide::<SessionService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        BackChannelLogoutService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<SigningKeyService, _>().clone(),
+            backchannel_client,
         )
     })
     // notification

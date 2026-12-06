@@ -215,7 +215,7 @@ enum Gate {
     Done(Next),
     /// The member is signed in and admitted.
     Admitted {
-        client: OidcClientEntity,
+        client: Box<OidcClientEntity>,
         caller: Caller,
         member: Uuid,
     },
@@ -385,7 +385,7 @@ impl AuthorizationService {
             return Ok(Gate::Done(next));
         }
         Ok(Gate::Admitted {
-            client,
+            client: Box::new(client),
             caller,
             member: facts.member,
         })

@@ -9,23 +9,30 @@
 //! | `POST`       | `/token`                            | the token endpoint           |
 //! | `POST`       | `/revoke`                           | the revocation endpoint      |
 //! | `POST`       | `/introspect`                       | the introspection endpoint   |
+//! | `GET`/`POST` | `/userinfo`                         | the userinfo endpoint        |
+//! | `GET`/`POST` | `/end_session`                      | the end-session endpoint     |
 //!
 //! Paths are relative to the listener root. The issuer may carry a path
 //! (`https://id.example.com/oidc`): the reverse proxy in front of the
 //! listener then strips it, and the documents list the URLs under the
 //! issuer. The documents are public, so any origin may read them (CORS),
-//! and caches may keep them for 5 minutes. `/authorize` answers every
-//! request with `303 See Other` to where the browser goes next, never
-//! cached. `/token` and `/revoke` take form posts from any origin (CORS),
-//! for public clients running in a browser; `/introspect` is for resource
-//! servers, server to server. Their answers are never cached.
+//! and caches may keep them for 5 minutes. `/authorize` and `/end_session`
+//! answer every request with `303 See Other` to where the browser goes
+//! next, never cached. `/token` and `/revoke` take form posts from any
+//! origin (CORS), for public clients running in a browser; `/userinfo`
+//! takes bearer tokens from any origin likewise, exposing its
+//! `WWW-Authenticate` challenge; `/introspect` is for resource servers,
+//! server to server. Their answers are never cached.
 
+mod logout;
 mod token;
+mod userinfo;
 
 use crate::services::authorization::{AuthorizationService, BeginAuthorization};
+use crate::services::logout::LogoutService;
 use crate::services::oidc_metadata::{
-    AUTHORIZE_PATH, DISCOVERY_PATH, INTROSPECT_PATH, JWKS_PATH, OidcMetadataService, REVOKE_PATH,
-    RenderDiscovery, RenderJwks, TOKEN_PATH,
+    AUTHORIZE_PATH, DISCOVERY_PATH, END_SESSION_PATH, INTROSPECT_PATH, JWKS_PATH,
+    OidcMetadataService, REVOKE_PATH, RenderDiscovery, RenderJwks, TOKEN_PATH, USERINFO_PATH,
 };
 use crate::services::token::TokenService;
 use axum::extract::{RawQuery, State};
@@ -43,6 +50,7 @@ pub struct OidcHttp {
     metadata: OidcMetadataService,
     authorization: AuthorizationService,
     tokens: TokenService,
+    logout: LogoutService,
 }
 
 impl OidcHttp {
@@ -50,11 +58,13 @@ impl OidcHttp {
         metadata: OidcMetadataService,
         authorization: AuthorizationService,
         tokens: TokenService,
+        logout: LogoutService,
     ) -> Self {
         Self {
             metadata,
             authorization,
             tokens,
+            logout,
         }
     }
 
@@ -77,11 +87,28 @@ impl OidcHttp {
                     .allow_methods([Method::POST])
                     .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
             );
+        let userinfo = Router::new()
+            .route(
+                USERINFO_PATH,
+                get(userinfo::userinfo_get).post(userinfo::userinfo_post),
+            )
+            .layer(
+                CorsLayer::new()
+                    .allow_origin(Any)
+                    .allow_methods([Method::GET, Method::POST])
+                    .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+                    .expose_headers([header::WWW_AUTHENTICATE]),
+            );
         Router::new()
             .merge(documents)
             .merge(tokens)
+            .merge(userinfo)
             // Without CORS.
             .route(AUTHORIZE_PATH, get(authorize_get).post(authorize_post))
+            .route(
+                END_SESSION_PATH,
+                get(logout::end_session_get).post(logout::end_session_post),
+            )
             .route(INTROSPECT_PATH, post(token::introspect))
             .with_state(self)
     }

@@ -59,6 +59,14 @@ pub struct IdTokenClaims {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nonce: Option<String>,
     pub amr: Vec<&'static str>,
+    /// The member's session the grant is bound to (OpenID Connect
+    /// Back-Channel Logout 1.0 §2.1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sid: Option<String>,
+    /// The claims about the member the scopes release
+    /// ([`MemberClaims`](crate::services::claims::MemberClaims)).
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Unix seconds of the UTC time `at`.

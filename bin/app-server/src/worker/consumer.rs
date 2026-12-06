@@ -13,11 +13,13 @@ use crate::settings::Settings;
 use anyhow::{Context, bail};
 use auth::events::credential::PasswordChanged;
 use auth::events::email_code::EmailCodeIssued;
+use auth::events::session::SessionRevoked;
 use auth::events::sign_in::IdentifierLocked;
 use auth::hooks::member_lifecycle::MemberLifecycleHook;
 use base::events::audit::AuditRecorded;
 use base::hooks::Ignore;
 use base::hooks::audit::AuditLogger;
+use connection::hooks::logout::BackChannelLogoutHook;
 use mailer::hooks::delivery::DeliverQueuedMail;
 use membership::events::grant::{GrantAdded, GrantChanged, GrantExpiring, GrantRemoved};
 use membership::events::group::{
@@ -169,6 +171,17 @@ pub async fn start(
         let (_, runtime) = services
             .clone()
             .iggy_consumer::<NotifyEmailCodeIssued<Channels>, EmailCodeIssued, _>()
+            .start(deps.iggy.clone(), config)
+            .await?;
+        runtimes.push(runtime);
+    }
+
+    // auth_session: `connection` sends back-channel logout tokens to the
+    // applications a session signed in to.
+    if let Some(config) = topics.config::<SessionRevoked>().await? {
+        let (_, runtime) = services
+            .clone()
+            .iggy_consumer::<BackChannelLogoutHook, SessionRevoked, _>()
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);

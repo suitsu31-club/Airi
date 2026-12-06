@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package app.connection.edge;
+
+// The sign-out confirmation page, for the web server only. `/end_session`
+// (on the public HTTP listener) sends the browser to
+// /oauth/sign-out?request=<id> when the request has no ID token hint for the
+// browser's session. The page shows DescribeLogout, posts AnswerLogout with
+// the end user's session as `authorization: Bearer <session token>`, then
+// sends the browser to `LogoutStep.location`.
+//
+// Errors of /end_session go to /oauth/error?error=<code>: unknown_client,
+// invalid_request, invalid_post_logout_redirect_uri.
+//
+// NOT_FOUND: no request has the ID; it expired (10 minutes) or was answered.
+service LogoutService {
+  // Who asks the member to sign out, for the confirmation page.
+  rpc DescribeLogout(DescribeLogoutRequest) returns (LogoutDescription);
+  // The member's answer. Confirming ends the session the request was made
+  // in, if the call carries it; either way the browser goes on to the
+  // client (or the sign-in page).
+  rpc AnswerLogout(AnswerLogoutRequest) returns (LogoutStep);
+}
+
+message DescribeLogoutRequest { string request = 1; }
+
+// The application is unset when the request named none, or it was deleted.
+message LogoutDescription {
+  optional string application_id = 1;
+  optional string application_name = 2;
+  optional string icon_url = 3;
+}
+
+message AnswerLogoutRequest { string request = 1; bool confirm = 2; }
+
+message LogoutStep {
+  // An absolute URL: the client's post-logout redirect URI or a page of the
+  // web origin.
+  string location = 1;
+}

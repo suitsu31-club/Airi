@@ -186,6 +186,14 @@ pub struct RevokeMemberSessions {
     pub guard: Guard<MemberObject, Allowed<WriteSessions, MemberObject>>,
 }
 
+/// End the session `caller` authenticated with. Unguarded beyond the
+/// caller itself (only the authentication path mints one, so holding it
+/// proves the session): for `connection`'s end-session endpoint. Answers
+/// whether it was live; `InvalidInput` for a service account.
+pub struct EndCallerSession {
+    pub caller: Caller,
+}
+
 /// End every session of `member` but `except`, for `reason`. Unguarded:
 /// for the hooks that react to the member's lifecycle, and the services
 /// that change its credentials. Idempotent; answers how many ended.
@@ -525,6 +533,35 @@ impl Processor<RevokeSession> for SessionService {
         )
         .await?;
         Ok(())
+    }
+}
+
+impl Processor<EndCallerSession> for SessionService {
+    type Output = bool;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: EndCallerSession) -> Result<bool, Error> {
+        let Subject::Member(member) = input.caller.subject() else {
+            return Err(Error::InvalidInput);
+        };
+        let id = input.caller.credential();
+        let member_id = MemberId(member);
+        let Some(token_hash) = self.db.process(DeleteSession { id, member_id }).await? else {
+            return Ok(false);
+        };
+        let deleted = DeletedSession {
+            id,
+            member_id,
+            token_hash,
+        };
+        self.announce(
+            vec![deleted],
+            RevocationReason::ByMember,
+            Some(&input.caller),
+        )
+        .await?;
+        Ok(true)
     }
 }
 

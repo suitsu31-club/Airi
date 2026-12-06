@@ -105,8 +105,8 @@ export interface OidcClientSettings {
   /** At most 20, with the same rules. */
   postLogoutRedirectUris: string[];
   /**
-   * Must include `openid`; out of `openid`, `profile`, `email`,
-   * `offline_access`.
+   * Must include `openid`; out of `openid`, `profile`, `email`, `groups`,
+   * `roles`, `offline_access`.
    */
   allowedScopes: string[];
   /** Unset: 3600. 60 to the configured maximum. */
@@ -120,6 +120,37 @@ export interface OidcClientSettings {
   /** Unset: 2592000 (30 days). 60 to 31536000 (365 days). */
   refreshTokenLifetimeSecs?: number | undefined;
   consentPolicy: ConsentPolicy;
+  /**
+   * The claim the member's group slugs are released under (scope `groups`).
+   * Unset: `groups`. 1–255 printable ASCII characters without `"` or `\`,
+   * not a registered or standard claim name, and not `roles_claim`.
+   */
+  groupsClaim?:
+    | string
+    | undefined;
+  /**
+   * The claim the member's role names are released under (scope `roles`).
+   * Unset: `roles`. Same rules as `groups_claim`.
+   */
+  rolesClaim?:
+    | string
+    | undefined;
+  /**
+   * Group IDs; only these groups are released. At most 100; empty: every
+   * group.
+   */
+  groupFilter: string[];
+  /**
+   * Whether the `profile` claims also go in the ID token (with the
+   * `profile` scope); otherwise only the userinfo endpoint returns them.
+   */
+  profileInIdToken: boolean;
+  /**
+   * Where a logout token is posted when a member's session that signed in to
+   * the application ends: `https`, or `http` on a loopback host; no
+   * fragment; at most 2048 bytes. Unset: no back-channel logout.
+   */
+  backchannelLogoutUri?: string | undefined;
 }
 
 /** A client secret, without its value. */
@@ -147,6 +178,12 @@ export interface OidcClient {
    * clients.
    */
   secrets: ClientSecret[];
+  groupsClaim: string;
+  rolesClaim: string;
+  /** Group IDs, sorted; empty: every group. */
+  groupFilter: string[];
+  profileInIdToken: boolean;
+  backchannelLogoutUri?: string | undefined;
 }
 
 export interface Application {
@@ -227,6 +264,8 @@ export interface ProviderInfo {
   jwksUri: string;
   authorizationEndpoint: string;
   scopesSupported: string[];
+  userinfoEndpoint: string;
+  endSessionEndpoint: string;
 }
 
 function createBaseOidcClientSettings(): OidcClientSettings {
@@ -238,6 +277,11 @@ function createBaseOidcClientSettings(): OidcClientSettings {
     idTokenLifetimeSecs: undefined,
     refreshTokenLifetimeSecs: undefined,
     consentPolicy: 0,
+    groupsClaim: undefined,
+    rolesClaim: undefined,
+    groupFilter: [],
+    profileInIdToken: false,
+    backchannelLogoutUri: undefined,
   };
 }
 
@@ -263,6 +307,21 @@ export const OidcClientSettings: MessageFns<OidcClientSettings> = {
     }
     if (message.consentPolicy !== 0) {
       writer.uint32(56).int32(message.consentPolicy);
+    }
+    if (message.groupsClaim !== undefined) {
+      writer.uint32(66).string(message.groupsClaim);
+    }
+    if (message.rolesClaim !== undefined) {
+      writer.uint32(74).string(message.rolesClaim);
+    }
+    for (const v of message.groupFilter) {
+      writer.uint32(82).string(v!);
+    }
+    if (message.profileInIdToken !== false) {
+      writer.uint32(88).bool(message.profileInIdToken);
+    }
+    if (message.backchannelLogoutUri !== undefined) {
+      writer.uint32(98).string(message.backchannelLogoutUri);
     }
     return writer;
   },
@@ -330,6 +389,46 @@ export const OidcClientSettings: MessageFns<OidcClientSettings> = {
           message.consentPolicy = reader.int32() as any;
           continue;
         }
+        case 8: {
+          if (tag !== 66) {
+            break;
+          }
+
+          message.groupsClaim = reader.string();
+          continue;
+        }
+        case 9: {
+          if (tag !== 74) {
+            break;
+          }
+
+          message.rolesClaim = reader.string();
+          continue;
+        }
+        case 10: {
+          if (tag !== 82) {
+            break;
+          }
+
+          message.groupFilter.push(reader.string());
+          continue;
+        }
+        case 11: {
+          if (tag !== 88) {
+            break;
+          }
+
+          message.profileInIdToken = reader.bool();
+          continue;
+        }
+        case 12: {
+          if (tag !== 98) {
+            break;
+          }
+
+          message.backchannelLogoutUri = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -376,6 +475,31 @@ export const OidcClientSettings: MessageFns<OidcClientSettings> = {
         : isSet(object.consent_policy)
         ? consentPolicyFromJSON(object.consent_policy)
         : 0,
+      groupsClaim: isSet(object.groupsClaim)
+        ? globalThis.String(object.groupsClaim)
+        : isSet(object.groups_claim)
+        ? globalThis.String(object.groups_claim)
+        : undefined,
+      rolesClaim: isSet(object.rolesClaim)
+        ? globalThis.String(object.rolesClaim)
+        : isSet(object.roles_claim)
+        ? globalThis.String(object.roles_claim)
+        : undefined,
+      groupFilter: globalThis.Array.isArray(object?.groupFilter)
+        ? object.groupFilter.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.group_filter)
+        ? object.group_filter.map((e: any) => globalThis.String(e))
+        : [],
+      profileInIdToken: isSet(object.profileInIdToken)
+        ? globalThis.Boolean(object.profileInIdToken)
+        : isSet(object.profile_in_id_token)
+        ? globalThis.Boolean(object.profile_in_id_token)
+        : false,
+      backchannelLogoutUri: isSet(object.backchannelLogoutUri)
+        ? globalThis.String(object.backchannelLogoutUri)
+        : isSet(object.backchannel_logout_uri)
+        ? globalThis.String(object.backchannel_logout_uri)
+        : undefined,
     };
   },
 
@@ -402,6 +526,21 @@ export const OidcClientSettings: MessageFns<OidcClientSettings> = {
     if (message.consentPolicy !== 0) {
       obj.consentPolicy = consentPolicyToJSON(message.consentPolicy);
     }
+    if (message.groupsClaim !== undefined) {
+      obj.groupsClaim = message.groupsClaim;
+    }
+    if (message.rolesClaim !== undefined) {
+      obj.rolesClaim = message.rolesClaim;
+    }
+    if (message.groupFilter?.length) {
+      obj.groupFilter = message.groupFilter;
+    }
+    if (message.profileInIdToken !== false) {
+      obj.profileInIdToken = message.profileInIdToken;
+    }
+    if (message.backchannelLogoutUri !== undefined) {
+      obj.backchannelLogoutUri = message.backchannelLogoutUri;
+    }
     return obj;
   },
 
@@ -417,6 +556,11 @@ export const OidcClientSettings: MessageFns<OidcClientSettings> = {
     message.idTokenLifetimeSecs = object.idTokenLifetimeSecs ?? undefined;
     message.refreshTokenLifetimeSecs = object.refreshTokenLifetimeSecs ?? undefined;
     message.consentPolicy = object.consentPolicy ?? 0;
+    message.groupsClaim = object.groupsClaim ?? undefined;
+    message.rolesClaim = object.rolesClaim ?? undefined;
+    message.groupFilter = object.groupFilter?.map((e) => e) || [];
+    message.profileInIdToken = object.profileInIdToken ?? false;
+    message.backchannelLogoutUri = object.backchannelLogoutUri ?? undefined;
     return message;
   },
 };
@@ -533,6 +677,11 @@ function createBaseOidcClient(): OidcClient {
     refreshTokenLifetimeSecs: 0,
     consentPolicy: 0,
     secrets: [],
+    groupsClaim: "",
+    rolesClaim: "",
+    groupFilter: [],
+    profileInIdToken: false,
+    backchannelLogoutUri: undefined,
   };
 }
 
@@ -567,6 +716,21 @@ export const OidcClient: MessageFns<OidcClient> = {
     }
     for (const v of message.secrets) {
       ClientSecret.encode(v!, writer.uint32(82).fork()).join();
+    }
+    if (message.groupsClaim !== "") {
+      writer.uint32(90).string(message.groupsClaim);
+    }
+    if (message.rolesClaim !== "") {
+      writer.uint32(98).string(message.rolesClaim);
+    }
+    for (const v of message.groupFilter) {
+      writer.uint32(106).string(v!);
+    }
+    if (message.profileInIdToken !== false) {
+      writer.uint32(112).bool(message.profileInIdToken);
+    }
+    if (message.backchannelLogoutUri !== undefined) {
+      writer.uint32(122).string(message.backchannelLogoutUri);
     }
     return writer;
   },
@@ -658,6 +822,46 @@ export const OidcClient: MessageFns<OidcClient> = {
           message.secrets.push(ClientSecret.decode(reader, reader.uint32()));
           continue;
         }
+        case 11: {
+          if (tag !== 90) {
+            break;
+          }
+
+          message.groupsClaim = reader.string();
+          continue;
+        }
+        case 12: {
+          if (tag !== 98) {
+            break;
+          }
+
+          message.rolesClaim = reader.string();
+          continue;
+        }
+        case 13: {
+          if (tag !== 106) {
+            break;
+          }
+
+          message.groupFilter.push(reader.string());
+          continue;
+        }
+        case 14: {
+          if (tag !== 112) {
+            break;
+          }
+
+          message.profileInIdToken = reader.bool();
+          continue;
+        }
+        case 15: {
+          if (tag !== 122) {
+            break;
+          }
+
+          message.backchannelLogoutUri = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -717,6 +921,31 @@ export const OidcClient: MessageFns<OidcClient> = {
       secrets: globalThis.Array.isArray(object?.secrets)
         ? object.secrets.map((e: any) => ClientSecret.fromJSON(e))
         : [],
+      groupsClaim: isSet(object.groupsClaim)
+        ? globalThis.String(object.groupsClaim)
+        : isSet(object.groups_claim)
+        ? globalThis.String(object.groups_claim)
+        : "",
+      rolesClaim: isSet(object.rolesClaim)
+        ? globalThis.String(object.rolesClaim)
+        : isSet(object.roles_claim)
+        ? globalThis.String(object.roles_claim)
+        : "",
+      groupFilter: globalThis.Array.isArray(object?.groupFilter)
+        ? object.groupFilter.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.group_filter)
+        ? object.group_filter.map((e: any) => globalThis.String(e))
+        : [],
+      profileInIdToken: isSet(object.profileInIdToken)
+        ? globalThis.Boolean(object.profileInIdToken)
+        : isSet(object.profile_in_id_token)
+        ? globalThis.Boolean(object.profile_in_id_token)
+        : false,
+      backchannelLogoutUri: isSet(object.backchannelLogoutUri)
+        ? globalThis.String(object.backchannelLogoutUri)
+        : isSet(object.backchannel_logout_uri)
+        ? globalThis.String(object.backchannel_logout_uri)
+        : undefined,
     };
   },
 
@@ -752,6 +981,21 @@ export const OidcClient: MessageFns<OidcClient> = {
     if (message.secrets?.length) {
       obj.secrets = message.secrets.map((e) => ClientSecret.toJSON(e));
     }
+    if (message.groupsClaim !== "") {
+      obj.groupsClaim = message.groupsClaim;
+    }
+    if (message.rolesClaim !== "") {
+      obj.rolesClaim = message.rolesClaim;
+    }
+    if (message.groupFilter?.length) {
+      obj.groupFilter = message.groupFilter;
+    }
+    if (message.profileInIdToken !== false) {
+      obj.profileInIdToken = message.profileInIdToken;
+    }
+    if (message.backchannelLogoutUri !== undefined) {
+      obj.backchannelLogoutUri = message.backchannelLogoutUri;
+    }
     return obj;
   },
 
@@ -770,6 +1014,11 @@ export const OidcClient: MessageFns<OidcClient> = {
     message.refreshTokenLifetimeSecs = object.refreshTokenLifetimeSecs ?? 0;
     message.consentPolicy = object.consentPolicy ?? 0;
     message.secrets = object.secrets?.map((e) => ClientSecret.fromPartial(e)) || [];
+    message.groupsClaim = object.groupsClaim ?? "";
+    message.rolesClaim = object.rolesClaim ?? "";
+    message.groupFilter = object.groupFilter?.map((e) => e) || [];
+    message.profileInIdToken = object.profileInIdToken ?? false;
+    message.backchannelLogoutUri = object.backchannelLogoutUri ?? undefined;
     return message;
   },
 };
@@ -1784,7 +2033,15 @@ export const GetProviderInfoRequest: MessageFns<GetProviderInfoRequest> = {
 };
 
 function createBaseProviderInfo(): ProviderInfo {
-  return { issuer: "", discoveryUrl: "", jwksUri: "", authorizationEndpoint: "", scopesSupported: [] };
+  return {
+    issuer: "",
+    discoveryUrl: "",
+    jwksUri: "",
+    authorizationEndpoint: "",
+    scopesSupported: [],
+    userinfoEndpoint: "",
+    endSessionEndpoint: "",
+  };
 }
 
 export const ProviderInfo: MessageFns<ProviderInfo> = {
@@ -1803,6 +2060,12 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     }
     for (const v of message.scopesSupported) {
       writer.uint32(42).string(v!);
+    }
+    if (message.userinfoEndpoint !== "") {
+      writer.uint32(50).string(message.userinfoEndpoint);
+    }
+    if (message.endSessionEndpoint !== "") {
+      writer.uint32(58).string(message.endSessionEndpoint);
     }
     return writer;
   },
@@ -1854,6 +2117,22 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
           message.scopesSupported.push(reader.string());
           continue;
         }
+        case 6: {
+          if (tag !== 50) {
+            break;
+          }
+
+          message.userinfoEndpoint = reader.string();
+          continue;
+        }
+        case 7: {
+          if (tag !== 58) {
+            break;
+          }
+
+          message.endSessionEndpoint = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1886,6 +2165,16 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
         : globalThis.Array.isArray(object?.scopes_supported)
         ? object.scopes_supported.map((e: any) => globalThis.String(e))
         : [],
+      userinfoEndpoint: isSet(object.userinfoEndpoint)
+        ? globalThis.String(object.userinfoEndpoint)
+        : isSet(object.userinfo_endpoint)
+        ? globalThis.String(object.userinfo_endpoint)
+        : "",
+      endSessionEndpoint: isSet(object.endSessionEndpoint)
+        ? globalThis.String(object.endSessionEndpoint)
+        : isSet(object.end_session_endpoint)
+        ? globalThis.String(object.end_session_endpoint)
+        : "",
     };
   },
 
@@ -1906,6 +2195,12 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     if (message.scopesSupported?.length) {
       obj.scopesSupported = message.scopesSupported;
     }
+    if (message.userinfoEndpoint !== "") {
+      obj.userinfoEndpoint = message.userinfoEndpoint;
+    }
+    if (message.endSessionEndpoint !== "") {
+      obj.endSessionEndpoint = message.endSessionEndpoint;
+    }
     return obj;
   },
 
@@ -1919,6 +2214,8 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     message.jwksUri = object.jwksUri ?? "";
     message.authorizationEndpoint = object.authorizationEndpoint ?? "";
     message.scopesSupported = object.scopesSupported?.map((e) => e) || [];
+    message.userinfoEndpoint = object.userinfoEndpoint ?? "";
+    message.endSessionEndpoint = object.endSessionEndpoint ?? "";
     return message;
   },
 };

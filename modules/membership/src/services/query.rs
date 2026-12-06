@@ -9,13 +9,14 @@
 use crate::entities::db::contact_address::{
     ContactAddressEntity, ContactAddressId, ListContactAddresses,
 };
-use crate::entities::db::grant::SubjectHoldsAnyRole;
-use crate::entities::db::group::GroupId;
+use crate::entities::db::grant::{SubjectHoldsAnyRole, SubjectRoles};
+use crate::entities::db::group::{GroupId, GroupSlug, GroupSlugs};
+use crate::entities::db::group_membership::EffectiveGroups;
 use crate::entities::db::join_request::JoinRequestApprovers;
 use crate::entities::db::member::{
     FindActiveMemberByIdentifier, FindMember, MemberId, MemberState,
 };
-use crate::entities::db::role::{ExistingRoles, RoleId};
+use crate::entities::db::role::{ExistingRoles, RoleId, RoleNames};
 use crate::entities::db::service_account::{
     FindServiceAccount, ServiceAccountId, ServiceAccountState,
 };
@@ -28,6 +29,7 @@ use base::Error;
 use kanau::processor::Processor;
 use rebac::{PermissionSpec, Subject};
 use std::time::SystemTime;
+use time::PrimitiveDateTime;
 use type_safe_data::mail::EmailAddress;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadOnly};
@@ -210,6 +212,95 @@ impl Processor<FindMemberNames> for MembershipQueryService {
         Ok(member.map(|member| MemberNames {
             username: member.username,
             display_name: member.display_name,
+        }))
+    }
+}
+
+/// A member's contact address, as claims release it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaimAddress {
+    pub address: EmailAddress,
+    pub verified: bool,
+}
+
+/// What the directory says about a member, for the claims of an
+/// application it signs in to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaimSubject {
+    pub username: Option<String>,
+    pub display_name: Option<String>,
+    pub locale: Option<String>,
+    /// UTC.
+    pub updated_at: PrimitiveDateTime,
+    /// The primary contact address, if the member has one.
+    pub primary_address: Option<ClaimAddress>,
+    /// Effective groups at `now` (open memberships and every group above
+    /// them), by ID with slug, sorted by slug.
+    pub groups: Vec<GroupSlug>,
+    /// Names of every role held at `now` (organization and group roles),
+    /// sorted.
+    pub roles: Vec<String>,
+}
+
+/// The claim facts of `member` at `now`; `None` unless it exists and is
+/// active.
+#[derive(Debug, Clone, Copy)]
+pub struct FindClaimSubject {
+    pub member: MemberId,
+    pub now: SystemTime,
+}
+
+impl Processor<FindClaimSubject> for MembershipQueryService {
+    type Output = Option<ClaimSubject>;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: FindClaimSubject) -> Result<Option<ClaimSubject>, Error> {
+        let id = input.member;
+        let Some(member) = self.db.process(FindMember { id }).await? else {
+            return Ok(None);
+        };
+        if member.state != MemberState::Active {
+            return Ok(None);
+        }
+        let primary_address = self
+            .db
+            .process(ListContactAddresses { members: vec![id] })
+            .await?
+            .into_iter()
+            .find(|address| address.is_primary)
+            .map(|address| ClaimAddress {
+                address: address.address,
+                verified: address.verified,
+            });
+        let now = utc(input.now).ok_or_else(|| Error::Io(anyhow!("time out of range")))?;
+        let subject = subject_id(Subject::Member(id.0));
+        let group_ids: Vec<GroupId> = self
+            .db
+            .process(EffectiveGroups { subject, now })
+            .await?
+            .into_iter()
+            .map(|group| group.group_id)
+            .collect();
+        let groups = if group_ids.is_empty() {
+            Vec::new()
+        } else {
+            self.db.process(GroupSlugs { groups: group_ids }).await?
+        };
+        let role_ids = self.db.process(SubjectRoles { subject, now }).await?;
+        let roles = if role_ids.is_empty() {
+            Vec::new()
+        } else {
+            self.db.process(RoleNames { roles: role_ids }).await?
+        };
+        Ok(Some(ClaimSubject {
+            username: member.username,
+            display_name: member.display_name,
+            locale: member.locale,
+            updated_at: member.updated_at,
+            primary_address,
+            groups,
+            roles,
         }))
     }
 }

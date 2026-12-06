@@ -9,6 +9,7 @@ use auth::rpc::http::UpstreamHttp;
 use auth::services::upstream::UpstreamService;
 use connection::rpc::http::OidcHttp;
 use connection::services::authorization::AuthorizationService;
+use connection::services::logout::LogoutService;
 use connection::services::oidc_metadata::OidcMetadataService;
 use connection::services::token::TokenService;
 use tokio_util::sync::CancellationToken;
@@ -41,6 +42,7 @@ fn router(services: &Services) -> axum::Router {
         services.provide::<OidcMetadataService, _>().clone(),
         services.provide::<AuthorizationService, _>().clone(),
         services.provide::<TokenService, _>().clone(),
+        services.provide::<LogoutService, _>().clone(),
     )
     .router()
     .merge(UpstreamHttp::new(services.provide::<UpstreamService, _>().clone()).router())

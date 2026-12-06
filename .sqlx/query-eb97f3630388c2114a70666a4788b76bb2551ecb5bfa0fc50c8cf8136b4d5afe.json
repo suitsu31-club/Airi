@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO \"connection\".\"session_application\" (\"session_id\", \"application_id\", \"created_at\")\n            VALUES ($1, $2, $3)\n            ON CONFLICT DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb97f3630388c2114a70666a4788b76bb2551ecb5bfa0fc50c8cf8136b4d5afe"
+}

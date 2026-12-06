@@ -1,5 +1,6 @@
 //! `TokenService`: the OAuth 2.0 token endpoint (RFC 6749 §3.2), token
-//! revocation (RFC 7009) and introspection (RFC 7662).
+//! revocation (RFC 7009), introspection (RFC 7662) and the OIDC userinfo
+//! endpoint (OpenID Connect Core §5.3).
 //!
 //! Access tokens (`act_…`) and refresh tokens (`rft_…`) are opaque; only
 //! their hashes are stored, under a grant (`connection.token_grant`):
@@ -22,6 +23,7 @@
 pub mod claims;
 pub mod client_auth;
 mod flows;
+mod userinfo;
 
 use crate::config::ApplicationConnectionConfig;
 use crate::entities::db::application::{ApplicationId, FindApplication};
@@ -33,10 +35,11 @@ use crate::entities::db::token::{
 };
 use crate::services::authorization::request::{Params, parse_params};
 use crate::services::authorization_code::{AuthorizationCodeService, RedeemCode, RedeemError};
+use crate::services::claims::{ClaimSettings, ClaimsService, ClaimsTarget, MemberClaims};
 use crate::services::client_secret::{ClientSecretService, VerifyClientSecret};
 use crate::services::signing_key::{ActiveSigningKey, SigningKeyService};
 use crate::services::{application_resource, now_utc};
-use crate::utils::jwt::sign_rs256;
+use crate::utils::jwt::{JWT_TYPE, sign_rs256};
 use crate::utils::time::{from_unix_ms, utc};
 use crate::utils::token::{
     self, ACCESS_TOKEN_PREFIX, MAX_TOKEN_LEN, REFRESH_TOKEN_PREFIX, TokenHash,
@@ -62,6 +65,8 @@ use uuid::Uuid;
 use wakuwaku::entity::sqlx::backend::PgSource;
 use wakuwaku::entity::{Db, ReadWrite};
 
+pub use userinfo::{GetUserInfo, UserInfoError};
+
 /// How long a service account's access token lives, at most; also capped
 /// by `ApplicationConnectionConfig::max_token_lifetime_secs`.
 const SERVICE_ACCOUNT_TOKEN_LIFETIME_SECS: u32 = 3600;
@@ -81,6 +86,7 @@ pub struct TokenService {
     authenticator: Authenticator,
     sessions: SessionService,
     access: ResourceAccessService,
+    claims: ClaimsService,
 }
 
 impl TokenService {
@@ -94,6 +100,7 @@ impl TokenService {
         authenticator: Authenticator,
         sessions: SessionService,
         access: ResourceAccessService,
+        claims: ClaimsService,
     ) -> Self {
         Self {
             db,
@@ -104,6 +111,7 @@ impl TokenService {
             authenticator,
             sessions,
             access,
+            claims,
         }
     }
 }
@@ -420,12 +428,14 @@ impl TokenService {
         }
     }
 
-    /// An ID token of the member's `grant` for `client`, issued at `now`.
+    /// An ID token of the member's `grant` for `client` with the claims
+    /// `scopes` release, issued at `now`.
     async fn id_token(
         &self,
         config: &ApplicationConnectionConfig,
         client: &OidcClientEntity,
         grant: &TokenGrantEntity,
+        scopes: &[String],
         nonce: Option<String>,
         now: PrimitiveDateTime,
     ) -> Result<String, TokenError> {
@@ -442,6 +452,19 @@ impl TokenService {
             client.id_token_lifetime_secs,
             config.max_token_lifetime_secs,
         );
+        let extra = self
+            .claims
+            .process(MemberClaims {
+                member,
+                application: client.application_id,
+                scopes: scopes.to_vec(),
+                settings: ClaimSettings::of(client),
+                target: ClaimsTarget::IdToken,
+            })
+            .await?
+            .ok_or(TokenError::InvalidGrant(
+                "the member may not use this application",
+            ))?;
         let claims = IdTokenClaims {
             iss: config.issuer.as_str().to_owned(),
             sub: member.0.to_string(),
@@ -451,9 +474,11 @@ impl TokenService {
             auth_time: unix_secs(auth_time),
             nonce,
             amr: amr(methods),
+            sid: grant.session_id.map(|id| id.to_string()),
+            extra,
         };
         let key = self.keys.process(ActiveSigningKey).await?;
-        Ok(sign_rs256(key.id, &key.private_key, &claims)?)
+        Ok(sign_rs256(key.id, &key.private_key, JWT_TYPE, &claims)?)
     }
 
     /// `grant_type=authorization_code`.
@@ -532,7 +557,7 @@ impl TokenService {
             }),
         };
         let id_token = self
-            .id_token(&config, &client, &grant, code.nonce, now)
+            .id_token(&config, &client, &grant, &grant.scopes, code.nonce, now)
             .await?;
         let scopes = access.row.scopes.clone();
         let (refresh_token, refresh) = match refresh {
@@ -651,7 +676,10 @@ impl TokenService {
             RotationOutcome::Gone => return Err(invalid),
         }
         let id_token = if scopes.iter().any(|scope| scope == OPENID) {
-            Some(self.id_token(&config, &client, &grant, None, now).await?)
+            Some(
+                self.id_token(&config, &client, &grant, &scopes, None, now)
+                    .await?,
+            )
         } else {
             None
         };

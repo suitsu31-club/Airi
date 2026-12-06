@@ -4,9 +4,67 @@
 use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
 use base::Error;
 use url::Url;
+use uuid::Uuid;
 
 /// The scopes an OIDC client may be allowed to request.
-pub const SUPPORTED_SCOPES: &[&str] = &["openid", "profile", "email", "offline_access"];
+pub const SUPPORTED_SCOPES: &[&str] = &[
+    "openid",
+    "profile",
+    "email",
+    "groups",
+    "roles",
+    "offline_access",
+];
+
+/// Claim names the provider sets itself (registered JWT claims, the ID
+/// token's and the standard OIDC claims): the groups and roles claims, and
+/// extra claims added in code, never take one.
+pub const RESERVED_CLAIM_NAMES: &[&str] = &[
+    "iss",
+    "sub",
+    "aud",
+    "exp",
+    "iat",
+    "nbf",
+    "jti",
+    "auth_time",
+    "nonce",
+    "acr",
+    "amr",
+    "azp",
+    "sid",
+    "at_hash",
+    "c_hash",
+    "events",
+    "name",
+    "given_name",
+    "family_name",
+    "middle_name",
+    "nickname",
+    "preferred_username",
+    "profile",
+    "picture",
+    "website",
+    "email",
+    "email_verified",
+    "gender",
+    "birthdate",
+    "zoneinfo",
+    "locale",
+    "phone_number",
+    "phone_number_verified",
+    "address",
+    "updated_at",
+];
+
+/// The claim the groups are released under when none is given.
+const DEFAULT_GROUPS_CLAIM: &str = "groups";
+/// The claim the roles are released under when none is given.
+const DEFAULT_ROLES_CLAIM: &str = "roles";
+/// The longest claim name, in bytes.
+const MAX_CLAIM_NAME_LEN: usize = 255;
+/// The most groups a group filter lists.
+const MAX_GROUP_FILTER: usize = 100;
 
 /// The longest URL stored, in bytes.
 const MAX_URL_LEN: usize = 2048;
@@ -42,6 +100,16 @@ pub struct OidcClientSpec {
     pub id_token_lifetime_secs: Option<u32>,
     pub refresh_token_lifetime_secs: Option<u32>,
     pub consent_policy: ConsentPolicy,
+    /// `None`: `groups`.
+    pub groups_claim: Option<String>,
+    /// `None`: `roles`.
+    pub roles_claim: Option<String>,
+    /// Group IDs; only these groups are released. Empty: every group.
+    pub group_filter: Vec<Uuid>,
+    /// Whether the `profile` claims also go in the ID token.
+    pub profile_in_id_token: bool,
+    /// Where logout tokens are posted when a session ends.
+    pub backchannel_logout_uri: Option<String>,
 }
 
 /// Settings that follow every rule, ready to store.
@@ -61,6 +129,12 @@ pub struct CheckedSpec {
     pub id_token_lifetime_secs: i32,
     pub refresh_token_lifetime_secs: i32,
     pub consent_policy: ConsentPolicy,
+    pub groups_claim: String,
+    pub roles_claim: String,
+    /// Sorted, distinct.
+    pub group_filter: Vec<Uuid>,
+    pub profile_in_id_token: bool,
+    pub backchannel_logout_uri: Option<String>,
 }
 
 /// Check `spec` for a client of `client_type`, whose access and ID tokens
@@ -76,7 +150,13 @@ pub struct CheckedSpec {
 ///   client only, a private-use scheme containing a `.` (RFC 8252 §7.1);
 /// - the allowed scopes include `openid` and are all supported;
 /// - access and ID token lifetimes are 60 s to `max_token_lifetime_secs`,
-///   refresh token lifetimes 60 s to 365 days.
+///   refresh token lifetimes 60 s to 365 days;
+/// - the groups and roles claim names (default `groups` and `roles`) are
+///   1–255 printable ASCII bytes without `"` or `\`, not one of
+///   [`RESERVED_CLAIM_NAMES`], and differ;
+/// - the group filter, deduplicated, lists at most 100 groups;
+/// - the back-channel logout URI is an absolute URL of at most 2048 bytes
+///   without a fragment, `https` or `http` on a loopback host.
 pub fn check_spec(
     spec: ApplicationSpec,
     client_type: ClientType,
@@ -115,6 +195,20 @@ pub fn check_spec(
         DEFAULT_REFRESH_LIFETIME_SECS,
         MAX_REFRESH_LIFETIME_SECS,
     )?;
+    let groups_claim = claim_name(oidc.groups_claim, DEFAULT_GROUPS_CLAIM)?;
+    let roles_claim = claim_name(oidc.roles_claim, DEFAULT_ROLES_CLAIM)?;
+    if groups_claim == roles_claim {
+        return Err(Error::InvalidInput);
+    }
+    let mut group_filter = oidc.group_filter;
+    group_filter.sort_unstable();
+    group_filter.dedup();
+    if group_filter.len() > MAX_GROUP_FILTER {
+        return Err(Error::InvalidInput);
+    }
+    if let Some(uri) = &oidc.backchannel_logout_uri {
+        check_backchannel_logout_uri(uri)?;
+    }
     Ok(CheckedSpec {
         name: name.to_owned(),
         icon_url: spec.icon_url,
@@ -126,6 +220,11 @@ pub fn check_spec(
         id_token_lifetime_secs: id,
         refresh_token_lifetime_secs: refresh,
         consent_policy: oidc.consent_policy,
+        groups_claim,
+        roles_claim,
+        group_filter,
+        profile_in_id_token: oidc.profile_in_id_token,
+        backchannel_logout_uri: oidc.backchannel_logout_uri,
     })
 }
 
@@ -144,6 +243,24 @@ fn lifetime(given: Option<u32>, default: u32, max: u32) -> Result<i32, Error> {
         return Err(Error::InvalidInput);
     }
     i32::try_from(secs).map_err(|_| Error::InvalidInput)
+}
+
+/// `given`, or `default` if `None`; `InvalidInput` unless 1–255 printable
+/// ASCII bytes without `"` or `\`, and not reserved.
+fn claim_name(given: Option<String>, default: &str) -> Result<String, Error> {
+    let Some(name) = given else {
+        return Ok(default.to_owned());
+    };
+    let valid = (1..=MAX_CLAIM_NAME_LEN).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && byte != b'"' && byte != b'\\')
+        && !RESERVED_CLAIM_NAMES.contains(&name.as_str());
+    if valid {
+        Ok(name)
+    } else {
+        Err(Error::InvalidInput)
+    }
 }
 
 /// Whether `url`'s host is `localhost`, `127.0.0.1` or `[::1]`.
@@ -167,6 +284,20 @@ fn check_web_url(text: &str) -> Result<(), Error> {
     }
     let url = Url::parse(text).map_err(|_| Error::InvalidInput)?;
     if is_web(&url) {
+        Ok(())
+    } else {
+        Err(Error::InvalidInput)
+    }
+}
+
+/// A back-channel logout URI: absolute, [`is_web`], at most 2048 bytes, no
+/// fragment.
+fn check_backchannel_logout_uri(text: &str) -> Result<(), Error> {
+    if text.len() > MAX_URL_LEN {
+        return Err(Error::InvalidInput);
+    }
+    let url = Url::parse(text).map_err(|_| Error::InvalidInput)?;
+    if is_web(&url) && url.fragment().is_none() {
         Ok(())
     } else {
         Err(Error::InvalidInput)
@@ -223,6 +354,11 @@ mod tests {
                 id_token_lifetime_secs: None,
                 refresh_token_lifetime_secs: None,
                 consent_policy: ConsentPolicy::Explicit,
+                groups_claim: None,
+                roles_claim: None,
+                group_filter: Vec::new(),
+                profile_in_id_token: false,
+                backchannel_logout_uri: None,
             },
         }
     }
@@ -344,5 +480,55 @@ mod tests {
         let mut lower_max = spec();
         lower_max.oidc.access_token_lifetime_secs = Some(3600);
         assert!(check_spec(lower_max, ClientType::Public, 1800).is_err());
+    }
+
+    #[test]
+    fn claim_names_take_defaults_and_refuse_reserved_or_equal_names() {
+        let checked = check(spec(), ClientType::Public).unwrap();
+        assert_eq!(checked.groups_claim, "groups");
+        assert_eq!(checked.roles_claim, "roles");
+        let mut reserved = spec();
+        reserved.oidc.groups_claim = Some("email".to_owned());
+        assert!(check(reserved, ClientType::Public).is_err());
+        let mut equal = spec();
+        equal.oidc.roles_claim = Some("groups".to_owned());
+        assert!(check(equal, ClientType::Public).is_err());
+        let mut quoted = spec();
+        quoted.oidc.groups_claim = Some("te\"ams".to_owned());
+        assert!(check(quoted, ClientType::Public).is_err());
+        let mut renamed = spec();
+        renamed.oidc.groups_claim = Some("teams".to_owned());
+        assert_eq!(
+            check(renamed, ClientType::Public).unwrap().groups_claim,
+            "teams"
+        );
+    }
+
+    #[test]
+    fn the_group_filter_is_deduplicated_and_counted() {
+        let first = Uuid::from_u128(1);
+        let second = Uuid::from_u128(2);
+        let mut twice = spec();
+        twice.oidc.group_filter = vec![second, first, second];
+        assert_eq!(
+            check(twice, ClientType::Public).unwrap().group_filter,
+            [first, second]
+        );
+        let mut many = spec();
+        many.oidc.group_filter = (0..101).map(Uuid::from_u128).collect();
+        assert!(check(many, ClientType::Public).is_err());
+    }
+
+    #[test]
+    fn the_backchannel_logout_uri_is_a_web_url_without_a_fragment() {
+        let with_uri = |uri: &str| {
+            let mut spec = spec();
+            spec.oidc.backchannel_logout_uri = Some(uri.to_owned());
+            check(spec, ClientType::Confidential)
+        };
+        assert!(with_uri("https://rp.example/logout").is_ok());
+        assert!(with_uri("http://rp.example/x").is_err());
+        assert!(with_uri("https://rp.example/logout#frag").is_err());
+        assert!(with_uri("/logout").is_err());
     }
 }

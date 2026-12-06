@@ -61,5 +61,6 @@ pub mod application;
 pub mod client_secret;
 pub mod consent;
 pub mod oidc_client;
+pub mod session_application;
 pub mod signing_key;
 pub mod token;
