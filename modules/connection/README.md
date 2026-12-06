@@ -7,6 +7,10 @@ application is its access rule in `membership`.
 
 ## SAML 2.0
 
+[`docs/saml.md`](../../docs/saml.md) is the operator's guide: what a sign-on
+or logout request may ask and how it is answered. This section is about how
+it is built.
+
 ### Library: saml-rs
 
 SAML is built on [saml-rs](https://crates.io/crates/saml-rs) 0.8, with
@@ -20,8 +24,8 @@ because:
   OIDC signing keys already use.
 - It rejects DOCTYPE and XXE, checks for signature wrapping, and bounds the
   inflation of HTTP-Redirect messages.
-- It covers the IdP flows sign-on (#42) needs (`receive_sso`,
-  `respond_sso`).
+- It covers the IdP flows sign-on and single logout need (`receive_sso`,
+  `respond_sso`, `receive_slo`, `respond_slo`).
 - `Credentials.additional_signing_certificates` fits the two-step
   certificate rollover below.
 
@@ -41,30 +45,56 @@ An application whose protocol is SAML is a service provider: its entity ID,
 1–20 HTTP-POST assertion consumer service URLs (the first is the default),
 the NameID format (persistent, email address or transient), the attributes
 released to it (each an attribute name, the OIDC claim it carries and an
-optional name format) and, optionally, its signing certificate. The rules are
-in [`services/spec.rs`](src/services/spec.rs). An entity ID belongs to one
+optional name format) and, optionally, its signing certificate and its
+single logout URL with the binding that URL takes. The rules are in
+[`services/spec.rs`](src/services/spec.rs). An entity ID belongs to one
 application only.
 
 An administrator may import the SP's metadata instead of typing it
 (`ApplicationService.ImportSamlMetadata`, or *Import SP metadata* in the
 admin console). The document must describe one entity, at most 256 KiB. It
 fills in the entity ID, the default HTTP-POST assertion consumer service
-only, the first NameID format this provider issues (persistent if none) and
-the first signing certificate. Nothing is stored until the form is saved, and
-the usual rules apply then. Add other assertion consumer services by hand.
+only, the first NameID format this provider issues (persistent if none), the
+first signing certificate and the single logout URL (the HTTP-Redirect one,
+else the HTTP-POST one). Nothing is stored until the form is saved, and the
+usual rules apply then. Add other assertion consumer services by hand.
 
 ### IdP metadata
 
 `{issuer}/saml/metadata` is both the URL of the IdP metadata and the IdP's
 entity ID. The document lists:
 
-- the SSO endpoint `{issuer}/saml/sso`, for HTTP-Redirect and HTTP-POST
-  (served by #42);
+- the SSO endpoint `{issuer}/saml/sso` and the single logout endpoint
+  `{issuer}/saml/slo`, each for HTTP-Redirect and HTTP-POST;
 - the NameID formats persistent, email address and transient;
 - the active signing certificate, then the pending one during a rotation.
 
 It is unsigned, cached for 60 s in Redis, and may be cached for 5 minutes
 over HTTP.
+
+### Sign-on and single logout
+
+Both protocols go through one gate,
+[`services/interaction.rs`](src/services/interaction.rs): the same sign-in
+rules and the same access rule admit a member to an OIDC client and to a
+SAML service provider, and the same pages of the web frontend
+(`/oauth/sign-in`, `/oauth/denied`, `/oauth/sign-out`) serve both. A request
+ID's prefix tells them apart: `azr_` for OIDC, `smr_` for SAML.
+
+- [`services/saml_message.rs`](src/services/saml_message.rs) holds every
+  saml-rs call: reading a request, and writing the signed message that
+  answers it. It does no I/O.
+- [`services/saml_sso.rs`](src/services/saml_sso.rs) runs a sign-on request.
+  While the member acts, the request waits in Redis as the bytes the browser
+  sent, and is read again afterwards: a parsed request can't be stored. That
+  is why replay and `IssueInstant` age are not checked.
+- [`services/saml_slo.rs`](src/services/saml_slo.rs) runs a logout request.
+  When the member must confirm, it writes a request of RP-initiated logout
+  (`services/logout.rs`), whose page and RPCs then do the rest.
+- A message that is ready only after a page waits in Redis (`smd_`, 11
+  minutes, read once) for the browser to fetch it at `{issuer}/saml/deliver`.
+  The page that posts it to the service provider allows its one script by
+  hash in its content security policy.
 
 ### Rotating the signing certificate
 

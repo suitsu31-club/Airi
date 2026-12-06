@@ -55,6 +55,19 @@ impl SamlCertificateService {
 /// pending one. Creates an active certificate if there is none.
 pub struct PublishedSamlCertificates;
 
+/// The key and certificate SAML messages are signed with: the active
+/// certificate's. Creates an active certificate if there is none.
+pub struct ActiveSamlCredential;
+
+/// What signs a SAML message.
+#[derive(Clone)]
+pub struct SamlCredential {
+    /// PKCS#8 DER.
+    pub private_key: Vec<u8>,
+    /// DER.
+    pub certificate: Vec<u8>,
+}
+
 /// Every certificate, newest first. Creates an active certificate if there
 /// is none.
 pub struct ListSamlCertificates {
@@ -200,6 +213,22 @@ impl Processor<PublishedSamlCertificates> for SamlCertificateService {
             .into_iter()
             .map(|certificate| certificate.certificate)
             .collect())
+    }
+}
+
+impl Processor<ActiveSamlCredential> for SamlCertificateService {
+    type Output = SamlCredential;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, _: ActiveSamlCredential) -> Result<SamlCredential, Error> {
+        let active = self.ensure_active().await?;
+        Ok(SamlCredential {
+            private_key: active.private_key.ok_or_else(|| {
+                Error::Io(anyhow!("the active SAML certificate has no private key"))
+            })?,
+            certificate: active.certificate,
+        })
     }
 }
 

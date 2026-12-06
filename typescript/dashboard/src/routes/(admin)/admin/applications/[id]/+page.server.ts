@@ -53,6 +53,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		samlEntityId: provider.samlEntityId,
 		samlMetadataUrl: provider.samlMetadataUrl,
 		samlSsoUrl: provider.samlSsoUrl,
+		samlSloUrl: provider.samlSloUrl,
 		sample:
 			oidc === undefined
 				? null

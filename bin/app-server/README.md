@@ -88,8 +88,8 @@ The forward-auth endpoints for reverse proxies, `/forward-auth/verify`
 (Caddy, Traefik) and `/forward-auth/nginx` (nginx), are served here too; see
 [Forward-auth](../../docs/forward-auth.md).
 
-The SAML IdP metadata, `/saml/metadata`, is served here too; see
-[SAML 2.0](../../modules/connection/README.md#saml-20).
+The SAML endpoints, `/saml/metadata`, `/saml/sso`, `/saml/slo` and
+`/saml/deliver`, are served here too; see [SAML 2.0](../../docs/saml.md).
 
 ## Health
 

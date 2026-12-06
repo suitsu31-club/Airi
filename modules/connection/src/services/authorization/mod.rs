@@ -29,12 +29,14 @@ use crate::entities::db::application::{ApplicationEntity, ApplicationId, FindApp
 use crate::entities::db::consent::{FindConsent, UpsertConsent};
 use crate::entities::db::oidc_client::{ConsentPolicy, FindOidcClient, OidcClientEntity};
 use crate::entities::redis::authorization::{CodeState, REQUESTS, RequestState};
-use crate::services::application_resource;
 use crate::services::authorization_code::{AuthorizationCodeService, IssueCode};
+use crate::services::interaction::{
+    Admission, Admit, BrowserSession, InteractionService, SignInDemand,
+};
 use crate::services::now_utc;
 use crate::utils::time::instant_unix_ms;
 use crate::utils::token::{self, MAX_TOKEN_LEN, REQUEST_PREFIX, TokenHash};
-use auth::services::authenticate::{Authenticate, AuthenticateError, Authenticator};
+use auth::services::authenticate::Authenticator;
 use auth::utils::method;
 use base::Error;
 use base::config::{SiteMetadataConfig, WebOrigin};
@@ -42,11 +44,11 @@ use base::entities::redis::RedisDb;
 use base::services::config::{ConfigLoader, LoadConfig};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
-use membership::services::access_rule::{AccessDecision, CheckAccess, ResourceAccessService};
-use rebac::{Caller, Subject};
+use membership::services::access_rule::ResourceAccessService;
+use rebac::Caller;
 use request::{
-    ClientError, ErrorPage, SessionFacts, client_id, client_redirect, echoed_state, merge_scopes,
-    needs_consent, needs_sign_in, parse_params, registered_redirect_uri, validate,
+    ClientError, ErrorPage, client_id, client_redirect, echoed_state, merge_scopes, needs_consent,
+    parse_params, registered_redirect_uri, validate,
 };
 use std::time::SystemTime;
 use uuid::Uuid;
@@ -90,8 +92,7 @@ pub struct AuthorizationService {
     db: Db<PgSource, ReadWrite>,
     redis: RedisDb<ReadWrite>,
     config: ConfigLoader,
-    authenticator: Authenticator,
-    access: ResourceAccessService,
+    interaction: InteractionService,
     codes: AuthorizationCodeService,
 }
 
@@ -108,8 +109,7 @@ impl AuthorizationService {
             db,
             redis,
             config,
-            authenticator,
-            access,
+            interaction: InteractionService::new(authenticator, access),
             codes,
         }
     }
@@ -221,14 +221,6 @@ enum Gate {
     },
 }
 
-/// The member a caller is; `None` for a service account.
-fn member_of(caller: &Caller) -> Option<Uuid> {
-    match caller.subject() {
-        Subject::Member(id) => Some(id),
-        Subject::ServiceAccount(_) => None,
-    }
-}
-
 impl AuthorizationService {
     async fn context(&self) -> Result<Context, Error> {
         let connection = self
@@ -258,18 +250,6 @@ impl AuthorizationService {
             .process(FindOidcClient { application_id: id })
             .await?;
         Ok(client.map(|client| (application, client)))
-    }
-
-    /// The member behind `session_token`, if it authenticates one.
-    async fn session(&self, session_token: Option<String>) -> Result<Option<Caller>, Error> {
-        let Some(bearer) = session_token else {
-            return Ok(None);
-        };
-        match self.authenticator.process(Authenticate { bearer }).await {
-            Ok(caller) => Ok(member_of(&caller).is_some().then_some(caller)),
-            Err(AuthenticateError::Rejected(_)) => Ok(None),
-            Err(AuthenticateError::Internal(error)) => Err(error),
-        }
     }
 
     /// The waiting request `id` and its hash; `NotFound` if there is none.
@@ -332,63 +312,53 @@ impl AuthorizationService {
             self.redis.process(REQUESTS.remove(hash)).await?;
             return Ok(Gate::Done(context.error_page(ErrorPage::UnknownClient)));
         };
-        let caller = caller.filter(|caller| member_of(caller).is_some());
-        let facts = caller.as_ref().and_then(|caller| {
-            Some(SessionFacts {
-                member: member_of(caller)?,
-                session: caller.credential(),
-                authenticated_at_ms: instant_unix_ms(caller.authenticated_at()),
-                methods: caller.methods().to_vec(),
-            })
-        });
-        let now_ms = instant_unix_ms(SystemTime::now());
-        let (Some(caller), Some(facts)) = (caller, facts) else {
-            return self
-                .sign_in(context, id, hash, request)
-                .await
-                .map(Gate::Done);
+        let demand = SignInDemand {
+            force: request.prompt_login,
+            max_age_secs: request.max_age_secs,
+            since_unix_ms: request.created_at_unix_ms,
         };
-        if needs_sign_in(Some(&facts), request, now_ms) {
-            return self
-                .sign_in(context, id, hash, request)
-                .await
-                .map(Gate::Done);
-        }
-        let decision = self
-            .access
-            .process(CheckAccess {
-                member: MemberId(facts.member),
-                resource: application_resource(ApplicationId(request.application_id)),
+        let admission = self
+            .interaction
+            .process(Admit {
+                application: ApplicationId(request.application_id),
+                demand,
+                caller,
             })
             .await?;
-        if let AccessDecision::Deny(_) = decision {
-            let next = if request.prompt_none {
-                self.finish(
-                    context,
-                    hash,
-                    request,
-                    "access_denied",
-                    "the member may not use this application",
-                )
-                .await?
-            } else {
-                self.wait(
-                    context,
-                    id,
-                    hash,
-                    request.clone(),
-                    NextKind::AccessDenied,
-                    DENIED_PAGE,
-                )
-                .await?
-            };
-            return Ok(Gate::Done(next));
+        match admission {
+            Admission::SignIn => self
+                .sign_in(context, id, hash, request)
+                .await
+                .map(Gate::Done),
+            Admission::Denied => {
+                let next = if request.prompt_none {
+                    self.finish(
+                        context,
+                        hash,
+                        request,
+                        "access_denied",
+                        "the member may not use this application",
+                    )
+                    .await?
+                } else {
+                    self.wait(
+                        context,
+                        id,
+                        hash,
+                        request.clone(),
+                        NextKind::AccessDenied,
+                        DENIED_PAGE,
+                    )
+                    .await?
+                };
+                Ok(Gate::Done(next))
+            }
+            Admission::Admitted { caller, member } => Ok(Gate::Admitted {
+                client: Box::new(client),
+                caller,
+                member,
+            }),
         }
-        Ok(Gate::Admitted {
-            client: Box::new(client),
-            caller,
-            member: facts.member,
-        })
     }
 
     /// The member must sign in: fail at the client for `prompt=none`, else
@@ -426,7 +396,7 @@ impl AuthorizationService {
     ///
     /// 1. the application and its client must still exist;
     /// 2. the member must be signed in as the request needs
-    ///    ([`needs_sign_in`]);
+    ///    ([`needs_sign_in`](crate::services::interaction::needs_sign_in));
     /// 3. the access rule must admit them;
     /// 4. they must have consented ([`needs_consent`]);
     /// 5. then the client gets a code.
@@ -556,7 +526,12 @@ impl Processor<BeginAuthorization> for AuthorizationService {
         };
         let id = token::generate(REQUEST_PREFIX);
         let request = valid.into_state(application, instant_unix_ms(SystemTime::now()));
-        let caller = self.session(input.session_token).await?;
+        let caller = self
+            .interaction
+            .process(BrowserSession {
+                session_token: input.session_token,
+            })
+            .await?;
         self.advance(&context, &id, token::hash(&id), request, caller)
             .await
     }

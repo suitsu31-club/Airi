@@ -13,7 +13,7 @@ use base::services::config::ConfigLoader;
 use connection::entities::db::application::ApplicationId;
 use connection::entities::db::oidc_client::{ClientType, ConsentPolicy};
 use connection::entities::db::saml_attribute::{AttributeNameFormat, ClaimSource};
-use connection::entities::db::saml_service_provider::NameIdFormat;
+use connection::entities::db::saml_service_provider::{NameIdFormat, SloBinding};
 use connection::permissions::WriteApplications;
 use connection::services::application::{
     ApplicationService, CreateApplication, CreatedApplication, DeleteApplication, GetApplication,
@@ -482,6 +482,8 @@ fn saml_spec(entity_id: &str, attributes: &[(&str, &str)]) -> ApplicationSpec {
                 })
                 .collect(),
             sp_certificate: None,
+            slo_url: None,
+            slo_binding: SloBinding::Redirect,
         }),
     }
 }

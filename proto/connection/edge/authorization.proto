@@ -2,11 +2,15 @@ syntax = "proto3";
 
 package app.connection.edge;
 
-// The pages of an OIDC authorization request, for the web server only.
-// `/authorize` (on the public HTTP listener) sends the browser to one of
-// them with `?request=<id>`; the page answers through these calls and then
-// sends the browser to `NextStep.location`. The end user's session goes as
-// `authorization: Bearer <session token>`.
+// The pages of a request that signs a member in to an application, for
+// the web server only: an OIDC authorization request or a SAML sign-on
+// request. `/authorize` or `/saml/sso` (on the public HTTP listener) sends
+// the browser to one of them with `?request=<id>`; the page answers through
+// these calls and then sends the browser to `NextStep.location`. The end
+// user's session goes as `authorization: Bearer <session token>`.
+//
+// A SAML request never reaches the consent page: AnswerConsent answers
+// NOT_FOUND for one. Its description lists no scopes.
 //
 // Pages, on the web origin:
 //   /oauth/sign-in?request=<id>   sign in; return_to is /oauth/continue?request=<id>
@@ -23,19 +27,21 @@ package app.connection.edge;
 //
 // UNAUTHENTICATED: AnswerConsent without a session.
 service AuthorizationService {
-  // What the request asks for, for the consent page.
+  // What the request asks for, for the consent and denied pages.
   rpc DescribeAuthorization(DescribeAuthorizationRequest) returns (AuthorizationDescription);
   // Go on after a sign-in, with the session if there is one.
   rpc ContinueAuthorization(ContinueAuthorizationRequest) returns (NextStep);
   // The member's answer on the consent page.
   rpc AnswerConsent(AnswerConsentRequest) returns (NextStep);
-  // The member gave up; the client gets `access_denied`.
+  // The member gave up; an OIDC client gets `access_denied`, a SAML service
+  // provider `RequestDenied`.
   rpc CancelAuthorization(CancelAuthorizationRequest) returns (NextStep);
 }
 
 enum NextStepKind {
   NEXT_STEP_KIND_UNSPECIFIED = 0;
-  // Back to the client, with a code or an error.
+  // Back to the client: with a code or an error for OIDC; for SAML,
+  // `{issuer}/saml/deliver?id=…`, which hands the browser the response.
   NEXT_STEP_KIND_CLIENT = 1;
   NEXT_STEP_KIND_SIGN_IN = 2;
   NEXT_STEP_KIND_CONSENT = 3;
@@ -45,7 +51,8 @@ enum NextStepKind {
 
 message NextStep {
   NextStepKind kind = 1;
-  // An absolute URL: the client's redirect URI or a page of the web origin.
+  // An absolute URL: the client's redirect URI, the issuer's
+  // `/saml/deliver`, or a page of the web origin.
   string location = 2;
 }
 
@@ -53,7 +60,7 @@ message AuthorizationDescription {
   string application_id = 1;
   string application_name = 2;
   optional string icon_url = 3;
-  // Sorted; always includes `openid`.
+  // Sorted; always includes `openid` for OIDC, empty for SAML.
   repeated string scopes = 4;
   optional string login_hint = 5;
 }

@@ -1,6 +1,8 @@
 //! Opaque tokens: a client secret, an authorization request's ID, an
 //! authorization code, an access token, a refresh token, a logout
-//! request's ID, and forward-auth's handshake state, code and grant.
+//! request's ID, forward-auth's handshake state, code and grant, and the
+//! IDs of a SAML sign-on request and of a SAML message waiting for the
+//! browser.
 //!
 //! A token is its kind's prefix and 32 random bytes in unpadded base64url
 //! (43 characters). Only the [`TokenHash`] of the whole string is stored.
@@ -26,6 +28,10 @@ pub const PROXY_STATE_PREFIX: &str = "fws_";
 pub const PROXY_CODE_PREFIX: &str = "fwc_";
 /// The prefix of a forward-auth grant, the cookie of a protected host.
 pub const PROXY_GRANT_PREFIX: &str = "fwd_";
+/// The prefix of a SAML sign-on request's ID.
+pub const SAML_REQUEST_PREFIX: &str = "smr_";
+/// The prefix of the ID of a SAML message waiting for the browser.
+pub const SAML_DELIVERY_PREFIX: &str = "smd_";
 
 /// The longest text worth looking up as a token, in bytes; anything longer
 /// is refused without hashing it.

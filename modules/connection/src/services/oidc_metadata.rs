@@ -9,7 +9,7 @@
 use crate::config::{ApplicationConnectionConfig, Issuer};
 use crate::entities::redis::document::{DISCOVERY_DOCUMENT, JWKS_DOCUMENT};
 use crate::services::cached_document;
-use crate::services::saml::{SAML_METADATA_PATH, SAML_SSO_PATH};
+use crate::services::saml::{SAML_METADATA_PATH, SAML_SLO_PATH, SAML_SSO_PATH};
 use crate::services::signing_key::{PublishedSigningKeys, SigningKeyService};
 use crate::services::spec::SUPPORTED_SCOPES;
 use crate::utils::signing_key::ALGORITHM;
@@ -88,6 +88,8 @@ pub struct ProviderEndpoints {
     pub saml_metadata_url: String,
     /// Where SAML service providers send authentication requests.
     pub saml_sso_url: String,
+    /// Where SAML service providers send logout requests.
+    pub saml_slo_url: String,
 }
 
 /// The endpoints of the provider whose issuer is `issuer`.
@@ -105,6 +107,7 @@ pub fn provider_endpoints(issuer: &Issuer) -> ProviderEndpoints {
         saml_entity_id: issuer.endpoint(SAML_METADATA_PATH),
         saml_metadata_url: issuer.endpoint(SAML_METADATA_PATH),
         saml_sso_url: issuer.endpoint(SAML_SSO_PATH),
+        saml_slo_url: issuer.endpoint(SAML_SLO_PATH),
     }
 }
 
@@ -251,6 +254,10 @@ mod tests {
         assert_eq!(
             endpoints.saml_sso_url,
             "https://id.example.com/oidc/saml/sso"
+        );
+        assert_eq!(
+            endpoints.saml_slo_url,
+            "https://id.example.com/oidc/saml/slo"
         );
     }
 }

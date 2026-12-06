@@ -120,6 +120,7 @@
 						entityId={data.samlEntityId}
 						metadataUrl={data.samlMetadataUrl}
 						ssoUrl={data.samlSsoUrl}
+						sloUrl={data.samlSloUrl}
 					/>
 				{:else if data.sample !== null}
 					<Field.Field>

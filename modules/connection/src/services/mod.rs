@@ -1,7 +1,8 @@
 //! Business logic: the application registry ([`application`],
 //! [`client_secret`]) and the rules an application's settings follow
 //! ([`spec`]); the keys that sign tokens ([`signing_key`]) and the OIDC
-//! documents ([`oidc_metadata`]); the authorization endpoint
+//! documents ([`oidc_metadata`]); the sign-in and access gate in front of
+//! every application ([`interaction`]); the authorization endpoint
 //! ([`authorization`]) and its codes ([`authorization_code`]); the token,
 //! revocation, introspection and userinfo endpoints ([`token`]) and the
 //! claims about members they release ([`claims`]); RP-initiated logout
@@ -9,8 +10,10 @@
 //! for reverse proxies ([`forward_auth`]); what a signed-in member sees of
 //! the applications ([`portal`]); outbound lifecycle webhooks
 //! ([`webhook`]); SAML 2.0: the IdP metadata and SP metadata import
-//! ([`saml`]) and the certificates SAML messages are signed with
-//! ([`saml_certificate`]).
+//! ([`saml`]), the certificates SAML messages are signed with
+//! ([`saml_certificate`]), reading and writing those messages
+//! ([`saml_message`]), sign-on ([`saml_sso`]) and single logout
+//! ([`saml_slo`]).
 
 pub mod application;
 pub mod authorization;
@@ -19,11 +22,15 @@ pub mod backchannel;
 pub mod claims;
 pub mod client_secret;
 pub mod forward_auth;
+pub mod interaction;
 pub mod logout;
 pub mod oidc_metadata;
 pub mod portal;
 pub mod saml;
 pub mod saml_certificate;
+pub mod saml_message;
+pub mod saml_slo;
+pub mod saml_sso;
 pub mod signing_key;
 pub mod spec;
 pub mod token;

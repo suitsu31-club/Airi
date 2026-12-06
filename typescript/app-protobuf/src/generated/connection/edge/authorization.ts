@@ -12,7 +12,10 @@ export const protobufPackage = "app.connection.edge";
 
 export enum NextStepKind {
   UNSPECIFIED = 0,
-  /** CLIENT - Back to the client, with a code or an error. */
+  /**
+   * CLIENT - Back to the client: with a code or an error for OIDC; for SAML,
+   * `{issuer}/saml/deliver?id=…`, which hands the browser the response.
+   */
   CLIENT = 1,
   SIGN_IN = 2,
   CONSENT = 3,
@@ -70,7 +73,10 @@ export function nextStepKindToJSON(object: NextStepKind): string {
 
 export interface NextStep {
   kind: NextStepKind;
-  /** An absolute URL: the client's redirect URI or a page of the web origin. */
+  /**
+   * An absolute URL: the client's redirect URI, the issuer's
+   * `/saml/deliver`, or a page of the web origin.
+   */
   location: string;
 }
 
@@ -80,7 +86,7 @@ export interface AuthorizationDescription {
   iconUrl?:
     | string
     | undefined;
-  /** Sorted; always includes `openid`. */
+  /** Sorted; always includes `openid` for OIDC, empty for SAML. */
   scopes: string[];
   loginHint?: string | undefined;
 }
@@ -569,11 +575,15 @@ export const CancelAuthorizationRequest: MessageFns<CancelAuthorizationRequest> 
 };
 
 /**
- * The pages of an OIDC authorization request, for the web server only.
- * `/authorize` (on the public HTTP listener) sends the browser to one of
- * them with `?request=<id>`; the page answers through these calls and then
- * sends the browser to `NextStep.location`. The end user's session goes as
- * `authorization: Bearer <session token>`.
+ * The pages of a request that signs a member in to an application, for
+ * the web server only: an OIDC authorization request or a SAML sign-on
+ * request. `/authorize` or `/saml/sso` (on the public HTTP listener) sends
+ * the browser to one of them with `?request=<id>`; the page answers through
+ * these calls and then sends the browser to `NextStep.location`. The end
+ * user's session goes as `authorization: Bearer <session token>`.
+ *
+ * A SAML request never reaches the consent page: AnswerConsent answers
+ * NOT_FOUND for one. Its description lists no scopes.
  *
  * Pages, on the web origin:
  *   /oauth/sign-in?request=<id>   sign in; return_to is /oauth/continue?request=<id>
@@ -595,7 +605,7 @@ export const AuthorizationServiceDefinition = {
   name: "AuthorizationService",
   fullName: "app.connection.edge.AuthorizationService",
   methods: {
-    /** What the request asks for, for the consent page. */
+    /** What the request asks for, for the consent and denied pages. */
     describeAuthorization: {
       name: "DescribeAuthorization",
       requestType: DescribeAuthorizationRequest as typeof DescribeAuthorizationRequest,
@@ -622,7 +632,10 @@ export const AuthorizationServiceDefinition = {
       responseStream: false,
       options: {},
     },
-    /** The member gave up; the client gets `access_denied`. */
+    /**
+     * The member gave up; an OIDC client gets `access_denied`, a SAML service
+     * provider `RequestDenied`.
+     */
     cancelAuthorization: {
       name: "CancelAuthorization",
       requestType: CancelAuthorizationRequest as typeof CancelAuthorizationRequest,
@@ -635,7 +648,7 @@ export const AuthorizationServiceDefinition = {
 } as const;
 
 export interface AuthorizationServiceImplementation<CallContextExt = {}> {
-  /** What the request asks for, for the consent page. */
+  /** What the request asks for, for the consent and denied pages. */
   describeAuthorization(
     request: DescribeAuthorizationRequest,
     context: CallContext & CallContextExt,
@@ -647,7 +660,10 @@ export interface AuthorizationServiceImplementation<CallContextExt = {}> {
   ): Promise<DeepPartial<NextStep>>;
   /** The member's answer on the consent page. */
   answerConsent(request: AnswerConsentRequest, context: CallContext & CallContextExt): Promise<DeepPartial<NextStep>>;
-  /** The member gave up; the client gets `access_denied`. */
+  /**
+   * The member gave up; an OIDC client gets `access_denied`, a SAML service
+   * provider `RequestDenied`.
+   */
   cancelAuthorization(
     request: CancelAuthorizationRequest,
     context: CallContext & CallContextExt,
@@ -655,7 +671,7 @@ export interface AuthorizationServiceImplementation<CallContextExt = {}> {
 }
 
 export interface AuthorizationServiceClient<CallOptionsExt = {}> {
-  /** What the request asks for, for the consent page. */
+  /** What the request asks for, for the consent and denied pages. */
   describeAuthorization(
     request: DeepPartial<DescribeAuthorizationRequest>,
     options?: CallOptions & CallOptionsExt,
@@ -667,7 +683,10 @@ export interface AuthorizationServiceClient<CallOptionsExt = {}> {
   ): Promise<NextStep>;
   /** The member's answer on the consent page. */
   answerConsent(request: DeepPartial<AnswerConsentRequest>, options?: CallOptions & CallOptionsExt): Promise<NextStep>;
-  /** The member gave up; the client gets `access_denied`. */
+  /**
+   * The member gave up; an OIDC client gets `access_denied`, a SAML service
+   * provider `RequestDenied`.
+   */
   cancelAuthorization(
     request: DeepPartial<CancelAuthorizationRequest>,
     options?: CallOptions & CallOptionsExt,

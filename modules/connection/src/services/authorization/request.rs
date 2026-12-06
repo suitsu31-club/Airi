@@ -12,7 +12,6 @@ use crate::entities::db::oidc_client::{ConsentPolicy, OidcClientEntity};
 use crate::entities::redis::authorization::RequestState;
 use anyhow::anyhow;
 use base::Error;
-use rebac::AuthMethod;
 use std::collections::HashMap;
 use url::Url;
 use uuid::Uuid;
@@ -318,34 +317,6 @@ pub fn validate(params: &Params, client: &OidcClientEntity) -> Result<ValidReque
     })
 }
 
-/// The member's session, as an authorization request sees it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SessionFacts {
-    pub member: Uuid,
-    pub session: Uuid,
-    /// When the member last authenticated, in Unix milliseconds.
-    pub authenticated_at_ms: i64,
-    pub methods: Vec<AuthMethod>,
-}
-
-/// Whether the member must sign in (again) before `request` goes on: there
-/// is no session; or `prompt=login` and they last authenticated before the
-/// request was made; or `max_age` has passed since they last authenticated.
-pub fn needs_sign_in(session: Option<&SessionFacts>, request: &RequestState, now_ms: i64) -> bool {
-    let Some(session) = session else {
-        return true;
-    };
-    let stale_login =
-        request.prompt_login && session.authenticated_at_ms < request.created_at_unix_ms;
-    let too_old = request.max_age_secs.is_some_and(|max_age| {
-        let max_age_ms = i64::try_from(max_age)
-            .unwrap_or(i64::MAX)
-            .saturating_mul(1000);
-        now_ms.saturating_sub(session.authenticated_at_ms) > max_age_ms
-    });
-    stale_login || too_old
-}
-
 /// Whether `member` must consent before `request` goes on, given the scopes
 /// they `recorded` consent to: not once they consented to this request; if
 /// it asks with `prompt=consent`, always, even for a first-party client;
@@ -597,39 +568,6 @@ mod tests {
         validate(&params(&base()), &client())
             .unwrap()
             .into_state(ApplicationId(Uuid::nil()), 1_000_000)
-    }
-
-    fn session(authenticated_at_ms: i64) -> SessionFacts {
-        SessionFacts {
-            member: Uuid::nil(),
-            session: Uuid::nil(),
-            authenticated_at_ms,
-            methods: vec![AuthMethod::Passkey],
-        }
-    }
-
-    #[test]
-    fn sign_in_is_needed_without_a_session_and_for_prompt_login() {
-        let mut request = request();
-        assert!(needs_sign_in(None, &request, 1_000_000));
-        assert!(!needs_sign_in(Some(&session(999_999)), &request, 1_000_000));
-        request.prompt_login = true;
-        assert!(needs_sign_in(Some(&session(999_999)), &request, 1_000_000));
-        assert!(!needs_sign_in(
-            Some(&session(1_000_000)),
-            &request,
-            1_000_001
-        ));
-    }
-
-    #[test]
-    fn sign_in_is_needed_once_max_age_passed() {
-        let mut request = request();
-        request.max_age_secs = Some(60);
-        assert!(!needs_sign_in(Some(&session(0)), &request, 60_000));
-        assert!(needs_sign_in(Some(&session(0)), &request, 60_001));
-        request.max_age_secs = Some(u64::MAX);
-        assert!(!needs_sign_in(Some(&session(i64::MIN)), &request, i64::MAX));
     }
 
     #[test]
