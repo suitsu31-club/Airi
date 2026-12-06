@@ -4,11 +4,13 @@
 	import { IconKey } from '@tabler/icons-svelte';
 	import { can } from '#lib/abilities.js';
 	import { formatDate } from '#lib/admin.js';
+	import type { SamlFormValues } from '#lib/applications.js';
 	import ApplicationFormFields from '#lib/components/application-form-fields.svelte';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
 	import ForwardAuthEndpoints from '#lib/components/forward-auth-endpoints.svelte';
+	import SamlIdpEndpoints from '#lib/components/saml-idp-endpoints.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -17,6 +19,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -28,6 +31,13 @@
 	const application = $derived(data.application);
 	const mayWrite = $derived(can(data.abilities, 'connection.applications.write'));
 	const rotated = $derived(form?.rotated ?? null);
+
+	/** The SAML settings last read from SP metadata, until the form is saved; kept when it is refused. */
+	let imported = $state<SamlFormValues | null>(null);
+	$effect(() => {
+		if (form?.imported) imported = form.imported;
+		else if (form?.done === 'saved') imported = null;
+	});
 
 	toastResults(
 		() => form,
@@ -91,7 +101,9 @@
 			<Card.Description>
 				{application.protocol === 'proxy'
 					? m.application_connect_proxy_description()
-					: m.application_connect_description()}
+					: application.protocol === 'saml'
+						? m.application_connect_saml_description()
+						: m.application_connect_description()}
 			</Card.Description>
 		</Card.Header>
 		<Card.Content>
@@ -101,6 +113,13 @@
 						id="application"
 						endpoint={data.forwardAuthEndpoint}
 						nginxEndpoint={data.forwardAuthNginxEndpoint}
+					/>
+				{:else if application.protocol === 'saml'}
+					<SamlIdpEndpoints
+						id="application"
+						entityId={data.samlEntityId}
+						metadataUrl={data.samlMetadataUrl}
+						ssoUrl={data.samlSsoUrl}
 					/>
 				{:else if data.sample !== null}
 					<Field.Field>
@@ -189,11 +208,33 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Title><h2>{m.application_settings()}</h2></Card.Title>
+			{#if application.protocol === 'saml' && mayWrite}
+				<Card.Action>
+					<FormDialog
+						action="?/import"
+						label={m.application_saml_import()}
+						title={m.application_saml_import()}
+						description={m.application_saml_import_description()}
+						submit={m.application_saml_import_submit()}
+					>
+						<Field.Field>
+							<Field.FieldLabel for="saml-metadata">{m.application_saml_metadata_xml()}</Field.FieldLabel>
+							<Textarea
+								id="saml-metadata"
+								name="metadata"
+								rows={12}
+								class="max-h-72 font-mono text-xs"
+								required
+							/>
+						</Field.Field>
+					</FormDialog>
+				</Card.Action>
+			{/if}
 		</Card.Header>
 		<Card.Content>
 			<form method="POST" action={formAction('update')} use:enhance={() => ({ update }) => update({ reset: false })}>
 				<Field.FieldGroup>
-					<ApplicationFormFields application={application.values} disabled={!mayWrite} />
+					<ApplicationFormFields application={application.values} disabled={!mayWrite} {imported} />
 					{#if mayWrite}
 						<Button type="submit" class="self-start">{m.save()}</Button>
 					{/if}

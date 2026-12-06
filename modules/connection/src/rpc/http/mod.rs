@@ -1,5 +1,5 @@
-//! The public HTTP endpoints of OIDC, served by `app-server`'s `http`
-//! worker:
+//! The public HTTP endpoints of OIDC and SAML, served by `app-server`'s
+//! `http` worker:
 //!
 //! | Method       | Path                                | Serves                       |
 //! |--------------|-------------------------------------|------------------------------|
@@ -11,6 +11,7 @@
 //! | `POST`       | `/introspect`                       | the introspection endpoint   |
 //! | `GET`/`POST` | `/userinfo`                         | the userinfo endpoint        |
 //! | `GET`/`POST` | `/end_session`                      | the end-session endpoint     |
+//! | `GET`        | `/saml/metadata`                    | the SAML IdP metadata        |
 //!
 //! Paths are relative to the listener root. The issuer may carry a path
 //! (`https://id.example.com/oidc`): the reverse proxy in front of the
@@ -25,14 +26,17 @@
 //! server to server. Their answers are never cached.
 //!
 //! [`ForwardAuthHttp`] serves the forward-auth endpoints for reverse
-//! proxies on the same listener.
+//! proxies on the same listener, and [`SamlHttp`] the SAML IdP metadata,
+//! a public document like the OIDC ones.
 
 mod forward_auth;
 mod logout;
+mod saml;
 mod token;
 mod userinfo;
 
 pub use forward_auth::{ForwardAuthHttp, GRANT_COOKIE, STATE_COOKIE};
+pub use saml::SamlHttp;
 
 use crate::services::authorization::{AuthorizationService, BeginAuthorization};
 use crate::services::logout::LogoutService;

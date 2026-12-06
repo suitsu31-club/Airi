@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ApplicationFormValues, ProtocolName } from '#lib/applications.js';
+	import type { ApplicationFormValues, ProtocolName, SamlFormValues } from '#lib/applications.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -11,14 +11,36 @@
 	/**
 	 * The fields of an application's form (`applicationForm` reads them).
 	 * Without `application` it is a new one's, whose protocol and client type
-	 * are picked here; an existing one's never change.
+	 * are picked here; an existing one's never change. `imported` are SAML
+	 * settings read from SP metadata, shown instead of the stored ones.
 	 */
-	let { application, disabled = false }: { application?: ApplicationFormValues | undefined; disabled?: boolean } =
-		$props();
+	let {
+		application,
+		disabled = false,
+		imported = null
+	}: {
+		application?: ApplicationFormValues | undefined;
+		disabled?: boolean;
+		imported?: SamlFormValues | null;
+	} = $props();
 
 	/** The protocol a new application is created with. */
 	let chosen = $state<ProtocolName>('oidc');
 	const protocol = $derived(application?.protocol ?? chosen);
+
+	// Imported SP metadata is for a SAML application.
+	$effect(() => {
+		if (imported !== null) chosen = 'saml';
+	});
+
+	/** The SAML settings shown: imported ones first. */
+	const saml = $derived(imported ?? application?.saml ?? null);
+
+	const PROTOCOL_LABELS = {
+		oidc: m.application_protocol_oidc,
+		proxy: m.application_protocol_proxy,
+		saml: m.application_protocol_saml
+	};
 
 	/** The scopes besides `openid`, which is always allowed. */
 	const SCOPES = ['profile', 'email', 'groups', 'roles', 'offline_access'] as const;
@@ -33,13 +55,14 @@
 		<NativeSelect.Root id="application-protocol" name="protocol" bind:value={chosen}>
 			<NativeSelect.Option value="oidc">{m.application_protocol_oidc()}</NativeSelect.Option>
 			<NativeSelect.Option value="proxy">{m.application_protocol_proxy()}</NativeSelect.Option>
+			<NativeSelect.Option value="saml">{m.application_protocol_saml()}</NativeSelect.Option>
 		</NativeSelect.Root>
 		<Field.FieldDescription>{m.application_protocol_hint()}</Field.FieldDescription>
 	{:else}
 		<input type="hidden" name="protocol" value={application.protocol} />
 		<p id="application-protocol">
 			<Badge variant="secondary">
-				{application.protocol === 'proxy' ? m.application_protocol_proxy() : m.application_protocol_oidc()}
+				{PROTOCOL_LABELS[application.protocol]()}
 			</Badge>
 		</p>
 	{/if}
@@ -69,6 +92,67 @@
 			{disabled}
 		/>
 		<Field.FieldDescription>{m.application_hosts_hint()}</Field.FieldDescription>
+	</Field.Field>
+{:else if protocol === 'saml'}
+	<Field.Field>
+		<Field.FieldLabel for="application-entity-id">{m.application_saml_entity_id()}</Field.FieldLabel>
+		<Input
+			id="application-entity-id"
+			name="entity_id"
+			value={saml?.entityId ?? ''}
+			placeholder="https://sp.example.com/metadata"
+			required
+			{disabled}
+		/>
+		<Field.FieldDescription>{m.application_saml_entity_id_hint()}</Field.FieldDescription>
+	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel for="application-acs-urls">{m.application_saml_acs_urls()}</Field.FieldLabel>
+		<Textarea
+			id="application-acs-urls"
+			name="acs_urls"
+			value={saml?.acsUrls.join('\n') ?? ''}
+			placeholder="https://sp.example.com/acs"
+			required
+			{disabled}
+		/>
+		<Field.FieldDescription>{m.application_saml_acs_urls_hint()}</Field.FieldDescription>
+	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel for="application-name-id-format">{m.application_saml_name_id_format()}</Field.FieldLabel>
+		<NativeSelect.Root
+			id="application-name-id-format"
+			name="name_id_format"
+			value={saml?.nameIdFormat ?? 'persistent'}
+			{disabled}
+		>
+			<NativeSelect.Option value="persistent">{m.application_saml_name_id_persistent()}</NativeSelect.Option>
+			<NativeSelect.Option value="email_address">{m.application_saml_name_id_email()}</NativeSelect.Option>
+			<NativeSelect.Option value="transient">{m.application_saml_name_id_transient()}</NativeSelect.Option>
+		</NativeSelect.Root>
+	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel for="application-attributes">{m.application_saml_attributes()}</Field.FieldLabel>
+		<Textarea
+			id="application-attributes"
+			name="attributes"
+			value={saml?.attributes.join('\n') ?? ''}
+			placeholder="urn:oid:0.9.2342.19200300.100.1.3 email uri"
+			{disabled}
+		/>
+		<Field.FieldDescription>{m.application_saml_attributes_hint()}</Field.FieldDescription>
+	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel for="application-sp-certificate">{m.application_saml_sp_certificate()}</Field.FieldLabel>
+		<Textarea
+			id="application-sp-certificate"
+			name="sp_certificate"
+			class="font-mono text-xs"
+			value={saml?.spCertificate ?? ''}
+			placeholder="-----BEGIN CERTIFICATE-----"
+			{disabled}
+		/>
+		<Field.FieldDescription>{m.application_saml_sp_certificate_hint()}</Field.FieldDescription>
 	</Field.Field>
 {:else}
 	<Field.Field>

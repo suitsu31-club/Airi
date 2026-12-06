@@ -41,6 +41,7 @@ use app_protobuf::auth::edge::upstream_sign_in_service_server::UpstreamSignInSer
 use app_protobuf::base::edge::site_service_server::SiteServiceServer;
 use app_protobuf::connection::api::application_service_server::ApplicationServiceServer;
 use app_protobuf::connection::api::portal_service_server::PortalServiceServer;
+use app_protobuf::connection::api::saml_certificate_service_server::SamlCertificateServiceServer;
 use app_protobuf::connection::api::signing_key_service_server::SigningKeyServiceServer;
 use app_protobuf::connection::api::webhook_service_server::WebhookServiceServer;
 use app_protobuf::connection::edge::authorization_service_server::AuthorizationServiceServer;
@@ -82,7 +83,9 @@ use auth::services::upstream::UpstreamService;
 use auth::services::upstream::provider::UpstreamProviderService;
 use base::rpc::edge::{EdgeAuth, SiteRpc};
 use base::services::config::ConfigLoader;
-use connection::rpc::api::{ApplicationRpc, PortalRpc, SigningKeyRpc, WebhookRpc};
+use connection::rpc::api::{
+    ApplicationRpc, PortalRpc, SamlCertificateRpc, SigningKeyRpc, WebhookRpc,
+};
 use connection::rpc::edge::{AuthorizationEdgeRpc, ForwardAuthEdgeRpc, LogoutEdgeRpc};
 use connection::services::application::ApplicationService;
 use connection::services::authorization::AuthorizationService;
@@ -90,6 +93,7 @@ use connection::services::client_secret::ClientSecretService;
 use connection::services::forward_auth::ForwardAuthService;
 use connection::services::logout::LogoutService;
 use connection::services::portal::PortalService;
+use connection::services::saml_certificate::SamlCertificateService;
 use connection::services::signing_key::SigningKeyService;
 use connection::services::webhook::WebhookService;
 use membership::rpc::api::{
@@ -298,6 +302,12 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
         .compose_grpc_service(|s| {
             SigningKeyServiceServer::new(SigningKeyRpc::new(
                 s.provide::<SigningKeyService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            SamlCertificateServiceServer::new(SamlCertificateRpc::new(
+                s.provide::<SamlCertificateService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })

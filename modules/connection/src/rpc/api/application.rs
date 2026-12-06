@@ -4,7 +4,8 @@ use super::convert;
 use crate::permissions::{ReadApplications, WriteApplications};
 use crate::services::application::{
     ApplicationService, CreateApplication, DeleteApplication, GetApplication, GetProviderInfo,
-    ListApplications, ReadApplicationsGuard, UpdateApplication, WriteApplicationsGuard,
+    ImportSamlMetadata, ListApplications, ReadApplicationsGuard, UpdateApplication,
+    WriteApplicationsGuard,
 };
 use crate::services::client_secret::{ClientSecretService, RotateClientSecret};
 use crate::services::spec::{ApplicationSpec, ProtocolSpec};
@@ -67,6 +68,9 @@ impl ApplicationApi for ApplicationRpc {
             ),
             pb::create_application_request::Settings::Proxy(proxy) => {
                 (None, ProtocolSpec::Proxy(convert::proxy_spec(proxy)))
+            }
+            pb::create_application_request::Settings::Saml(saml) => {
+                (None, ProtocolSpec::Saml(convert::saml_spec(saml)?))
             }
         };
         let spec = ApplicationSpec {
@@ -147,6 +151,9 @@ impl ApplicationApi for ApplicationRpc {
             pb::update_application_request::Settings::Proxy(proxy) => {
                 ProtocolSpec::Proxy(convert::proxy_spec(proxy))
             }
+            pb::update_application_request::Settings::Saml(saml) => {
+                ProtocolSpec::Saml(convert::saml_spec(saml)?)
+            }
         };
         let spec = ApplicationSpec {
             name: req.name,
@@ -160,6 +167,21 @@ impl ApplicationApi for ApplicationRpc {
             .process(UpdateApplication { guard, id, spec })
             .await?;
         Ok(Response::new(convert::application(view)))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn import_saml_metadata(
+        &self,
+        request: Request<pb::ImportSamlMetadataRequest>,
+    ) -> Result<Response<pb::SamlSettings>, Status> {
+        let caller = base::rpc::caller(&request)?;
+        let xml = request.into_inner().xml;
+        let guard = self.write(caller).await?;
+        let imported = self
+            .applications
+            .process(ImportSamlMetadata { guard, xml })
+            .await?;
+        Ok(Response::new(convert::imported_saml(imported)))
     }
 
     #[tracing::instrument(skip_all, err)]

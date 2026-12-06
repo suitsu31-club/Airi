@@ -16,6 +16,7 @@ export const load: PageServerLoad = ({ locals }) => ({
 					: 'confidential') satisfies ClientTypeName,
 				redirectUris: application.oidc?.redirectUris.length ?? 0,
 				hosts: application.proxy?.hosts ?? [],
+				entityId: application.saml?.entityId ?? '',
 				createdAt: application.createdAt ?? null
 			}))
 	)

@@ -3,6 +3,7 @@
 	import { can } from '#lib/abilities.js';
 	import { formatDate } from '#lib/admin.js';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
+	import CopyButton from '#lib/components/copy-button.svelte';
 	import Deferred from '#lib/components/deferred.svelte';
 	import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
@@ -30,7 +31,20 @@
 
 	toastResults(
 		() => form,
-		() => m.signing_keys_rotated()
+		(result) => {
+			switch (result.done) {
+				case 'rotated':
+					return m.signing_keys_rotated();
+				case 'saml_started':
+					return m.saml_certificates_started();
+				case 'saml_activated':
+					return m.saml_certificates_activated();
+				case 'saml_cancelled':
+					return m.saml_certificates_cancelled();
+				default:
+					return null;
+			}
+		}
 	);
 </script>
 
@@ -106,4 +120,87 @@
 			{/if}
 		{/snippet}
 	</Deferred>
+
+	<section class="flex flex-col gap-4">
+		<div class="flex flex-wrap items-center gap-3">
+			<div class="flex flex-col gap-1">
+				<h2 class="text-xl font-semibold">{m.saml_certificates_title()}</h2>
+				<p class="text-sm text-muted-foreground">{m.saml_certificates_hint()}</p>
+			</div>
+		</div>
+		<Deferred value={data.samlCertificates}>
+			{#snippet children(certificates)}
+				{#if mayWrite && !certificates.some((certificate) => certificate.state === 'pending')}
+					<div>
+						<ConfirmForm
+							action="?/saml_start"
+							label={m.saml_certificates_start()}
+							title={m.saml_certificates_start_title()}
+							description={m.saml_certificates_start_description()}
+							variant="default"
+						/>
+					</div>
+				{/if}
+				<Table.Root>
+					<Table.Header>
+						<Table.Row>
+							<Table.Head>{m.saml_certificates_fingerprint()}</Table.Head>
+							<Table.Head>{m.signing_keys_state()}</Table.Head>
+							<Table.Head>{m.created_at()}</Table.Head>
+							<Table.Head>{m.signing_keys_activated()}</Table.Head>
+							<Table.Head>{m.saml_certificates_expires()}</Table.Head>
+							<Table.Head></Table.Head>
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
+						{#each certificates as certificate (certificate.id)}
+							<Table.Row>
+								<Table.Cell class="max-w-64 whitespace-normal">
+									<code class="text-xs break-all">{certificate.fingerprint}</code>
+								</Table.Cell>
+								<Table.Cell>
+									{#if certificate.state !== null}
+										<Badge variant={VARIANTS[certificate.state]}>{LABELS[certificate.state]()}</Badge>
+									{/if}
+								</Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									{certificate.createdAt ? formatDate(certificate.createdAt) : ''}
+								</Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									{certificate.activatedAt ? formatDate(certificate.activatedAt) : ''}
+								</Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									{certificate.notAfter ? formatDate(certificate.notAfter) : ''}
+								</Table.Cell>
+								<Table.Cell>
+									<div class="flex flex-wrap justify-end gap-2">
+										{#if certificate.state !== 'retired'}
+											<CopyButton value={certificate.pem} />
+										{/if}
+										{#if certificate.state === 'pending' && mayWrite}
+											<ConfirmForm
+												action="?/saml_activate"
+												fields={{ id: certificate.id }}
+												label={m.saml_certificates_activate()}
+												title={m.saml_certificates_activate_title()}
+												description={m.saml_certificates_activate_description()}
+												variant="default"
+											/>
+											<ConfirmForm
+												action="?/saml_cancel"
+												fields={{ id: certificate.id }}
+												label={m.saml_certificates_cancel()}
+												title={m.saml_certificates_cancel_title()}
+												description={m.saml_certificates_cancel_description()}
+											/>
+										{/if}
+									</div>
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			{/snippet}
+		</Deferred>
+	</section>
 </div>

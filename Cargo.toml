@@ -140,6 +140,13 @@ argon2 = "0.6"
 # TOTP (RFC 6238) for the second factor; `otpauth` builds the URI enrolment
 # shows as a QR code.
 totp-rs = { version = "6.0", features = ["otpauth"] }
+# SAML 2.0 IdP, pure Rust: XML-DSig through bergshamra on AWS-LC; no
+# libxml2, xmlsec1 or OpenSSL.
+saml-rs = { version = "0.8", default-features = false, features = ["crypto-aws-lc"] }
+# Self-signed SAML signing certificates.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+# Checks SP certificates.
+x509-parser = "0.18"
 
 # OpenTelemetry
 opentelemetry = { version = "0.33", features = ["metrics", "trace"] }

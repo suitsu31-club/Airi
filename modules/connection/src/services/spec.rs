@@ -3,7 +3,10 @@
 
 use crate::entities::db::application::Protocol;
 use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
+use crate::entities::db::saml_attribute::{AttributeNameFormat, ClaimSource};
+use crate::entities::db::saml_service_provider::NameIdFormat;
 use crate::utils::proxy::is_canonical_host;
+use crate::utils::saml::certificate_der;
 use base::Error;
 use url::Url;
 use uuid::Uuid;
@@ -74,6 +77,12 @@ const MAX_URL_LEN: usize = 2048;
 const MAX_REDIRECT_URIS: usize = 20;
 /// The most hosts a proxy application lists.
 const MAX_PROXY_HOSTS: usize = 20;
+/// The most assertion consumer service URLs a SAML service provider lists.
+const MAX_ACS_URLS: usize = 20;
+/// The most attributes released to a SAML service provider.
+const MAX_SAML_ATTRIBUTES: usize = 32;
+/// The longest SAML attribute name, in bytes.
+const MAX_ATTRIBUTE_NAME_LEN: usize = 255;
 /// The shortest token lifetime, in seconds.
 const MIN_LIFETIME_SECS: u32 = 60;
 /// The longest refresh token lifetime, in seconds (365 days).
@@ -98,6 +107,7 @@ pub struct ApplicationSpec {
 pub enum ProtocolSpec {
     Oidc(OidcClientSpec),
     Proxy(ProxySpec),
+    Saml(SamlSpec),
 }
 
 impl ProtocolSpec {
@@ -106,6 +116,7 @@ impl ProtocolSpec {
         match self {
             Self::Oidc(_) => Protocol::Oidc,
             Self::Proxy(_) => Protocol::Proxy,
+            Self::Saml(_) => Protocol::Saml,
         }
     }
 }
@@ -140,6 +151,29 @@ pub struct ProxySpec {
     pub hosts: Vec<String>,
 }
 
+/// A SAML 2.0 service provider's settings, as an administrator gives them.
+#[derive(Debug, Clone)]
+pub struct SamlSpec {
+    /// The SP's entityID.
+    pub entity_id: String,
+    /// HTTP-POST assertion consumer service URLs; the first is the default.
+    pub acs_urls: Vec<String>,
+    pub name_id_format: NameIdFormat,
+    pub attributes: Vec<SamlAttributeSpec>,
+    /// The SP's signing certificate: PEM or bare base64 DER.
+    pub sp_certificate: Option<String>,
+}
+
+/// An attribute released to a SAML service provider, as an administrator
+/// gives it.
+#[derive(Debug, Clone)]
+pub struct SamlAttributeSpec {
+    pub name: String,
+    pub name_format: AttributeNameFormat,
+    /// The claim it carries, by name ([`ClaimSource`]).
+    pub source: String,
+}
+
 /// Settings that follow every rule, ready to store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedSpec {
@@ -155,6 +189,7 @@ pub struct CheckedSpec {
 pub enum CheckedProtocol {
     Oidc(CheckedOidcClient),
     Proxy(CheckedProxy),
+    Saml(CheckedSaml),
 }
 
 /// OIDC client settings that follow every rule.
@@ -185,9 +220,30 @@ pub struct CheckedProxy {
     pub hosts: Vec<String>,
 }
 
+/// SAML service provider settings that follow every rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedSaml {
+    pub entity_id: String,
+    /// As given.
+    pub acs_urls: Vec<String>,
+    pub name_id_format: NameIdFormat,
+    /// Sorted by name, distinct.
+    pub attributes: Vec<CheckedSamlAttribute>,
+    /// DER.
+    pub sp_certificate: Option<Vec<u8>>,
+}
+
+/// A SAML attribute that follows every rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedSamlAttribute {
+    pub name: String,
+    pub name_format: AttributeNameFormat,
+    pub source: ClaimSource,
+}
+
 /// Check `spec`. An OIDC client is of `client_type`, which it needs, and
-/// its access and ID tokens live at most `max_token_lifetime_secs`. Every
-/// broken rule is `InvalidInput`:
+/// its access and ID tokens live at most `max_token_lifetime_secs`; other
+/// protocols ignore `client_type`. Every broken rule is `InvalidInput`:
 ///
 /// - the name, trimmed, has 1–100 characters;
 /// - the icon and launch URLs are absolute `https` URLs (`http` on a
@@ -206,7 +262,16 @@ pub struct CheckedProxy {
 /// - OIDC: the back-channel logout URI is an absolute URL of at most 2048
 ///   bytes without a fragment, `https` or `http` on a loopback host;
 /// - proxy: there are 1–20 distinct hosts, each as browsers send it in
-///   `Host` ([`is_canonical_host`]).
+///   `Host` ([`is_canonical_host`]);
+/// - SAML: the entity ID is an absolute URI of at most 1024 characters
+///   with collapsed whitespace;
+/// - SAML: there are 1–20 distinct assertion consumer service URLs, each
+///   an absolute URL of at most 2048 bytes without a fragment, `https` or
+///   `http` on a loopback host;
+/// - SAML: at most 32 attributes, with distinct names of 1–255 printable
+///   ASCII bytes, each carrying a known claim ([`ClaimSource`]);
+/// - SAML: the SP certificate, if any, is one X.509 certificate in PEM or
+///   bare base64.
 pub fn check_spec(
     spec: ApplicationSpec,
     client_type: Option<ClientType>,
@@ -226,6 +291,7 @@ pub fn check_spec(
             max_token_lifetime_secs,
         )?),
         ProtocolSpec::Proxy(proxy) => CheckedProtocol::Proxy(check_proxy(proxy)?),
+        ProtocolSpec::Saml(saml) => CheckedProtocol::Saml(check_saml(saml)?),
     };
     Ok(CheckedSpec {
         name: name.to_owned(),
@@ -278,7 +344,7 @@ fn check_oidc(
         return Err(Error::InvalidInput);
     }
     if let Some(uri) = &oidc.backchannel_logout_uri {
-        check_backchannel_logout_uri(uri)?;
+        check_web_endpoint(uri)?;
     }
     Ok(CheckedOidcClient {
         redirect_uris: oidc.redirect_uris,
@@ -311,6 +377,58 @@ fn check_proxy(proxy: ProxySpec) -> Result<CheckedProxy, Error> {
         return Err(Error::InvalidInput);
     }
     Ok(CheckedProxy { hosts })
+}
+
+/// The SAML rules of [`check_spec`].
+fn check_saml(saml: SamlSpec) -> Result<CheckedSaml, Error> {
+    saml_rs::EntityId::try_new(saml.entity_id.clone()).map_err(|_| Error::InvalidInput)?;
+    if !(1..=MAX_ACS_URLS).contains(&saml.acs_urls.len()) {
+        return Err(Error::InvalidInput);
+    }
+    for (index, url) in saml.acs_urls.iter().enumerate() {
+        if saml.acs_urls[..index].contains(url) {
+            return Err(Error::InvalidInput);
+        }
+        check_web_endpoint(url)?;
+    }
+    if saml.attributes.len() > MAX_SAML_ATTRIBUTES {
+        return Err(Error::InvalidInput);
+    }
+    let mut attributes = saml
+        .attributes
+        .into_iter()
+        .map(|attribute| {
+            let valid_name = (1..=MAX_ATTRIBUTE_NAME_LEN).contains(&attribute.name.len())
+                && attribute.name.bytes().all(|byte| byte.is_ascii_graphic());
+            match (valid_name, ClaimSource::from_text(&attribute.source)) {
+                (true, Some(source)) => Ok(CheckedSamlAttribute {
+                    name: attribute.name,
+                    name_format: attribute.name_format,
+                    source,
+                }),
+                _ => Err(Error::InvalidInput),
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    attributes.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    if attributes
+        .windows(2)
+        .any(|pair| matches!(pair, [a, b] if a.name == b.name))
+    {
+        return Err(Error::InvalidInput);
+    }
+    let sp_certificate = saml
+        .sp_certificate
+        .as_deref()
+        .map(certificate_der)
+        .transpose()?;
+    Ok(CheckedSaml {
+        entity_id: saml.entity_id,
+        acs_urls: saml.acs_urls,
+        name_id_format: saml.name_id_format,
+        attributes,
+        sp_certificate,
+    })
 }
 
 /// Deduplicated and sorted.
@@ -375,9 +493,10 @@ fn check_web_url(text: &str) -> Result<(), Error> {
     }
 }
 
-/// A back-channel logout URI: absolute, [`is_web`], at most 2048 bytes, no
-/// fragment.
-fn check_backchannel_logout_uri(text: &str) -> Result<(), Error> {
+/// An endpoint the provider sends to (a back-channel logout URI, an
+/// assertion consumer service): absolute, [`is_web`], at most 2048 bytes,
+/// no fragment.
+fn check_web_endpoint(text: &str) -> Result<(), Error> {
     if text.len() > MAX_URL_LEN {
         return Err(Error::InvalidInput);
     }
@@ -508,7 +627,7 @@ mod tests {
         };
         match check_spec(spec, None, 86_400)?.protocol {
             CheckedProtocol::Proxy(proxy) => Ok(proxy.hosts),
-            CheckedProtocol::Oidc(_) => unreachable!("a proxy spec checks as proxy"),
+            _ => unreachable!("a proxy spec checks as proxy"),
         }
     }
 
@@ -525,6 +644,131 @@ mod tests {
         let many: Vec<String> = (0..21).map(|i| format!("h{i}.example.com")).collect();
         let many: Vec<&str> = many.iter().map(String::as_str).collect();
         assert!(proxy(&many).is_err());
+    }
+
+    fn saml_spec() -> SamlSpec {
+        SamlSpec {
+            entity_id: "https://sp.example.com/metadata".to_owned(),
+            acs_urls: vec!["https://sp.example.com/acs".to_owned()],
+            name_id_format: NameIdFormat::Persistent,
+            attributes: vec![
+                SamlAttributeSpec {
+                    name: "urn:oid:0.9.2342.19200300.100.1.3".to_owned(),
+                    name_format: AttributeNameFormat::Uri,
+                    source: "email".to_owned(),
+                },
+                SamlAttributeSpec {
+                    name: "displayName".to_owned(),
+                    name_format: AttributeNameFormat::Unspecified,
+                    source: "name".to_owned(),
+                },
+            ],
+            sp_certificate: None,
+        }
+    }
+
+    fn saml(spec: SamlSpec) -> Result<CheckedSaml, Error> {
+        let spec = ApplicationSpec {
+            name: "Wiki".to_owned(),
+            icon_url: None,
+            launch_url: None,
+            protocol: ProtocolSpec::Saml(spec),
+        };
+        match check_spec(spec, Some(ClientType::Public), 86_400)?.protocol {
+            CheckedProtocol::Saml(saml) => Ok(saml),
+            _ => unreachable!("a SAML spec checks as SAML"),
+        }
+    }
+
+    fn with_acs_urls(urls: &[&str]) -> SamlSpec {
+        SamlSpec {
+            acs_urls: urls.iter().map(|url| (*url).to_owned()).collect(),
+            ..saml_spec()
+        }
+    }
+
+    fn with_attribute(name: &str, source: &str) -> SamlSpec {
+        let mut spec = saml_spec();
+        spec.attributes.push(SamlAttributeSpec {
+            name: name.to_owned(),
+            name_format: AttributeNameFormat::Basic,
+            source: source.to_owned(),
+        });
+        spec
+    }
+
+    #[test]
+    fn a_valid_saml_spec_passes_with_sorted_attributes() {
+        let der = crate::utils::saml::self_signed_certificate(
+            &crate::utils::signing_key::generate_rsa_key().unwrap(),
+            time::macros::datetime!(2026-12-01 00:00),
+        )
+        .unwrap()
+        .0;
+        let checked = saml(SamlSpec {
+            sp_certificate: Some(crate::utils::saml::certificate_pem(&der)),
+            ..saml_spec()
+        })
+        .unwrap();
+        assert_eq!(checked.entity_id, "https://sp.example.com/metadata");
+        assert_eq!(checked.acs_urls, ["https://sp.example.com/acs"]);
+        let names: Vec<&str> = checked.attributes.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["displayName", "urn:oid:0.9.2342.19200300.100.1.3"]);
+        assert_eq!(checked.attributes[1].source, ClaimSource::Email);
+        assert_eq!(checked.sp_certificate, Some(der));
+    }
+
+    #[test]
+    fn a_saml_entity_id_is_an_absolute_uri_of_at_most_1024_characters() {
+        let with_entity_id = |entity_id: String| {
+            saml(SamlSpec {
+                entity_id,
+                ..saml_spec()
+            })
+        };
+        assert!(with_entity_id("sp".to_owned()).is_err());
+        assert!(with_entity_id(format!("urn:{}", "x".repeat(1020))).is_ok());
+        assert!(with_entity_id(format!("urn:{}", "x".repeat(1021))).is_err());
+    }
+
+    #[test]
+    fn acs_urls_are_distinct_counted_web_endpoints() {
+        assert!(saml(with_acs_urls(&["http://sp.example/acs"])).is_err());
+        assert!(saml(with_acs_urls(&["http://localhost:8080/acs"])).is_ok());
+        assert!(saml(with_acs_urls(&["https://sp.example/acs#x"])).is_err());
+        assert!(saml(with_acs_urls(&["https://sp.example/acs"; 2])).is_err());
+        assert!(saml(with_acs_urls(&[])).is_err());
+        let many: Vec<String> = (0..21).map(|i| format!("https://sp.example/{i}")).collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert!(saml(with_acs_urls(&many)).is_err());
+        assert!(saml(with_acs_urls(&many[..20])).is_ok());
+    }
+
+    #[test]
+    fn saml_attributes_carry_known_claims_under_distinct_printable_names() {
+        assert!(saml(with_attribute("addr", "address")).is_err());
+        assert!(saml(with_attribute("displayName", "sub")).is_err());
+        assert!(saml(with_attribute("display name", "sub")).is_err());
+        assert!(saml(with_attribute("", "sub")).is_err());
+        assert!(saml(with_attribute("uid", "sub")).is_ok());
+        let mut many = saml_spec();
+        many.attributes = (0..33)
+            .map(|i| SamlAttributeSpec {
+                name: format!("a{i}"),
+                name_format: AttributeNameFormat::Basic,
+                source: "sub".to_owned(),
+            })
+            .collect();
+        assert!(saml(many).is_err());
+    }
+
+    #[test]
+    fn a_bad_sp_certificate_is_refused() {
+        let spec = SamlSpec {
+            sp_certificate: Some("-----BEGIN CERTIFICATE-----\nAAAA\n".to_owned()),
+            ..saml_spec()
+        };
+        assert!(matches!(saml(spec), Err(Error::InvalidInput)));
     }
 
     #[test]

@@ -53,7 +53,7 @@ permission!(
     Organization,
     Read,
     IdentityAdmin,
-    "List the keys that sign tokens."
+    "List the keys that sign tokens and the SAML signing certificates."
 );
 permission!(
     WriteSigningKeys,
@@ -61,7 +61,7 @@ permission!(
     Organization,
     Write,
     IdentityAdmin,
-    "Start a rotation of the keys that sign tokens."
+    "Rotate the keys that sign tokens and the SAML signing certificate."
 );
 permission!(
     ReadWebhooks,

@@ -6,14 +6,20 @@ use crate::entities::db::application::{ApplicationEntity, ApplicationId};
 use crate::entities::db::client_secret::ClientSecretEntity;
 use crate::entities::db::consent::ConsentRow;
 use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
+use crate::entities::db::saml_attribute::{AttributeNameFormat, SamlAttributeEntity};
+use crate::entities::db::saml_certificate::SamlCertificateState;
+use crate::entities::db::saml_service_provider::{NameIdFormat, SamlServiceProviderEntity};
 use crate::entities::db::signing_key::SigningKeyState;
 use crate::entities::db::webhook_delivery::{DeliveryStatus, WebhookDeliveryEntity};
 use crate::entities::db::webhook_endpoint::WebhookEndpointId;
 use crate::services::application::{ApplicationView, ProtocolView};
 use crate::services::oidc_metadata::ProviderEndpoints;
+use crate::services::saml::ImportedServiceProvider;
+use crate::services::saml_certificate::SamlCertificateView;
 use crate::services::signing_key::SigningKeyView;
-use crate::services::spec::{OidcClientSpec, ProxySpec};
+use crate::services::spec::{OidcClientSpec, ProxySpec, SamlAttributeSpec, SamlSpec};
 use crate::services::webhook::EndpointView;
+use crate::utils::saml::{certificate_pem, sha256_fingerprint};
 use crate::utils::signing_key::ALGORITHM;
 use app_protobuf::connection::api as pb;
 use app_protobuf::membership::api as mpb;
@@ -115,6 +121,101 @@ pub(super) fn proxy_spec(proxy: pb::ProxySettings) -> ProxySpec {
     ProxySpec { hosts: proxy.hosts }
 }
 
+/// A NameID format; unspecified reads as persistent.
+fn saml_name_id_format(value: i32) -> Result<NameIdFormat, Error> {
+    match pb::SamlNameIdFormat::try_from(value) {
+        Ok(pb::SamlNameIdFormat::Unspecified | pb::SamlNameIdFormat::Persistent) => {
+            Ok(NameIdFormat::Persistent)
+        }
+        Ok(pb::SamlNameIdFormat::EmailAddress) => Ok(NameIdFormat::EmailAddress),
+        Ok(pb::SamlNameIdFormat::Transient) => Ok(NameIdFormat::Transient),
+        Err(_) => Err(Error::InvalidInput),
+    }
+}
+
+const fn saml_name_id_format_proto(value: NameIdFormat) -> pb::SamlNameIdFormat {
+    match value {
+        NameIdFormat::Persistent => pb::SamlNameIdFormat::Persistent,
+        NameIdFormat::EmailAddress => pb::SamlNameIdFormat::EmailAddress,
+        NameIdFormat::Transient => pb::SamlNameIdFormat::Transient,
+    }
+}
+
+/// An attribute name format.
+fn saml_attribute_name_format(value: i32) -> Result<AttributeNameFormat, Error> {
+    match pb::SamlAttributeNameFormat::try_from(value) {
+        Ok(pb::SamlAttributeNameFormat::Unspecified) => Ok(AttributeNameFormat::Unspecified),
+        Ok(pb::SamlAttributeNameFormat::Uri) => Ok(AttributeNameFormat::Uri),
+        Ok(pb::SamlAttributeNameFormat::Basic) => Ok(AttributeNameFormat::Basic),
+        Err(_) => Err(Error::InvalidInput),
+    }
+}
+
+const fn saml_attribute_name_format_proto(
+    value: AttributeNameFormat,
+) -> pb::SamlAttributeNameFormat {
+    match value {
+        AttributeNameFormat::Unspecified => pb::SamlAttributeNameFormat::Unspecified,
+        AttributeNameFormat::Uri => pb::SamlAttributeNameFormat::Uri,
+        AttributeNameFormat::Basic => pb::SamlAttributeNameFormat::Basic,
+    }
+}
+
+/// The settings of a SAML service provider.
+pub(super) fn saml_spec(saml: pb::SamlSettings) -> Result<SamlSpec, Error> {
+    let attributes = saml
+        .attributes
+        .into_iter()
+        .map(|attribute| {
+            Ok(SamlAttributeSpec {
+                name: attribute.name,
+                name_format: saml_attribute_name_format(attribute.name_format)?,
+                source: attribute.source,
+            })
+        })
+        .collect::<Result<_, Error>>()?;
+    Ok(SamlSpec {
+        entity_id: saml.entity_id,
+        acs_urls: saml.acs_urls,
+        name_id_format: saml_name_id_format(saml.name_id_format)?,
+        attributes,
+        sp_certificate: saml.sp_certificate,
+    })
+}
+
+/// The wire form of a stored service provider and its attributes.
+fn saml_settings(
+    provider: SamlServiceProviderEntity,
+    attributes: Vec<SamlAttributeEntity>,
+) -> pb::SamlSettings {
+    pb::SamlSettings {
+        entity_id: provider.entity_id,
+        acs_urls: provider.acs_urls,
+        name_id_format: saml_name_id_format_proto(provider.name_id_format).into(),
+        attributes: attributes
+            .into_iter()
+            .map(|attribute| pb::SamlAttribute {
+                name: attribute.name,
+                name_format: saml_attribute_name_format_proto(attribute.name_format).into(),
+                source: attribute.source.as_str().to_owned(),
+            })
+            .collect(),
+        sp_certificate: provider.sp_certificate.as_deref().map(certificate_pem),
+    }
+}
+
+/// The wire form of the settings an SP metadata document gave, without
+/// attributes.
+pub(super) fn imported_saml(imported: ImportedServiceProvider) -> pb::SamlSettings {
+    pb::SamlSettings {
+        entity_id: imported.entity_id,
+        acs_urls: imported.acs_urls,
+        name_id_format: saml_name_id_format_proto(imported.name_id_format).into(),
+        attributes: Vec::new(),
+        sp_certificate: imported.sp_certificate.as_deref().map(certificate_pem),
+    }
+}
+
 /// A stored lifetime as the wire carries it; lifetimes are positive.
 fn secs(value: i32) -> u32 {
     u32::try_from(value).unwrap_or(0)
@@ -160,6 +261,10 @@ pub(super) fn application(view: ApplicationView) -> pb::Application {
         ProtocolView::Proxy { hosts } => {
             pb::application::Protocol::Proxy(pb::ProxySettings { hosts })
         }
+        ProtocolView::Saml {
+            provider,
+            attributes,
+        } => pb::application::Protocol::Saml(saml_settings(provider, attributes)),
     };
     pb::Application {
         id: application.id.0.to_string(),
@@ -185,6 +290,9 @@ pub(super) fn provider_info(endpoints: ProviderEndpoints) -> pb::ProviderInfo {
         end_session_endpoint: endpoints.end_session_endpoint,
         forward_auth_endpoint: endpoints.forward_auth_endpoint,
         forward_auth_nginx_endpoint: endpoints.forward_auth_nginx_endpoint,
+        saml_entity_id: endpoints.saml_entity_id,
+        saml_metadata_url: endpoints.saml_metadata_url,
+        saml_sso_url: endpoints.saml_sso_url,
     }
 }
 
@@ -229,6 +337,28 @@ pub(super) fn signing_key(key: SigningKeyView) -> pb::SigningKey {
         activates_at: key.activates_at.map(timestamp),
         retire_at: key.retire_at.map(timestamp),
         retired_at: key.retired_at.map(timestamp),
+    }
+}
+
+const fn saml_certificate_state(state: SamlCertificateState) -> pb::SamlCertificateState {
+    match state {
+        SamlCertificateState::Pending => pb::SamlCertificateState::Pending,
+        SamlCertificateState::Active => pb::SamlCertificateState::Active,
+        SamlCertificateState::Retired => pb::SamlCertificateState::Retired,
+    }
+}
+
+/// The wire form of a SAML signing certificate.
+pub(super) fn saml_certificate(view: SamlCertificateView) -> pb::SamlCertificate {
+    pb::SamlCertificate {
+        id: view.id.to_string(),
+        state: saml_certificate_state(view.state).into(),
+        certificate_pem: certificate_pem(&view.certificate),
+        sha256_fingerprint: sha256_fingerprint(&view.certificate),
+        not_after: Some(timestamp(view.not_after)),
+        created_at: Some(timestamp(view.created_at)),
+        activated_at: view.activated_at.map(timestamp),
+        retired_at: view.retired_at.map(timestamp),
     }
 }
 

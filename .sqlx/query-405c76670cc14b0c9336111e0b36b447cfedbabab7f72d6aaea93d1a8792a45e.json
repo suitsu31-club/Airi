@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM \"connection\".\"saml_certificate\"\n            WHERE \"id\" = $1 AND \"state\" = 'pending'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "405c76670cc14b0c9336111e0b36b447cfedbabab7f72d6aaea93d1a8792a45e"
+}
