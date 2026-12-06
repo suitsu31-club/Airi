@@ -50,7 +50,8 @@ export const actions = {
 						entityId: form.saml.entityId,
 						idpEntityId: provider.samlEntityId,
 						idpMetadataUrl: provider.samlMetadataUrl,
-						idpSsoUrl: provider.samlSsoUrl
+						idpSsoUrl: provider.samlSsoUrl,
+						idpSloUrl: provider.samlSloUrl
 					}
 				};
 			}

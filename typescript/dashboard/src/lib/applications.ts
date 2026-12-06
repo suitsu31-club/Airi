@@ -13,6 +13,7 @@ import {
 	type ProxySettings,
 	SamlAttributeNameFormat,
 	SamlNameIdFormat,
+	SamlSloBinding,
 	type SamlAttribute,
 	type SamlSettings
 } from 'app-protobuf/connection/api/application';
@@ -112,6 +113,9 @@ export interface SamlFormValues {
 	attributes: string[];
 	/** PEM; empty when there is none. */
 	spCertificate: string;
+	/** Where logout responses go; empty when there is none. */
+	sloUrl: string;
+	sloBinding: 'redirect' | 'post';
 }
 
 /** The attribute name formats an attribute line may end with. */
@@ -138,7 +142,9 @@ export function samlFormValues(saml: SamlSettings | undefined): SamlFormValues {
 					? 'transient'
 					: 'persistent',
 		attributes: (saml?.attributes ?? []).map(attributeLine),
-		spCertificate: saml?.spCertificate ?? ''
+		spCertificate: saml?.spCertificate ?? '',
+		sloUrl: saml?.sloUrl ?? '',
+		sloBinding: saml?.sloBinding === SamlSloBinding.POST ? 'post' : 'redirect'
 	};
 }
 
@@ -208,7 +214,9 @@ export function applicationForm(data: FormData): ApplicationForm | null {
 							? SamlNameIdFormat.TRANSIENT
 							: SamlNameIdFormat.PERSISTENT,
 				attributes,
-				spCertificate: optional(data, 'sp_certificate')
+				spCertificate: optional(data, 'sp_certificate'),
+				sloUrl: optional(data, 'slo_url'),
+				sloBinding: field(data, 'slo_binding') === 'post' ? SamlSloBinding.POST : SamlSloBinding.REDIRECT
 			}
 		};
 	}

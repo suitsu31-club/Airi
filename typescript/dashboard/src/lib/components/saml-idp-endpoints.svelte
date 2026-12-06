@@ -9,8 +9,9 @@
 		entityId,
 		metadataUrl,
 		ssoUrl,
+		sloUrl,
 		id
-	}: { entityId: string; metadataUrl: string; ssoUrl: string; id: string } = $props();
+	}: { entityId: string; metadataUrl: string; ssoUrl: string; sloUrl: string; id: string } = $props();
 </script>
 
 <Field.Field>
@@ -33,5 +34,12 @@
 	<div class="flex w-full gap-2">
 		<Input id="{id}-idp-sso-url" value={ssoUrl} readonly />
 		<CopyButton value={ssoUrl} />
+	</div>
+</Field.Field>
+<Field.Field>
+	<Field.FieldLabel for="{id}-idp-slo-url">{m.application_saml_idp_slo_url()}</Field.FieldLabel>
+	<div class="flex w-full gap-2">
+		<Input id="{id}-idp-slo-url" value={sloUrl} readonly />
+		<CopyButton value={sloUrl} />
 	</div>
 </Field.Field>

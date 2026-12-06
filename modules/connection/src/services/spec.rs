@@ -4,7 +4,7 @@
 use crate::entities::db::application::Protocol;
 use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
 use crate::entities::db::saml_attribute::{AttributeNameFormat, ClaimSource};
-use crate::entities::db::saml_service_provider::NameIdFormat;
+use crate::entities::db::saml_service_provider::{NameIdFormat, SloBinding};
 use crate::utils::proxy::is_canonical_host;
 use crate::utils::saml::certificate_der;
 use base::Error;
@@ -162,6 +162,11 @@ pub struct SamlSpec {
     pub attributes: Vec<SamlAttributeSpec>,
     /// The SP's signing certificate: PEM or bare base64 DER.
     pub sp_certificate: Option<String>,
+    /// Where logout responses go; `None`: the SP can't sign members out
+    /// here.
+    pub slo_url: Option<String>,
+    /// The binding `slo_url` takes.
+    pub slo_binding: SloBinding,
 }
 
 /// An attribute released to a SAML service provider, as an administrator
@@ -231,6 +236,8 @@ pub struct CheckedSaml {
     pub attributes: Vec<CheckedSamlAttribute>,
     /// DER.
     pub sp_certificate: Option<Vec<u8>>,
+    pub slo_url: Option<String>,
+    pub slo_binding: SloBinding,
 }
 
 /// A SAML attribute that follows every rule.
@@ -269,9 +276,14 @@ pub struct CheckedSamlAttribute {
 ///   an absolute URL of at most 2048 bytes without a fragment, `https` or
 ///   `http` on a loopback host;
 /// - SAML: at most 32 attributes, with distinct names of 1–255 printable
-///   ASCII bytes, each carrying a known claim ([`ClaimSource`]);
+///   ASCII bytes, each carrying a known claim ([`ClaimSource`]); a name
+///   in the `basic` format is an XML name: it starts with an ASCII letter,
+///   `_` or `:` and goes on with ASCII letters, digits, `.`, `-`, `_` and
+///   `:`;
 /// - SAML: the SP certificate, if any, is one X.509 certificate in PEM or
-///   bare base64.
+///   bare base64;
+/// - SAML: the single logout URL, if any, is an absolute URL of at most
+///   2048 bytes without a fragment, `https` or `http` on a loopback host.
 pub fn check_spec(
     spec: ApplicationSpec,
     client_type: Option<ClientType>,
@@ -391,6 +403,9 @@ fn check_saml(saml: SamlSpec) -> Result<CheckedSaml, Error> {
         }
         check_web_endpoint(url)?;
     }
+    if let Some(url) = &saml.slo_url {
+        check_web_endpoint(url)?;
+    }
     if saml.attributes.len() > MAX_SAML_ATTRIBUTES {
         return Err(Error::InvalidInput);
     }
@@ -399,7 +414,9 @@ fn check_saml(saml: SamlSpec) -> Result<CheckedSaml, Error> {
         .into_iter()
         .map(|attribute| {
             let valid_name = (1..=MAX_ATTRIBUTE_NAME_LEN).contains(&attribute.name.len())
-                && attribute.name.bytes().all(|byte| byte.is_ascii_graphic());
+                && attribute.name.bytes().all(|byte| byte.is_ascii_graphic())
+                && (attribute.name_format != AttributeNameFormat::Basic
+                    || is_basic_attribute_name(&attribute.name));
             match (valid_name, ClaimSource::from_text(&attribute.source)) {
                 (true, Some(source)) => Ok(CheckedSamlAttribute {
                     name: attribute.name,
@@ -428,7 +445,21 @@ fn check_saml(saml: SamlSpec) -> Result<CheckedSaml, Error> {
         name_id_format: saml.name_id_format,
         attributes,
         sp_certificate,
+        slo_url: saml.slo_url,
+        slo_binding: saml.slo_binding,
     })
+}
+
+/// Whether `name` can be written as a `basic` attribute name: an XML name
+/// in ASCII, which starts with a letter, `_` or `:` and goes on with
+/// letters, digits, `.`, `-`, `_` and `:`.
+fn is_basic_attribute_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || matches!(first, b'_' | b':'))
+        && bytes
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b':'))
 }
 
 /// Deduplicated and sorted.
@@ -664,6 +695,8 @@ mod tests {
                 },
             ],
             sp_certificate: None,
+            slo_url: None,
+            slo_binding: SloBinding::Redirect,
         }
     }
 
@@ -695,6 +728,40 @@ mod tests {
             source: source.to_owned(),
         });
         spec
+    }
+
+    #[test]
+    fn a_slo_url_is_a_web_endpoint() {
+        let with_slo_url = |url: &str| {
+            saml(SamlSpec {
+                slo_url: Some(url.to_owned()),
+                slo_binding: SloBinding::Post,
+                ..saml_spec()
+            })
+        };
+        let checked = with_slo_url("https://sp.example.com/slo").unwrap();
+        assert_eq!(
+            checked.slo_url.as_deref(),
+            Some("https://sp.example.com/slo")
+        );
+        assert_eq!(checked.slo_binding, SloBinding::Post);
+        assert!(with_slo_url("https://sp.example.com/slo#x").is_err());
+        assert!(with_slo_url("http://sp.example.com/slo").is_err());
+    }
+
+    #[test]
+    fn a_basic_attribute_name_is_an_xml_name() {
+        let named = |name_format| {
+            let mut spec = saml_spec();
+            spec.attributes.push(SamlAttributeSpec {
+                name: "1bad".to_owned(),
+                name_format,
+                source: "sub".to_owned(),
+            });
+            saml(spec)
+        };
+        assert!(named(AttributeNameFormat::Basic).is_err());
+        assert!(named(AttributeNameFormat::Uri).is_ok());
     }
 
     #[test]

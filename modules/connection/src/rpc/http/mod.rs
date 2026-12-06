@@ -12,6 +12,9 @@
 //! | `GET`/`POST` | `/userinfo`                         | the userinfo endpoint        |
 //! | `GET`/`POST` | `/end_session`                      | the end-session endpoint     |
 //! | `GET`        | `/saml/metadata`                    | the SAML IdP metadata        |
+//! | `GET`/`POST` | `/saml/sso`                         | SAML single sign-on          |
+//! | `GET`/`POST` | `/saml/slo`                         | SAML single logout           |
+//! | `GET`        | `/saml/deliver`                     | a waiting SAML message       |
 //!
 //! Paths are relative to the listener root. The issuer may carry a path
 //! (`https://id.example.com/oidc`): the reverse proxy in front of the
@@ -26,8 +29,9 @@
 //! server to server. Their answers are never cached.
 //!
 //! [`ForwardAuthHttp`] serves the forward-auth endpoints for reverse
-//! proxies on the same listener, and [`SamlHttp`] the SAML IdP metadata,
-//! a public document like the OIDC ones.
+//! proxies on the same listener, and [`SamlHttp`] the SAML endpoints: the
+//! IdP metadata, a public document like the OIDC ones, and the endpoints
+//! browsers carry SAML messages to and from.
 
 mod forward_auth;
 mod logout;

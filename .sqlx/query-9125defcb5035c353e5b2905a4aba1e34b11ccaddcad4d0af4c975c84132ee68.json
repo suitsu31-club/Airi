@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            INSERT INTO \"connection\".\"saml_service_provider\"\n                (\"application_id\", \"entity_id\", \"acs_urls\", \"name_id_format\", \"sp_certificate\")\n            VALUES ($1, $2, $3, $4, $5)\n            RETURNING\n                \"application_id\" AS \"application_id: ApplicationId\", \"entity_id\", \"acs_urls\",\n                \"name_id_format\" AS \"name_id_format: NameIdFormat\", \"sp_certificate\"\n            ",
+  "query": "\n            INSERT INTO \"connection\".\"saml_service_provider\"\n                (\"application_id\", \"entity_id\", \"acs_urls\", \"name_id_format\", \"sp_certificate\",\n                 \"slo_url\", \"slo_binding\")\n            VALUES ($1, $2, $3, $4, $5, $6, $7)\n            RETURNING\n                \"application_id\" AS \"application_id: ApplicationId\", \"entity_id\", \"acs_urls\",\n                \"name_id_format\" AS \"name_id_format: NameIdFormat\", \"sp_certificate\",\n                \"slo_url\", \"slo_binding\" AS \"slo_binding: SloBinding\"\n            ",
   "describe": {
     "columns": [
       {
@@ -57,6 +57,28 @@
             "name": "sp_certificate"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "slo_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_service_provider",
+            "name": "slo_url"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "slo_binding: SloBinding",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_service_provider",
+            "name": "slo_binding"
+          }
+        }
       }
     ],
     "parameters": {
@@ -65,7 +87,9 @@
         "Text",
         "TextArray",
         "Text",
-        "Bytea"
+        "Bytea",
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
@@ -73,8 +97,10 @@
       false,
       false,
       false,
-      true
+      true,
+      true,
+      false
     ]
   },
-  "hash": "2db465fb7080207183baef13fa3d0add8811b43d5bea91643b828ba0cdd5ab65"
+  "hash": "9125defcb5035c353e5b2905a4aba1e34b11ccaddcad4d0af4c975c84132ee68"
 }

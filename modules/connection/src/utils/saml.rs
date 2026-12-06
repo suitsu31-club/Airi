@@ -73,9 +73,9 @@ pub fn certificate_der(text: &str) -> Result<Vec<u8>, Error> {
     }
 }
 
-/// `der` as a PEM `CERTIFICATE` block, wrapped at 64 characters, ending
+/// `der` as a PEM block labelled `label`, wrapped at 64 characters, ending
 /// with a newline.
-pub fn certificate_pem(der: &[u8]) -> String {
+fn pem(label: &str, der: &[u8]) -> String {
     let base64 = STANDARD.encode(der);
     // Base64 is ASCII, so every chunk is UTF-8.
     let lines = base64
@@ -83,7 +83,20 @@ pub fn certificate_pem(der: &[u8]) -> String {
         .chunks(64)
         .map(|line| std::str::from_utf8(line).unwrap_or_default())
         .join("\n");
-    format!("{PEM_BEGIN}\n{lines}\n{PEM_END}\n")
+    format!("-----BEGIN {label}-----\n{lines}\n-----END {label}-----\n")
+}
+
+/// `der` as a PEM `CERTIFICATE` block, wrapped at 64 characters, ending
+/// with a newline.
+pub fn certificate_pem(der: &[u8]) -> String {
+    pem("CERTIFICATE", der)
+}
+
+/// The private key `pkcs8` (PKCS#8 DER) as an unencrypted PEM `PRIVATE KEY`
+/// block, wrapped at 64 characters, ending with a newline: the only form
+/// saml-rs takes a signing key in.
+pub fn private_key_pem(pkcs8: &[u8]) -> String {
+    pem("PRIVATE KEY", pkcs8)
 }
 
 /// `der` as unwrapped base64, as metadata carries it.

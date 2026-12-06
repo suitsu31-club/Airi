@@ -147,6 +147,16 @@ enum SamlAttributeNameFormat {
   SAML_ATTRIBUTE_NAME_FORMAT_BASIC = 2;
 }
 
+// The binding a service provider's single logout URL takes.
+enum SamlSloBinding {
+  // Read as REDIRECT.
+  SAML_SLO_BINDING_UNSPECIFIED = 0;
+  // urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect
+  SAML_SLO_BINDING_REDIRECT = 1;
+  // urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST
+  SAML_SLO_BINDING_POST = 2;
+}
+
 message SamlAttribute {
   // 1–255 printable ASCII characters; distinct within the application.
   string name = 1;
@@ -170,6 +180,12 @@ message SamlSettings {
   repeated SamlAttribute attributes = 4;
   // The SP's signing certificate: PEM or bare base64 DER. Read back as PEM.
   optional string sp_certificate = 5;
+  // The SP's SingleLogoutService URL, where logout responses go: https, or
+  // http on a loopback host; no fragment. Unset: the service provider can't
+  // sign members out here.
+  optional string slo_url = 6;
+  // The binding slo_url takes.
+  SamlSloBinding slo_binding = 7;
 }
 
 message Application {
@@ -262,4 +278,7 @@ message ProviderInfo {
   // Where service providers send authentication requests (HTTP-Redirect
   // and HTTP-POST).
   string saml_sso_url = 12;
+  // Where service providers send logout requests (HTTP-Redirect and
+  // HTTP-POST).
+  string saml_slo_url = 13;
 }

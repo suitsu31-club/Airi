@@ -94,6 +94,7 @@ use connection::services::forward_auth::ForwardAuthService;
 use connection::services::logout::LogoutService;
 use connection::services::portal::PortalService;
 use connection::services::saml_certificate::SamlCertificateService;
+use connection::services::saml_sso::SamlSsoService;
 use connection::services::signing_key::SigningKeyService;
 use connection::services::webhook::WebhookService;
 use membership::rpc::api::{
@@ -400,6 +401,7 @@ fn edge_router(services: &Services, health: &HealthCheck, auth: EdgeAuth) -> Rou
         .compose_grpc_service(|s| {
             AuthorizationServiceServer::new(AuthorizationEdgeRpc::new(
                 s.provide::<AuthorizationService, _>().clone(),
+                s.provide::<SamlSsoService, _>().clone(),
             ))
         })
         .compose_grpc_service(|s| {

@@ -25,7 +25,7 @@ Airi works two ways:
   grants with end dates, invitations, and join requests with approval.
 - **Sign-in:** passkeys, password with TOTP and recovery codes, email code and
   magic link, and upstream Google, GitHub, Discord or any OIDC provider.
-- **Single sign-on:** OIDC provider, SAML 2.0, and
+- **Single sign-on:** OIDC provider, [SAML 2.0](docs/saml.md), and
   [forward-auth](docs/forward-auth.md) for Caddy, Traefik and nginx.
   Per-application access rules.
 - **Operations:** service accounts, outbound webhooks, an audit log, and
@@ -55,7 +55,7 @@ Apache Iggy), with a SvelteKit web front end that calls the backend over gRPC.
 
 ```
 bin/          app-server (gRPC, consumer and cron workers), manage-tool (CLI)
-docs/         operator guides (forward-auth)
+docs/         operator guides (forward-auth, SAML)
 lib/          app_protobuf: generated Rust gRPC types
 modules/      one crate per module
 proto/        the API definitions

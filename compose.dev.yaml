@@ -1,14 +1,21 @@
-# Forward-auth playground: nginx protects `whoami`, which echoes the request
-# headers, so the identity headers Airi adds show in the page.
+# Playgrounds for the protocols, beside app-server (HTTP listener on
+# 127.0.0.1:8000) and the dashboard run on the host as in the README's quick
+# start.
 #
 #   docker compose -f compose.dev.yaml up -d
 #   docker compose -f compose.dev.yaml down
 #
-# Run app-server (HTTP listener on 127.0.0.1:8000) and the dashboard on the
-# host, as in the README's quick start. In the admin console, create an
-# application with the "Forward auth (proxy)" protocol and host
-# `whoami.localhost:18080`, and give it an access rule that admits you. Then open
-# http://whoami.localhost:18080/. docs/forward-auth.md has the details.
+# Forward-auth: nginx protects `whoami`, which echoes the request headers,
+# so the identity headers Airi adds show in the page. In the admin console,
+# create an application with the "Forward auth (proxy)" protocol and host
+# `whoami.localhost:18080`, and give it an access rule that admits you. Then
+# open http://whoami.localhost:18080/. docs/forward-auth.md has the details.
+#
+# SAML: `saml-sp` is a SAML 2.0 service provider that shows the NameID and
+# the attributes it was given. In the admin console, create a SAML
+# application from the metadata at http://localhost:19009/saml/metadata, and
+# give it an access rule that admits you. Then open http://localhost:19009/.
+# docs/saml.md has the details.
 name: airi-dev
 
 services:
@@ -25,3 +32,15 @@ services:
     image: traefik/whoami
     ports:
       - 127.0.0.1:18081:80
+
+  saml-sp:
+    image: ghcr.io/beryju/saml-test-sp:latest
+    # Host network, so it reads the IdP metadata from app-server on the
+    # host's loopback.
+    network_mode: host
+    environment:
+      SP_BIND: 127.0.0.1:19009
+      SP_ROOT_URL: http://localhost:19009
+      # An absolute URI: the registry refuses the image's default.
+      SP_ENTITY_ID: http://localhost:19009/saml/metadata
+      SP_METADATA_URL: http://localhost:8000/saml/metadata
