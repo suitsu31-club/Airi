@@ -1,0 +1,137 @@
+syntax = "proto3";
+
+package app.connection.api;
+
+import "google/protobuf/timestamp.proto";
+import "membership/api/common.proto";
+
+// Outbound lifecycle webhooks, signed under Standard Webhooks
+// (https://www.standardwebhooks.com/). Reading needs
+// `connection.webhooks.read`; everything else needs
+// `connection.webhooks.write`. IDs are UUID strings.
+//
+// Every delivery is a POST of a JSON body `{"version": 1, "id", "type",
+// "timestamp", "data"}` with the headers `webhook-id` (the body's `id`),
+// `webhook-timestamp` and `webhook-signature`. A failed delivery is retried
+// for about 75 hours; once it runs out of attempts the endpoint is disabled
+// and the administrators are told.
+service WebhookService {
+  // Every event type an endpoint can subscribe to.
+  rpc ListWebhookEventTypes(ListWebhookEventTypesRequest) returns (ListWebhookEventTypesResponse);
+  // Every endpoint, oldest first.
+  rpc ListWebhookEndpoints(ListWebhookEndpointsRequest) returns (ListWebhookEndpointsResponse);
+  // One endpoint; NOT_FOUND for an unknown one.
+  rpc GetWebhookEndpoint(GetWebhookEndpointRequest) returns (WebhookEndpoint);
+  // Register an enabled endpoint with a fresh secret, returned only here.
+  // INVALID_ARGUMENT for a URL that isn't https, carries credentials or a
+  // fragment, points to a non-public address or is longer than 2048 bytes,
+  // and for an empty or unknown event type list.
+  rpc CreateWebhookEndpoint(CreateWebhookEndpointRequest) returns (CreateWebhookEndpointResponse);
+  // Change an endpoint, checked as on create; its secret stays. Disabling
+  // it fails its pending deliveries; events while it is disabled are not
+  // sent later.
+  rpc UpdateWebhookEndpoint(UpdateWebhookEndpointRequest) returns (WebhookEndpoint);
+  // Delete an endpoint with its delivery log.
+  rpc DeleteWebhookEndpoint(DeleteWebhookEndpointRequest) returns (DeleteWebhookEndpointResponse);
+  // Give an endpoint a fresh secret, returned only here; the old one stops
+  // at once.
+  rpc RotateWebhookSecret(RotateWebhookSecretRequest) returns (RotateWebhookSecretResponse);
+  // Send one `webhook.test` delivery now, even to a disabled endpoint, and
+  // return it as logged. It is never retried and never enables or disables
+  // the endpoint.
+  rpc SendTestWebhook(SendTestWebhookRequest) returns (WebhookDelivery);
+  // One page of an endpoint's delivery log, newest first.
+  rpc ListWebhookDeliveries(ListWebhookDeliveriesRequest) returns (ListWebhookDeliveriesResponse);
+}
+
+message WebhookEndpoint {
+  string id = 1;
+  string url = 2;
+  repeated string event_types = 3;
+  bool enabled = 4;
+  // Set while failing deliveries keep it disabled; unset when it is enabled
+  // or an administrator disabled it.
+  optional google.protobuf.Timestamp disabled_at = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+enum WebhookDeliveryStatus {
+  WEBHOOK_DELIVERY_STATUS_UNSPECIFIED = 0;
+  // Waiting for its next attempt.
+  WEBHOOK_DELIVERY_STATUS_PENDING = 1;
+  // An attempt got a 2xx answer.
+  WEBHOOK_DELIVERY_STATUS_DELIVERED = 2;
+  // Every attempt failed, or the endpoint was disabled first.
+  WEBHOOK_DELIVERY_STATUS_FAILED = 3;
+}
+
+// One event's delivery to one endpoint. The attempt fields describe the
+// last attempt only.
+message WebhookDelivery {
+  string endpoint_id = 1;
+  // The `webhook-id` header and the body's `id`.
+  string event_id = 2;
+  string event_type = 3;
+  // The exact body that is signed and sent.
+  string payload = 4;
+  WebhookDeliveryStatus status = 5;
+  uint32 attempts = 6;
+  // Set exactly while pending.
+  optional google.protobuf.Timestamp next_attempt_at = 7;
+  optional google.protobuf.Timestamp last_attempt_at = 8;
+  // Unset when no answer came.
+  optional uint32 response_status = 9;
+  optional uint32 duration_ms = 10;
+  // Why the last attempt failed.
+  optional string error = 11;
+  google.protobuf.Timestamp created_at = 12;
+}
+
+message ListWebhookEventTypesRequest {}
+message ListWebhookEventTypesResponse { repeated string event_types = 1; }
+
+message ListWebhookEndpointsRequest {}
+message ListWebhookEndpointsResponse { repeated WebhookEndpoint endpoints = 1; }
+
+message GetWebhookEndpointRequest { string id = 1; }
+
+message CreateWebhookEndpointRequest {
+  string url = 1;
+  repeated string event_types = 2;
+}
+
+message CreateWebhookEndpointResponse {
+  WebhookEndpoint endpoint = 1;
+  // `whsec_` and base64; shown only here.
+  string secret = 2;
+}
+
+message UpdateWebhookEndpointRequest {
+  string id = 1;
+  string url = 2;
+  repeated string event_types = 3;
+  bool enabled = 4;
+}
+
+message DeleteWebhookEndpointRequest { string id = 1; }
+message DeleteWebhookEndpointResponse {}
+
+message RotateWebhookSecretRequest { string id = 1; }
+message RotateWebhookSecretResponse {
+  // `whsec_` and base64; shown only here.
+  string secret = 1;
+}
+
+message SendTestWebhookRequest { string id = 1; }
+
+message ListWebhookDeliveriesRequest {
+  string endpoint_id = 1;
+  app.membership.api.PageRequest page = 2;
+}
+
+message ListWebhookDeliveriesResponse {
+  repeated WebhookDelivery deliveries = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}

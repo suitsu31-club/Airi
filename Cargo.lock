@@ -1222,6 +1222,7 @@ dependencies = [
  "url",
  "uuid",
  "wakuwaku",
+ "zeroize",
 ]
 
 [[package]]
@@ -3178,6 +3179,7 @@ dependencies = [
  "blake3",
  "bytes",
  "compact_str",
+ "connection",
  "itertools 0.15.0",
  "kanau",
  "mailer",

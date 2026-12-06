@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM \"connection\".\"webhook_delivery\"\n            WHERE \"status\" <> 'pending' AND \"created_at\" < $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66de3936f6fe33d8f52d924eb93b261f75322db35f0feb0d4c693732597cf41f"
+}

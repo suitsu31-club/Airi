@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"connection\".\"webhook_delivery\"\n    (\"endpoint_id\", \"event_id\", \"event_type\", \"payload\", \"next_attempt_at\", \"created_at\")\nSELECT e.\"id\", $1, $2, $3, $4, $4\nFROM \"connection\".\"webhook_endpoint\" AS e\nWHERE e.\"enabled\" AND $2 = ANY (e.\"event_types\")\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "abdeae8321b529c64e6ada220e1acaca27694460b4eb2c9228b6882a322ecd2c"
+}

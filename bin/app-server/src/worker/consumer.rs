@@ -16,10 +16,14 @@ use auth::events::email_code::EmailCodeIssued;
 use auth::events::session::SessionRevoked;
 use auth::events::sign_in::IdentifierLocked;
 use auth::hooks::member_lifecycle::MemberLifecycleHook;
+use auth::services::session::SessionService;
 use base::events::audit::AuditRecorded;
-use base::hooks::Ignore;
 use base::hooks::audit::AuditLogger;
+use base::hooks::{Both, Ignore};
+use connection::events::webhook::WebhookEndpointDisabled;
 use connection::hooks::logout::BackChannelLogoutHook;
+use connection::hooks::webhook::WebhookFanOut;
+use connection::services::webhook::WebhookService;
 use mailer::hooks::delivery::DeliverQueuedMail;
 use membership::events::grant::{GrantAdded, GrantChanged, GrantExpiring, GrantRemoved};
 use membership::events::group::{
@@ -40,8 +44,10 @@ use notification::hooks::join_request_submitted::NotifyJoinRequestSubmitted;
 use notification::hooks::membership_expiring::NotifyMembershipExpiring;
 use notification::hooks::password_changed::NotifyPasswordChanged;
 use notification::hooks::sign_in_locked::NotifySignInLocked;
+use notification::hooks::webhook_endpoint_disabled::NotifyWebhookEndpointDisabled;
 use notification::services::deliver::NotificationService;
 use std::sync::Arc;
+use wakuwaku::ServiceCreation;
 use wakuwaku::deps::iggy::prelude::{Identifier, IggyClient, TopicClient};
 use wakuwaku::iggy::{ConsumerConfig, ConsumerRuntime, Event, PartitionKey};
 
@@ -78,19 +84,30 @@ pub async fn start(
     }
 
     // membership_member: `auth` ends a member's sessions when it is suspended
-    // or deleted. Every type tag of a topic needs a handler, so the events
-    // nobody reacts to are ignored explicitly.
+    // or deleted, and `connection` queues every event for the webhook
+    // endpoints subscribed to it. The `auth` hook runs first, so a failed
+    // webhook queueing only ends the sessions again.
     if let Some(config) = topics.config::<MemberSuspended>().await? {
         let (_, runtime) = services
             .clone()
-            .iggy_consumer::<MemberLifecycleHook, MemberSuspended, _>()
-            .iggy_consumer::<MemberLifecycleHook, MemberDeleted, _>()
-            .compose_iggy_consumer::<_, MemberCreated>(|_| Arc::new(Ignore))
-            .compose_iggy_consumer::<_, MemberActivated>(|_| Arc::new(Ignore))
-            .compose_iggy_consumer::<_, MemberUpdated>(|_| Arc::new(Ignore))
-            .compose_iggy_consumer::<_, MemberReinstated>(|_| Arc::new(Ignore))
-            .compose_iggy_consumer::<_, MemberRestored>(|_| Arc::new(Ignore))
-            .compose_iggy_consumer::<_, MemberPurged>(|_| Arc::new(Ignore))
+            .compose_iggy_consumer::<_, MemberSuspended>(|s| {
+                Arc::new(Both(
+                    MemberLifecycleHook::create_service(s.provide::<SessionService, _>().clone()),
+                    WebhookFanOut::create_service(s.provide::<WebhookService, _>().clone()),
+                ))
+            })
+            .compose_iggy_consumer::<_, MemberDeleted>(|s| {
+                Arc::new(Both(
+                    MemberLifecycleHook::create_service(s.provide::<SessionService, _>().clone()),
+                    WebhookFanOut::create_service(s.provide::<WebhookService, _>().clone()),
+                ))
+            })
+            .iggy_consumer::<WebhookFanOut, MemberCreated, _>()
+            .iggy_consumer::<WebhookFanOut, MemberActivated, _>()
+            .iggy_consumer::<WebhookFanOut, MemberUpdated, _>()
+            .iggy_consumer::<WebhookFanOut, MemberReinstated, _>()
+            .iggy_consumer::<WebhookFanOut, MemberRestored, _>()
+            .iggy_consumer::<WebhookFanOut, MemberPurged, _>()
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);
@@ -108,7 +125,9 @@ pub async fn start(
     }
 
     // membership_group: `notification` tells a member whose membership ends
-    // soon, the approvers of a join request, and the member how it closed.
+    // soon, the approvers of a join request, and the member how it closed;
+    // `connection` queues the membership changes for the webhook endpoints
+    // subscribed to them.
     if let Some(config) = topics.config::<MembershipExpiring>().await? {
         let (_, runtime) = services
             .clone()
@@ -124,22 +143,24 @@ pub async fn start(
             .compose_iggy_consumer::<_, GroupUpdated>(|_| Arc::new(Ignore))
             .compose_iggy_consumer::<_, GroupMoved>(|_| Arc::new(Ignore))
             .compose_iggy_consumer::<_, GroupDeleted>(|_| Arc::new(Ignore))
-            .compose_iggy_consumer::<_, GroupMemberAdded>(|_| Arc::new(Ignore))
-            .compose_iggy_consumer::<_, GroupMembershipChanged>(|_| Arc::new(Ignore))
-            .compose_iggy_consumer::<_, GroupMemberRemoved>(|_| Arc::new(Ignore))
+            .iggy_consumer::<WebhookFanOut, GroupMemberAdded, _>()
+            .iggy_consumer::<WebhookFanOut, GroupMembershipChanged, _>()
+            .iggy_consumer::<WebhookFanOut, GroupMemberRemoved, _>()
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);
     }
 
-    // membership_grant: `notification` tells a member whose role ends soon.
+    // membership_grant: `notification` tells a member whose role ends soon;
+    // `connection` queues the grant changes for the webhook endpoints
+    // subscribed to them.
     if let Some(config) = topics.config::<GrantExpiring>().await? {
         let (_, runtime) = services
             .clone()
             .iggy_consumer::<NotifyGrantExpiring<Channels>, GrantExpiring, _>()
-            .compose_iggy_consumer::<_, GrantAdded>(|_| Arc::new(Ignore))
-            .compose_iggy_consumer::<_, GrantChanged>(|_| Arc::new(Ignore))
-            .compose_iggy_consumer::<_, GrantRemoved>(|_| Arc::new(Ignore))
+            .iggy_consumer::<WebhookFanOut, GrantAdded, _>()
+            .iggy_consumer::<WebhookFanOut, GrantChanged, _>()
+            .iggy_consumer::<WebhookFanOut, GrantRemoved, _>()
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);
@@ -182,6 +203,22 @@ pub async fn start(
         let (_, runtime) = services
             .clone()
             .iggy_consumer::<BackChannelLogoutHook, SessionRevoked, _>()
+            .start(deps.iggy.clone(), config)
+            .await?;
+        runtimes.push(runtime);
+    }
+
+    // connection_webhook: `notification` tells the administrators that
+    // failing deliveries disabled a webhook endpoint.
+    if let Some(config) = topics.config::<WebhookEndpointDisabled>().await? {
+        let (_, runtime) = services
+            .clone()
+            .compose_iggy_consumer::<_, WebhookEndpointDisabled>(|s| {
+                Arc::new(NotifyWebhookEndpointDisabled::new(
+                    s.provide::<NotificationService<Channels>, _>().clone(),
+                    s.provide::<MembershipQueryService, _>().clone(),
+                ))
+            })
             .start(deps.iggy.clone(), config)
             .await?;
         runtimes.push(runtime);

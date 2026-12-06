@@ -61,3 +61,4 @@ itertools = { workspace = true }
 blake3 = { workspace = true }
 rand = { workspace = true }
 aws-lc-rs = { workspace = true }
+zeroize = { workspace = true }

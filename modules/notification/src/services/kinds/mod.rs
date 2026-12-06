@@ -10,3 +10,4 @@ pub mod join_request_submitted;
 pub mod membership_expiring;
 pub mod password_changed;
 pub mod sign_in_locked;
+pub mod webhook_endpoint_disabled;

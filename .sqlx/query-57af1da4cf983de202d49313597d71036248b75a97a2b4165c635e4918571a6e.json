@@ -1,0 +1,162 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"endpoint_id\" AS \"endpoint_id: WebhookEndpointId\", \"event_id\", \"event_type\",\n                \"payload\", \"status\" AS \"status: DeliveryStatus\", \"attempts\", \"next_attempt_at\",\n                \"last_attempt_at\", \"response_status\", \"duration_ms\", \"error\", \"created_at\"\n            FROM \"connection\".\"webhook_delivery\"\n            WHERE \"endpoint_id\" = $1 AND \"event_id\" < $2\n            ORDER BY \"event_id\" DESC\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "endpoint_id: WebhookEndpointId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "endpoint_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "event_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "event_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "event_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "payload",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "status: DeliveryStatus",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "next_attempt_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "next_attempt_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "last_attempt_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "last_attempt_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "response_status",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "response_status"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "duration_ms",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "57af1da4cf983de202d49313597d71036248b75a97a2b4165c635e4918571a6e"
+}

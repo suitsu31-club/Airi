@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"connection\".\"webhook_delivery\" AS d\nSET \"next_attempt_at\" = $2\nFROM \"connection\".\"webhook_endpoint\" AS e\nWHERE e.\"id\" = d.\"endpoint_id\"\n  AND (d.\"endpoint_id\", d.\"event_id\") IN (\n      SELECT c.\"endpoint_id\", c.\"event_id\"\n      FROM \"connection\".\"webhook_delivery\" AS c\n      JOIN \"connection\".\"webhook_endpoint\" AS ce ON ce.\"id\" = c.\"endpoint_id\"\n      WHERE c.\"status\" = 'pending' AND c.\"next_attempt_at\" <= $1 AND ce.\"enabled\"\n      ORDER BY c.\"next_attempt_at\"\n      LIMIT $3\n      FOR UPDATE OF c SKIP LOCKED\n  )\nRETURNING\n    d.\"endpoint_id\" AS \"endpoint_id!: WebhookEndpointId\",\n    d.\"event_id\" AS \"event_id!\",\n    d.\"payload\" AS \"payload!\",\n    d.\"attempts\" AS \"attempts!\",\n    e.\"url\" AS \"url!\",\n    e.\"secret_encrypted\" AS \"secret_encrypted!: WebhookSecret\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "endpoint_id!: WebhookEndpointId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "endpoint_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "event_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "payload!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "attempts!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_delivery",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "url!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_endpoint",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "secret_encrypted!: WebhookSecret",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_endpoint",
+            "name": "secret_encrypted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamp",
+        "Timestamp",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b31a8de40ee56aa12d4566aef429292f05709419b5d217dc01dbbfff7e1d599f"
+}

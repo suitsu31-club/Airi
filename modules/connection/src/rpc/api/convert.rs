@@ -7,18 +7,50 @@ use crate::entities::db::client_secret::ClientSecretEntity;
 use crate::entities::db::consent::ConsentRow;
 use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
 use crate::entities::db::signing_key::SigningKeyState;
+use crate::entities::db::webhook_delivery::{DeliveryStatus, WebhookDeliveryEntity};
+use crate::entities::db::webhook_endpoint::WebhookEndpointId;
 use crate::services::application::{ApplicationView, ProtocolView};
 use crate::services::oidc_metadata::ProviderEndpoints;
 use crate::services::signing_key::SigningKeyView;
 use crate::services::spec::{OidcClientSpec, ProxySpec};
+use crate::services::webhook::EndpointView;
 use crate::utils::signing_key::ALGORITHM;
 use app_protobuf::connection::api as pb;
+use app_protobuf::membership::api as mpb;
 use base::Error;
-use base::rpc::convert::timestamp;
+use base::rpc::convert::{timestamp, uuid};
+use membership::services::page::{Page, PageRequest};
 
 /// An application ID string.
 pub(super) fn application_id(text: &str) -> Result<ApplicationId, Error> {
-    base::rpc::convert::uuid(text).map(ApplicationId)
+    uuid(text).map(ApplicationId)
+}
+
+/// A webhook endpoint ID string.
+pub(super) fn webhook_endpoint_id(text: &str) -> Result<WebhookEndpointId, Error> {
+    uuid(text).map(WebhookEndpointId)
+}
+
+/// The page a request asks for; an unset page is the first page of the
+/// default size, an empty token the first page.
+pub(super) fn page(page: Option<&mpb::PageRequest>) -> Result<PageRequest, Error> {
+    let Some(page) = page else {
+        return Ok(PageRequest::default());
+    };
+    let after = match page.page_token.as_str() {
+        "" => None,
+        token => Some(uuid(token)?),
+    };
+    Ok(PageRequest {
+        size: page.page_size,
+        after,
+    })
+}
+
+/// The `next_page_token` of a page: the next `after`, or `""` on the last
+/// page.
+pub(super) fn next_page_token<T>(page: &Page<T>) -> String {
+    page.next.map(|id| id.to_string()).unwrap_or_default()
 }
 
 /// A client type; unspecified is `InvalidInput`.
@@ -197,5 +229,49 @@ pub(super) fn signing_key(key: SigningKeyView) -> pb::SigningKey {
         activates_at: key.activates_at.map(timestamp),
         retire_at: key.retire_at.map(timestamp),
         retired_at: key.retired_at.map(timestamp),
+    }
+}
+
+/// The wire form of a webhook endpoint, without its secret.
+pub(super) fn webhook_endpoint(endpoint: EndpointView) -> pb::WebhookEndpoint {
+    pb::WebhookEndpoint {
+        id: endpoint.id.0.to_string(),
+        url: endpoint.url,
+        event_types: endpoint.event_types,
+        enabled: endpoint.enabled,
+        disabled_at: endpoint.disabled_at.map(timestamp),
+        created_at: Some(timestamp(endpoint.created_at)),
+        updated_at: Some(timestamp(endpoint.updated_at)),
+    }
+}
+
+const fn delivery_status(status: DeliveryStatus) -> pb::WebhookDeliveryStatus {
+    match status {
+        DeliveryStatus::Pending => pb::WebhookDeliveryStatus::Pending,
+        DeliveryStatus::Delivered => pb::WebhookDeliveryStatus::Delivered,
+        DeliveryStatus::Failed => pb::WebhookDeliveryStatus::Failed,
+    }
+}
+
+/// A stored count as the wire carries it; counts are not negative.
+fn unsigned(value: i32) -> u32 {
+    u32::try_from(value).unwrap_or(0)
+}
+
+/// The wire form of a webhook delivery.
+pub(super) fn webhook_delivery(delivery: WebhookDeliveryEntity) -> pb::WebhookDelivery {
+    pb::WebhookDelivery {
+        endpoint_id: delivery.endpoint_id.0.to_string(),
+        event_id: delivery.event_id.to_string(),
+        event_type: delivery.event_type,
+        payload: delivery.payload,
+        status: delivery_status(delivery.status).into(),
+        attempts: unsigned(delivery.attempts),
+        next_attempt_at: delivery.next_attempt_at.map(timestamp),
+        last_attempt_at: delivery.last_attempt_at.map(timestamp),
+        response_status: delivery.response_status.map(unsigned),
+        duration_ms: delivery.duration_ms.map(unsigned),
+        error: delivery.error,
+        created_at: Some(timestamp(delivery.created_at)),
     }
 }

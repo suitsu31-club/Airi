@@ -42,6 +42,7 @@ use app_protobuf::base::edge::site_service_server::SiteServiceServer;
 use app_protobuf::connection::api::application_service_server::ApplicationServiceServer;
 use app_protobuf::connection::api::portal_service_server::PortalServiceServer;
 use app_protobuf::connection::api::signing_key_service_server::SigningKeyServiceServer;
+use app_protobuf::connection::api::webhook_service_server::WebhookServiceServer;
 use app_protobuf::connection::edge::authorization_service_server::AuthorizationServiceServer;
 use app_protobuf::connection::edge::forward_auth_service_server::ForwardAuthServiceServer;
 use app_protobuf::connection::edge::logout_service_server::LogoutServiceServer;
@@ -81,7 +82,7 @@ use auth::services::upstream::UpstreamService;
 use auth::services::upstream::provider::UpstreamProviderService;
 use base::rpc::edge::{EdgeAuth, SiteRpc};
 use base::services::config::ConfigLoader;
-use connection::rpc::api::{ApplicationRpc, PortalRpc, SigningKeyRpc};
+use connection::rpc::api::{ApplicationRpc, PortalRpc, SigningKeyRpc, WebhookRpc};
 use connection::rpc::edge::{AuthorizationEdgeRpc, ForwardAuthEdgeRpc, LogoutEdgeRpc};
 use connection::services::application::ApplicationService;
 use connection::services::authorization::AuthorizationService;
@@ -90,6 +91,7 @@ use connection::services::forward_auth::ForwardAuthService;
 use connection::services::logout::LogoutService;
 use connection::services::portal::PortalService;
 use connection::services::signing_key::SigningKeyService;
+use connection::services::webhook::WebhookService;
 use membership::rpc::api::{
     AccessRuleRpc, GroupRpc, InvitationRpc, JoinRequestRpc, MemberRpc, RoleRpc, ServiceAccountRpc,
     SiteSettingsRpc,
@@ -302,6 +304,12 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
         .compose_grpc_service(|s| {
             PortalServiceServer::new(PortalRpc::new(
                 s.provide::<PortalService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            WebhookServiceServer::new(WebhookRpc::new(
+                s.provide::<WebhookService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })

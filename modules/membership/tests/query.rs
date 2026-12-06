@@ -1,5 +1,6 @@
 //! The reads `auth` signs a visitor in with: the member an identifier names,
-//! and whether a member holds one of the roles a policy names.
+//! and whether a member holds one of the roles a policy names; and who holds
+//! an organization permission, for `notification`.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database).
 
@@ -7,9 +8,12 @@ use kanau::processor::Processor;
 use membership::entities::db::group::GroupId;
 use membership::entities::db::member::MemberId;
 use membership::entities::db::role::RoleId;
-use membership::services::query::{FindSignInMember, HoldsAnyRole, MembershipQueryService};
+use membership::services::query::{
+    FindOrganizationPermissionHolders, FindSignInMember, HoldsAnyRole, MembershipQueryService,
+};
 use rebac::Subject;
 use sqlx::PgPool;
+use std::collections::BTreeSet;
 use std::time::SystemTime;
 use uuid::Uuid;
 use wakuwaku::entity::Db;
@@ -152,6 +156,56 @@ impl Fixture {
             .await
             .unwrap()
     }
+
+    /// Root granted to `member`.
+    async fn root(&self, member: MemberId) {
+        sqlx::query(
+            r#"INSERT INTO "membership"."organization_role_grant"
+               ("id", "role_id", "role_kind", "subject_id", "subject_kind")
+               VALUES ($1, $2, 'root', $3, 'member')"#,
+        )
+        .bind(Uuid::now_v7())
+        .bind(RoleId::ROOT.0)
+        .bind(member.0)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// The organization write permission `name`, held by identity admin.
+    async fn identity_admin_permission(&self, name: &str) {
+        sqlx::query(
+            r#"INSERT INTO "membership"."permission" ("name", "scope", "access", "description")
+               VALUES ($1, 'organization', 'write', $1)"#,
+        )
+        .bind(name)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            r#"INSERT INTO "membership"."role_permission"
+                   ("role_id", "permission_name", "scope", "role_kind")
+               SELECT "id", $2, "scope", "kind" FROM "membership"."role" WHERE "id" = $1"#,
+        )
+        .bind(RoleId::IDENTITY_ADMIN.0)
+        .bind(name)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn holders(&self, permission: &'static str) -> BTreeSet<Uuid> {
+        self.query
+            .process(FindOrganizationPermissionHolders {
+                permission,
+                now: SystemTime::now(),
+            })
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|holder| holder.0)
+            .collect()
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -239,4 +293,47 @@ async fn a_group_role_is_held_while_its_grant_and_membership_are_open(pool: PgPo
             .await
     );
     assert!(!fixture.holds(current, &[RoleId::IDENTITY_ADMIN]).await);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn organization_permission_holders_are_root_and_holders_directly_or_through_groups(
+    pool: PgPool,
+) {
+    const PERMISSION: &str = "test.webhooks.write";
+    let fixture = Fixture::new(pool);
+    fixture.identity_admin_permission(PERMISSION).await;
+    let admins = fixture.group("admins", None).await;
+    let admins_team = fixture.group("admins-team", Some(admins)).await;
+    fixture.identity_admin(None, Some(admins), false).await;
+    let team = fixture.group("team", None).await;
+
+    let root = fixture.member("root", "active").await;
+    fixture.root(root).await;
+    let direct = fixture.member("direct", "active").await;
+    fixture.identity_admin(Some(direct), None, false).await;
+    // Identity admin through a group under the one holding the grant.
+    let inherited = fixture.member("inherited", "active").await;
+    fixture.join(admins_team, inherited, false).await;
+
+    // None of these hold it.
+    let suspended = fixture.member("suspended", "suspended").await;
+    fixture.identity_admin(Some(suspended), None, false).await;
+    let lapsed = fixture.member("lapsed", "active").await;
+    fixture.identity_admin(Some(lapsed), None, true).await;
+    let left = fixture.member("left", "active").await;
+    fixture.join(admins, left, true).await;
+    let maintainer = fixture.member("maintainer", "active").await;
+    fixture.join(team, maintainer, false).await;
+    fixture.maintain(team, maintainer, false).await;
+    fixture.member("outsider", "active").await;
+
+    assert_eq!(
+        fixture.holders(PERMISSION).await,
+        BTreeSet::from([root.0, direct.0, inherited.0])
+    );
+    // Root holds every permission, even one no role has.
+    assert_eq!(
+        fixture.holders("test.unheld").await,
+        BTreeSet::from([root.0])
+    );
 }

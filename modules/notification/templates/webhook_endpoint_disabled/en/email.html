@@ -1,0 +1,7 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}Hello {{ name }},{% else %}Hello,{% endif %}</p>
+<p>Deliveries to <strong>{{ kind.url }}</strong> kept failing, so the endpoint was disabled at <strong>{{ kind.disabled_at }}</strong>. It receives no events until it is enabled again, and events from while it was disabled are not sent.</p>
+<p>The last attempt failed with: {{ kind.last_error }}</p>
+<p>You are told because you may manage webhook endpoints. Check its delivery log, fix the receiver, send a test delivery, then enable it again.</p>
+{% endblock %}

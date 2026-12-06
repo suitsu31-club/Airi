@@ -1,0 +1,7 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}{{ name }} 様{% else %}こんにちは。{% endif %}</p>
+<p><strong>{{ kind.url }}</strong> への配信が失敗し続けたため、<strong>{{ kind.disabled_at }}</strong> にこのエンドポイントを無効にしました。再び有効にするまでイベントは届かず、無効だった間のイベントも後から送られることはありません。</p>
+<p>最後の試行のエラー: {{ kind.last_error }}</p>
+<p>Webhook エンドポイントを管理できるため、お知らせしています。配信ログを確認して受信側を修正し、テスト配信を送ってから、再び有効にしてください。</p>
+{% endblock %}

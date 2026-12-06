@@ -1,0 +1,116 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO \"connection\".\"webhook_endpoint\"\n                (\"id\", \"url\", \"secret_encrypted\", \"event_types\", \"created_at\", \"updated_at\")\n            VALUES ($1, $2, $3, $4, $5, $5)\n            RETURNING\n                \"id\" AS \"id: WebhookEndpointId\", \"url\",\n                \"secret_encrypted\" AS \"secret_encrypted: WebhookSecret\",\n                \"event_types\", \"enabled\", \"disabled_at\", \"created_at\", \"updated_at\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: WebhookEndpointId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_endpoint",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_endpoint",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "secret_encrypted: WebhookSecret",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_endpoint",
+            "name": "secret_encrypted"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "event_types",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_endpoint",
+            "name": "event_types"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_endpoint",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "disabled_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_endpoint",
+            "name": "disabled_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_endpoint",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.webhook_endpoint",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bytea",
+        "TextArray",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "ffc3147a05469d4582257a12409d6be7656e90ace3b6af494ee4778c17140431"
+}
