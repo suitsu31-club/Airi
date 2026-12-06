@@ -3,7 +3,7 @@
 //! Every event is **public**, published by `membership` (`RoleService`,
 //! `GroupService` for grants removed with their membership, the expiry
 //! job, and the expiry-notice job for [`GrantExpiring`]). `notification`
-//! consumes [`GrantExpiring`]; the others have no consumer yet.
+//! consumes [`GrantExpiring`]; `connection` (webhooks) consumes the others.
 
 use super::{EventSubject, RemovalReason, event};
 use kanau::{RkyvMessageDe, RkyvMessageSer};
@@ -46,7 +46,7 @@ pub enum GrantHolder {
 /// **Public event**: a role was granted.
 ///
 /// Published by: `membership` (`GrantOrganizationRole`, `GrantGroupRole`)
-/// Consumed by: none yet
+/// Consumed by: `connection` (`WebhookFanOut`: `grant.added`)
 /// Route: topic `membership_grant`, type tag `1`, keyed by [`GrantKey`]
 #[derive(
     Debug,
@@ -75,7 +75,7 @@ event!(GrantAdded, 1, GrantKey, grant_id);
 ///
 /// Published by: `membership` (`SetOrganizationGrantWindow`,
 /// `SetGroupGrantWindow`)
-/// Consumed by: none yet
+/// Consumed by: `connection` (`WebhookFanOut`: `grant.changed`)
 /// Route: topic `membership_grant`, type tag `2`, keyed by [`GrantKey`]
 #[derive(
     Debug,
@@ -107,7 +107,7 @@ event!(GrantChanged, 2, GrantKey, grant_id);
 /// `Revoked` for the group grants removed with the membership; `DeleteRole`
 /// with [`RoleDeleted`](RemovalReason::RoleDeleted); the expiry job with
 /// [`Expired`](RemovalReason::Expired))
-/// Consumed by: none yet
+/// Consumed by: `connection` (`WebhookFanOut`: `grant.removed`)
 /// Route: topic `membership_grant`, type tag `3`, keyed by [`GrantKey`]
 #[derive(
     Debug,

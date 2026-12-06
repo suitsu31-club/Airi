@@ -6,7 +6,8 @@
 //! [`GroupMemberRemoved`], the expiry-notice job for [`MembershipExpiring`],
 //! and the join-request job for an expired [`JoinRequestDecided`]).
 //! `notification` consumes [`MembershipExpiring`], [`JoinRequestSubmitted`]
-//! and [`JoinRequestDecided`]; the others have no consumer yet.
+//! and [`JoinRequestDecided`]; `connection` (webhooks) consumes the
+//! membership changes; the group events have no consumer yet.
 
 use super::{EventSubject, RemovalReason, event};
 use kanau::{RkyvMessageDe, RkyvMessageSer};
@@ -122,7 +123,7 @@ event!(GroupDeleted, 4, GroupKey, group_id);
 /// **Public event**: a subject became a direct member of a group.
 ///
 /// Published by: `membership` (`AddGroupMember`, `ApproveJoinRequest`)
-/// Consumed by: none yet
+/// Consumed by: `connection` (`WebhookFanOut`: `group_member.added`)
 /// Route: topic `membership_group`, type tag `5`, keyed by [`GroupKey`]
 #[derive(
     Debug,
@@ -149,7 +150,7 @@ event!(GroupMemberAdded, 5, GroupKey, group_id);
 /// **Public event**: a membership's validity window changed.
 ///
 /// Published by: `membership` (`SetGroupMembershipWindow`)
-/// Consumed by: none yet
+/// Consumed by: `connection` (`WebhookFanOut`: `group_member.changed`)
 /// Route: topic `membership_group`, type tag `6`, keyed by [`GroupKey`]
 #[derive(
     Debug,
@@ -179,7 +180,7 @@ event!(GroupMembershipChanged, 6, GroupKey, group_id);
 /// Published by: `membership` (`RemoveGroupMember` with
 /// [`Removed`](RemovalReason::Removed), the expiry job with
 /// [`Expired`](RemovalReason::Expired))
-/// Consumed by: none yet
+/// Consumed by: `connection` (`WebhookFanOut`: `group_member.removed`)
 /// Route: topic `membership_group`, type tag `7`, keyed by [`GroupKey`]
 #[derive(
     Debug,
