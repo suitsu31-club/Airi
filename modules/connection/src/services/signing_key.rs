@@ -130,6 +130,10 @@ pub struct PublishedSigningKeys;
 /// The key that signs tokens now. Creates one if there is none.
 pub struct ActiveSigningKey;
 
+/// The keys tokens this provider signed verify with (e.g. an ID token
+/// hint): every key not retired yet.
+pub struct VerificationKeys;
+
 /// What signs a token: the key's ID (the JWT `kid`) and its PKCS#8 DER.
 #[derive(Debug, Clone)]
 pub struct SigningKeyMaterial {
@@ -290,6 +294,25 @@ impl Processor<ActiveSigningKey> for SigningKeyService {
             id: key.id,
             private_key,
         })
+    }
+}
+
+impl Processor<VerificationKeys> for SigningKeyService {
+    type Output = Vec<SigningKeyMaterial>;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, _: VerificationKeys) -> Result<Vec<SigningKeyMaterial>, Error> {
+        let keys = self.db.process(UnretiredSigningKeys).await?;
+        Ok(keys
+            .into_iter()
+            .filter_map(|key| {
+                Some(SigningKeyMaterial {
+                    id: key.id,
+                    private_key: key.private_key?,
+                })
+            })
+            .collect())
     }
 }
 

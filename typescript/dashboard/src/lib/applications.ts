@@ -39,6 +39,11 @@ export interface ApplicationFormValues {
 	accessTokenLifetimeSecs: number;
 	idTokenLifetimeSecs: number;
 	refreshTokenLifetimeSecs: number;
+	groupsClaim: string;
+	rolesClaim: string;
+	groupFilter: string[];
+	profileInIdToken: boolean;
+	backchannelLogoutUri: string;
 }
 
 /** `application` as its form shows it. */
@@ -55,7 +60,12 @@ export function formValues(application: Application): ApplicationFormValues {
 		consentPolicy: oidc?.consentPolicy === ConsentPolicy.FIRST_PARTY ? 'first_party' : 'explicit',
 		accessTokenLifetimeSecs: oidc?.accessTokenLifetimeSecs ?? 0,
 		idTokenLifetimeSecs: oidc?.idTokenLifetimeSecs ?? 0,
-		refreshTokenLifetimeSecs: oidc?.refreshTokenLifetimeSecs ?? 0
+		refreshTokenLifetimeSecs: oidc?.refreshTokenLifetimeSecs ?? 0,
+		groupsClaim: oidc?.groupsClaim ?? 'groups',
+		rolesClaim: oidc?.rolesClaim ?? 'roles',
+		groupFilter: oidc?.groupFilter ?? [],
+		profileInIdToken: oidc?.profileInIdToken ?? false,
+		backchannelLogoutUri: oidc?.backchannelLogoutUri ?? ''
 	};
 }
 
@@ -106,7 +116,12 @@ export function applicationForm(data: FormData): ApplicationForm | null {
 			idTokenLifetimeSecs,
 			refreshTokenLifetimeSecs,
 			consentPolicy:
-				field(data, 'consent_policy') === 'first_party' ? ConsentPolicy.FIRST_PARTY : ConsentPolicy.EXPLICIT
+				field(data, 'consent_policy') === 'first_party' ? ConsentPolicy.FIRST_PARTY : ConsentPolicy.EXPLICIT,
+			groupsClaim: optional(data, 'groups_claim'),
+			rolesClaim: optional(data, 'roles_claim'),
+			groupFilter: lines(data, 'group_filter'),
+			profileInIdToken: data.get('profile_in_id_token') === 'true',
+			backchannelLogoutUri: optional(data, 'backchannel_logout_uri')
 		}
 	};
 }

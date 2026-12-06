@@ -225,6 +225,11 @@ impl TxFlow for CreateApplicationFlow {
                     id_token_lifetime_secs: spec.id_token_lifetime_secs,
                     refresh_token_lifetime_secs: spec.refresh_token_lifetime_secs,
                     consent_policy: spec.consent_policy,
+                    groups_claim: spec.groups_claim,
+                    roles_claim: spec.roles_claim,
+                    group_filter: spec.group_filter,
+                    profile_in_id_token: spec.profile_in_id_token,
+                    backchannel_logout_uri: spec.backchannel_logout_uri,
                 },
             }
         );
@@ -437,6 +442,11 @@ impl TxFlow for UpdateApplicationFlow {
                 id_token_lifetime_secs: spec.id_token_lifetime_secs,
                 refresh_token_lifetime_secs: spec.refresh_token_lifetime_secs,
                 consent_policy: spec.consent_policy,
+                groups_claim: spec.groups_claim,
+                roles_claim: spec.roles_claim,
+                group_filter: spec.group_filter,
+                profile_in_id_token: spec.profile_in_id_token,
+                backchannel_logout_uri: spec.backchannel_logout_uri,
             }
         ) else {
             bail!(tx, Error::NotFound);

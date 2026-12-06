@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                \"application_id\" AS \"application_id: ApplicationId\",\n                \"client_type\" AS \"client_type: ClientType\", \"redirect_uris\",\n                \"post_logout_redirect_uris\", \"allowed_scopes\", \"access_token_lifetime_secs\",\n                \"id_token_lifetime_secs\", \"refresh_token_lifetime_secs\",\n                \"consent_policy\" AS \"consent_policy: ConsentPolicy\"\n            FROM \"connection\".\"oidc_client\"\n            WHERE \"application_id\" = ANY($1)\n            ",
+  "query": "\n            SELECT\n                \"application_id\" AS \"application_id: ApplicationId\",\n                \"client_type\" AS \"client_type: ClientType\", \"redirect_uris\",\n                \"post_logout_redirect_uris\", \"allowed_scopes\", \"access_token_lifetime_secs\",\n                \"id_token_lifetime_secs\", \"refresh_token_lifetime_secs\",\n                \"consent_policy\" AS \"consent_policy: ConsentPolicy\", \"groups_claim\",\n                \"roles_claim\", \"group_filter\", \"profile_in_id_token\", \"backchannel_logout_uri\"\n            FROM \"connection\".\"oidc_client\"\n            WHERE \"application_id\" = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -101,11 +101,66 @@
             "name": "consent_policy"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "groups_claim",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "groups_claim"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "roles_claim",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "roles_claim"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "group_filter",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "group_filter"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "profile_in_id_token",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "profile_in_id_token"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "backchannel_logout_uri",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "backchannel_logout_uri"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -117,8 +172,13 @@
       false,
       false,
       false,
-      false
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
     ]
   },
-  "hash": "495c4f5f07dca9ef69ccbba4d6f0a1ed4b50def69348db6131d839fb5fcec469"
+  "hash": "2063b8599d8abb2c7ecae444f97fb3683ccf9138be929219ea0ba863b59aaa6b"
 }

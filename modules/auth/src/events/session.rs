@@ -49,8 +49,9 @@ pub enum RevocationReason {
 /// **Public event**: a session ended; its token no longer authenticates.
 ///
 /// Published by: `auth` (`SessionService`)
-/// Consumed by: none (`connection.token_grant` references the session with
-/// ON DELETE CASCADE, so ending it ends its tokens)
+/// Consumed by: `connection` (`BackChannelLogoutHook`: back-channel logout
+/// tokens); its token grants end with the session through ON DELETE
+/// CASCADE
 /// Route: topic `auth_session`, type tag `1`, keyed by [`SessionKey`]
 #[derive(
     Debug,

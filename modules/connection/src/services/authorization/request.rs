@@ -78,6 +78,9 @@ pub enum ErrorPage {
     InvalidRequest,
     /// The request expired before it finished.
     RequestExpired,
+    /// A logout request's `post_logout_redirect_uri` is not registered for
+    /// its client, or it names no client.
+    InvalidPostLogoutRedirectUri,
 }
 
 impl ErrorPage {
@@ -87,6 +90,7 @@ impl ErrorPage {
             Self::InvalidRedirectUri => "invalid_redirect_uri",
             Self::InvalidRequest => "invalid_request",
             Self::RequestExpired => "request_expired",
+            Self::InvalidPostLogoutRedirectUri => "invalid_post_logout_redirect_uri",
         }
     }
 }
@@ -401,6 +405,11 @@ mod tests {
             id_token_lifetime_secs: 3600,
             refresh_token_lifetime_secs: 3600,
             consent_policy: ConsentPolicy::Explicit,
+            groups_claim: "groups".to_owned(),
+            roles_claim: "roles".to_owned(),
+            group_filter: Vec::new(),
+            profile_in_id_token: false,
+            backchannel_logout_uri: None,
         }
     }
 

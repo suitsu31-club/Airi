@@ -1,0 +1,10 @@
+DROP TABLE "connection"."session_application";
+ALTER TABLE "connection"."oidc_client"
+    DROP CONSTRAINT "oidc_client_backchannel_logout_uri_length",
+    DROP CONSTRAINT "oidc_client_group_filter_count",
+    DROP CONSTRAINT "oidc_client_claim_names",
+    DROP COLUMN "backchannel_logout_uri",
+    DROP COLUMN "profile_in_id_token",
+    DROP COLUMN "group_filter",
+    DROP COLUMN "roles_claim",
+    DROP COLUMN "groups_claim";

@@ -77,6 +77,10 @@ pub const TOKEN_PATH: &str = "/token";
 pub const REVOKE_PATH: &str = "/revoke";
 /// The introspection endpoint's path under the issuer.
 pub const INTROSPECT_PATH: &str = "/introspect";
+/// The userinfo endpoint's path under the issuer.
+pub const USERINFO_PATH: &str = "/userinfo";
+/// The end-session (RP-initiated logout) endpoint's path under the issuer.
+pub const END_SESSION_PATH: &str = "/end_session";
 
 /// Where relying parties find this provider, as an administrator configures
 /// them.
@@ -86,6 +90,8 @@ pub struct ProviderEndpoints {
     pub discovery_url: String,
     pub jwks_uri: String,
     pub authorization_endpoint: String,
+    pub userinfo_endpoint: String,
+    pub end_session_endpoint: String,
     pub scopes_supported: Vec<String>,
 }
 
@@ -96,6 +102,8 @@ pub fn provider_endpoints(issuer: &Issuer) -> ProviderEndpoints {
         discovery_url: issuer.endpoint(DISCOVERY_PATH),
         jwks_uri: issuer.endpoint(JWKS_PATH),
         authorization_endpoint: issuer.endpoint(AUTHORIZE_PATH),
+        userinfo_endpoint: issuer.endpoint(USERINFO_PATH),
+        end_session_endpoint: issuer.endpoint(END_SESSION_PATH),
         scopes_supported: SUPPORTED_SCOPES.iter().map(|s| (*s).to_owned()).collect(),
     }
 }
@@ -110,10 +118,17 @@ pub fn discovery_document(issuer: &Issuer) -> serde_json::Value {
         "token_endpoint": issuer.endpoint(TOKEN_PATH),
         "revocation_endpoint": issuer.endpoint(REVOKE_PATH),
         "introspection_endpoint": issuer.endpoint(INTROSPECT_PATH),
+        "userinfo_endpoint": endpoints.userinfo_endpoint,
+        "end_session_endpoint": endpoints.end_session_endpoint,
         "jwks_uri": endpoints.jwks_uri,
         "response_types_supported": ["code"],
         "response_modes_supported": ["query"],
         "scopes_supported": endpoints.scopes_supported,
+        "claims_supported": [
+            "sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "amr", "sid", "name",
+            "preferred_username", "locale", "updated_at", "email", "email_verified", "groups",
+            "roles",
+        ],
         "code_challenge_methods_supported": ["S256"],
         "grant_types_supported": ["authorization_code", "refresh_token", "client_credentials"],
         "token_endpoint_auth_methods_supported":
@@ -128,6 +143,9 @@ pub fn discovery_document(issuer: &Issuer) -> serde_json::Value {
         "request_parameter_supported": false,
         // The default is `true`, so it must be said.
         "request_uri_parameter_supported": false,
+        "backchannel_logout_supported": true,
+        "backchannel_logout_session_supported": true,
+        "frontchannel_logout_supported": false,
     })
 }
 
@@ -196,6 +214,14 @@ mod tests {
         assert_eq!(
             document["token_endpoint"],
             "https://id.example.com/oidc/token"
+        );
+        assert_eq!(
+            document["userinfo_endpoint"],
+            "https://id.example.com/oidc/userinfo"
+        );
+        assert_eq!(
+            document["end_session_endpoint"],
+            "https://id.example.com/oidc/end_session"
         );
     }
 

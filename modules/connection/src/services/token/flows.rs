@@ -1,6 +1,9 @@
 //! The transactions of the token endpoint: issuing a grant's first tokens,
 //! and rotating a refresh token.
 
+use crate::entities::db::session_application::{
+    InsertSessionApplication, SessionApplicationEntity,
+};
 use crate::entities::db::token::{
     AccessTokenEntity, DeleteTokenGrant, ExtendTokenGrant, InsertAccessToken, InsertRefreshToken,
     InsertTokenGrant, LockRefreshToken, MarkRefreshTokenUsed, RefreshTokenEntity, TokenGrantEntity,
@@ -17,7 +20,12 @@ use wakuwaku::entity::sqlx::transaction::{Either, Transaction, Tx, TxEnd, TxFlow
 use wakuwaku::entity::{Db, ReadWrite, tx_effect};
 
 tx_effect! {
-    enum TokenEffect { write TokenGrantEntity, write AccessTokenEntity, write RefreshTokenEntity }
+    enum TokenEffect {
+        write TokenGrantEntity,
+        write AccessTokenEntity,
+        write RefreshTokenEntity,
+        write SessionApplicationEntity,
+    }
 }
 
 /// A new grant and its first tokens.
@@ -27,8 +35,9 @@ pub(super) struct Issue {
     pub refresh: Option<RefreshTokenEntity>,
 }
 
-/// Store `issue` in one transaction. A session that ended meanwhile fails
-/// with the `token_grant_session` foreign key violation.
+/// Store `issue` in one transaction, recording that the grant's application
+/// signed in through its session. A session that ended meanwhile fails with
+/// the `token_grant_session` foreign key violation.
 pub(super) async fn issue(db: &Db<PgSource, ReadWrite>, issue: Issue) -> Result<(), Error> {
     committed(
         db.process(Transaction(IssueTokensFlow::Start(Box::new(issue))))
@@ -63,7 +72,20 @@ impl TxFlow for IssueTokensFlow {
             Self::Start(issue) => *issue,
             end @ Self::End(_) => return tx.end(end).await,
         };
+        let session = grant.session_id;
+        let application_id = grant.application_id;
+        let now = grant.created_at;
         try_run!(tx, InsertTokenGrant { grant });
+        if let Some(session_id) = session {
+            try_run!(
+                tx,
+                InsertSessionApplication {
+                    session_id,
+                    application_id,
+                    now,
+                }
+            );
+        }
         try_run!(tx, InsertAccessToken { token: access });
         if let Some(token) = refresh {
             try_run!(tx, InsertRefreshToken { token });

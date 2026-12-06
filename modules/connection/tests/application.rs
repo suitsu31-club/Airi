@@ -182,6 +182,11 @@ fn spec() -> ApplicationSpec {
             id_token_lifetime_secs: None,
             refresh_token_lifetime_secs: None,
             consent_policy: ConsentPolicy::Explicit,
+            groups_claim: None,
+            roles_claim: None,
+            group_filter: vec![],
+            profile_in_id_token: false,
+            backchannel_logout_uri: None,
         },
     }
 }

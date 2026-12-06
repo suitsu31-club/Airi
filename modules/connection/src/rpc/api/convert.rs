@@ -63,6 +63,11 @@ pub(super) fn spec(
     oidc: Option<pb::OidcClientSettings>,
 ) -> Result<ApplicationSpec, Error> {
     let oidc = oidc.ok_or(Error::InvalidInput)?;
+    let group_filter = oidc
+        .group_filter
+        .iter()
+        .map(|id| base::rpc::convert::uuid(id))
+        .collect::<Result<_, _>>()?;
     Ok(ApplicationSpec {
         name,
         icon_url,
@@ -75,6 +80,11 @@ pub(super) fn spec(
             id_token_lifetime_secs: oidc.id_token_lifetime_secs,
             refresh_token_lifetime_secs: oidc.refresh_token_lifetime_secs,
             consent_policy: consent_policy(oidc.consent_policy)?,
+            groups_claim: oidc.groups_claim,
+            roles_claim: oidc.roles_claim,
+            group_filter,
+            profile_in_id_token: oidc.profile_in_id_token,
+            backchannel_logout_uri: oidc.backchannel_logout_uri,
         },
     })
 }
@@ -116,6 +126,15 @@ pub(super) fn application(view: ApplicationView) -> pb::Application {
             refresh_token_lifetime_secs: secs(client.refresh_token_lifetime_secs),
             consent_policy: consent_policy_proto(client.consent_policy).into(),
             secrets: secrets.into_iter().map(client_secret).collect(),
+            groups_claim: client.groups_claim,
+            roles_claim: client.roles_claim,
+            group_filter: client
+                .group_filter
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            profile_in_id_token: client.profile_in_id_token,
+            backchannel_logout_uri: client.backchannel_logout_uri,
         }),
         created_at: Some(timestamp(application.created_at)),
         updated_at: Some(timestamp(application.updated_at)),
@@ -130,6 +149,8 @@ pub(super) fn provider_info(endpoints: ProviderEndpoints) -> pb::ProviderInfo {
         jwks_uri: endpoints.jwks_uri,
         authorization_endpoint: endpoints.authorization_endpoint,
         scopes_supported: endpoints.scopes_supported,
+        userinfo_endpoint: endpoints.userinfo_endpoint,
+        end_session_endpoint: endpoints.end_session_endpoint,
     }
 }
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE \"connection\".\"oidc_client\"\n            SET \"redirect_uris\" = $2, \"post_logout_redirect_uris\" = $3, \"allowed_scopes\" = $4,\n                \"access_token_lifetime_secs\" = $5, \"id_token_lifetime_secs\" = $6,\n                \"refresh_token_lifetime_secs\" = $7, \"consent_policy\" = $8\n            WHERE \"application_id\" = $1\n            RETURNING\n                \"application_id\" AS \"application_id: ApplicationId\",\n                \"client_type\" AS \"client_type: ClientType\", \"redirect_uris\",\n                \"post_logout_redirect_uris\", \"allowed_scopes\", \"access_token_lifetime_secs\",\n                \"id_token_lifetime_secs\", \"refresh_token_lifetime_secs\",\n                \"consent_policy\" AS \"consent_policy: ConsentPolicy\"\n            ",
+  "query": "\n            INSERT INTO \"connection\".\"oidc_client\"\n                (\"application_id\", \"client_type\", \"redirect_uris\", \"post_logout_redirect_uris\",\n                 \"allowed_scopes\", \"access_token_lifetime_secs\", \"id_token_lifetime_secs\",\n                 \"refresh_token_lifetime_secs\", \"consent_policy\", \"groups_claim\", \"roles_claim\",\n                 \"group_filter\", \"profile_in_id_token\", \"backchannel_logout_uri\")\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)\n            RETURNING\n                \"application_id\" AS \"application_id: ApplicationId\",\n                \"client_type\" AS \"client_type: ClientType\", \"redirect_uris\",\n                \"post_logout_redirect_uris\", \"allowed_scopes\", \"access_token_lifetime_secs\",\n                \"id_token_lifetime_secs\", \"refresh_token_lifetime_secs\",\n                \"consent_policy\" AS \"consent_policy: ConsentPolicy\", \"groups_claim\",\n                \"roles_claim\", \"group_filter\", \"profile_in_id_token\", \"backchannel_logout_uri\"\n            ",
   "describe": {
     "columns": [
       {
@@ -101,17 +101,78 @@
             "name": "consent_policy"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "groups_claim",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "groups_claim"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "roles_claim",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "roles_claim"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "group_filter",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "group_filter"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "profile_in_id_token",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "profile_in_id_token"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "backchannel_logout_uri",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "backchannel_logout_uri"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
+        "Text",
         "TextArray",
         "TextArray",
         "TextArray",
         "Int4",
         "Int4",
         "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "UuidArray",
+        "Bool",
         "Text"
       ]
     },
@@ -124,8 +185,13 @@
       false,
       false,
       false,
-      false
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
     ]
   },
-  "hash": "462aec7c4339149172d65ea70ce6b25b26ac9b77ff968d5b755ab8dc577f841a"
+  "hash": "5be304346b6fb9a6965fcca55fd535cb71e4290f5e7c9eab31bf67a1c2a7e9c6"
 }

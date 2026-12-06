@@ -17,7 +17,7 @@
 		$props();
 
 	/** The scopes besides `openid`, which is always allowed. */
-	const SCOPES = ['profile', 'email', 'offline_access'] as const;
+	const SCOPES = ['profile', 'email', 'groups', 'roles', 'offline_access'] as const;
 
 	/** A lifetime field's value: empty for the default. */
 	const lifetime = (secs: number | undefined) => (secs ? String(secs) : '');
@@ -75,6 +75,17 @@
 	/>
 	<Field.FieldDescription>{m.application_uris_one_per_line()}</Field.FieldDescription>
 </Field.Field>
+<Field.Field>
+	<Field.FieldLabel for="application-backchannel-logout-uri">{m.application_backchannel_logout_uri()}</Field.FieldLabel>
+	<Input
+		id="application-backchannel-logout-uri"
+		name="backchannel_logout_uri"
+		type="url"
+		value={application?.backchannelLogoutUri ?? ''}
+		{disabled}
+	/>
+	<Field.FieldDescription>{m.application_backchannel_logout_uri_hint()}</Field.FieldDescription>
+</Field.Field>
 <Field.FieldSet>
 	<Field.FieldLegend variant="label">{m.application_scopes()}</Field.FieldLegend>
 	<Field.FieldDescription>{m.application_scopes_hint()}</Field.FieldDescription>
@@ -86,7 +97,7 @@
 					name="scopes"
 					value={scope}
 					checked={application === undefined
-						? scope !== 'offline_access'
+						? scope === 'profile' || scope === 'email'
 						: application.allowedScopes.includes(scope)}
 					{disabled}
 				/>
@@ -94,6 +105,49 @@
 			</Field.Field>
 		{/each}
 	</Field.FieldGroup>
+</Field.FieldSet>
+<Field.FieldSet>
+	<Field.FieldLegend variant="label">{m.application_claims()}</Field.FieldLegend>
+	<Field.Field>
+		<Field.FieldLabel for="application-groups-claim">{m.application_groups_claim()}</Field.FieldLabel>
+		<Input
+			id="application-groups-claim"
+			name="groups_claim"
+			placeholder="groups"
+			value={application?.groupsClaim ?? ''}
+			{disabled}
+		/>
+	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel for="application-roles-claim">{m.application_roles_claim()}</Field.FieldLabel>
+		<Input
+			id="application-roles-claim"
+			name="roles_claim"
+			placeholder="roles"
+			value={application?.rolesClaim ?? ''}
+			{disabled}
+		/>
+	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel for="application-group-filter">{m.application_group_filter()}</Field.FieldLabel>
+		<Textarea
+			id="application-group-filter"
+			name="group_filter"
+			value={application?.groupFilter.join('\n') ?? ''}
+			{disabled}
+		/>
+		<Field.FieldDescription>{m.application_group_filter_hint()}</Field.FieldDescription>
+	</Field.Field>
+	<Field.Field orientation="horizontal">
+		<Checkbox
+			id="application-profile-in-id-token"
+			name="profile_in_id_token"
+			value="true"
+			checked={application?.profileInIdToken ?? false}
+			{disabled}
+		/>
+		<Field.FieldLabel for="application-profile-in-id-token">{m.application_profile_in_id_token()}</Field.FieldLabel>
+	</Field.Field>
 </Field.FieldSet>
 <Field.Field>
 	<Field.FieldLabel for="application-consent-policy">{m.application_consent_policy()}</Field.FieldLabel>
