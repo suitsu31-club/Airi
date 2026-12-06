@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"id\" AS \"id: TokenGrantId\", \"application_id\" AS \"application_id: ApplicationId\",\n                \"member_id\" AS \"member_id: MemberId\", \"session_id\",\n                \"service_account_id\" AS \"service_account_id: ServiceAccountId\",\n                \"scopes\", \"auth_time\", \"auth_methods\", \"created_at\", \"expires_at\"\n            FROM \"connection\".\"token_grant\"\n            WHERE \"id\" = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: TokenGrantId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.token_grant",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "application_id: ApplicationId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.token_grant",
+            "name": "application_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "member_id: MemberId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.token_grant",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "session_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.token_grant",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "service_account_id: ServiceAccountId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.token_grant",
+            "name": "service_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "scopes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "connection.token_grant",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "auth_time",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.token_grant",
+            "name": "auth_time"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "auth_methods",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "connection.token_grant",
+            "name": "auth_methods"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.token_grant",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.token_grant",
+            "name": "expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "d0785c75cd9874c38015017a1c19eb089f046f7b1e6af00b6b16043105235933"
+}

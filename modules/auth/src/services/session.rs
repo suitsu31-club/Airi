@@ -15,7 +15,7 @@
 use crate::config::SessionConfig;
 use crate::entities::db::session::{
     AuthMethods, DeleteExpiredSessions, DeleteOtherSessionsOfMember, DeleteSession,
-    DeleteSessionsOfMember, DeletedSession, FindSessionByTokenHash, InsertSession,
+    DeleteSessionsOfMember, DeletedSession, FindSession, FindSessionByTokenHash, InsertSession,
     ListSessionsOfMember, Reauthenticate, SessionEntity, TouchSession,
 };
 use crate::entities::redis::session::{CachedSession, SESSION_CACHE};
@@ -142,6 +142,13 @@ pub struct ResolvedSession {
     pub member: MemberId,
     pub authenticated_at: SystemTime,
     pub methods: Vec<AuthMethod>,
+}
+
+/// Record activity on session `id` from an application exchanging or
+/// refreshing tokens bound to it, if it is live; whether it is.
+/// Unguarded: for `connection`'s token endpoint.
+pub struct KeepSessionAlive {
+    pub id: Uuid,
 }
 
 /// Record that the member of `session` proved who they are again, now, with
@@ -413,6 +420,34 @@ impl Processor<ResolveSession> for SessionService {
             authenticated_at: instant(row.authenticated_at),
             methods,
         }))
+    }
+}
+
+impl Processor<KeepSessionAlive> for SessionService {
+    type Output = bool;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: KeepSessionAlive) -> Result<bool, Error> {
+        let now = utc(SystemTime::now()).ok_or_else(out_of_range)?;
+        let Some(row) = self.db.process(FindSession { id: input.id }).await? else {
+            return Ok(false);
+        };
+        if !is_live(
+            row.expires_at,
+            row.last_seen_at,
+            now,
+            idle(&self.session_config().await?),
+        ) {
+            return Ok(false);
+        }
+        self.db
+            .process(TouchSession {
+                id: row.id,
+                at: now,
+            })
+            .await?;
+        Ok(true)
     }
 }
 

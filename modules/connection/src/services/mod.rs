@@ -2,8 +2,9 @@
 //! [`client_secret`]) and the rules an application's settings follow
 //! ([`spec`]); the keys that sign tokens ([`signing_key`]) and the OIDC
 //! documents ([`oidc_metadata`]); the authorization endpoint
-//! ([`authorization`]) and its codes ([`authorization_code`]); what a
-//! signed-in member sees of the applications ([`portal`]).
+//! ([`authorization`]) and its codes ([`authorization_code`]); the token,
+//! revocation and introspection endpoints ([`token`]); what a signed-in
+//! member sees of the applications ([`portal`]).
 
 pub mod application;
 pub mod authorization;
@@ -13,6 +14,7 @@ pub mod oidc_metadata;
 pub mod portal;
 pub mod signing_key;
 pub mod spec;
+pub mod token;
 
 use crate::entities::db::application::ApplicationId;
 use crate::utils::time::utc;

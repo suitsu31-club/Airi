@@ -6,8 +6,9 @@
 //! - [`ResourceAccessService`] is **internal only**: the module that owns a
 //!   resource creates its rule with it ([`CreateAccessRule`]), deletes it
 //!   with it ([`DeleteAccessRule`]), and asks [`CheckAccess`] whether a
-//!   member may use it. It takes no permission proof and is never exposed
-//!   over RPC.
+//!   member may use it, or [`CheckServiceAccountAccess`] whether a service
+//!   account may. It takes no permission proof and is never exposed over
+//!   RPC.
 //!
 //! A new rule admits nobody but the resource's owner; groups, roles or
 //! every active member are added with [`SetAccessRule`]. [`decide_access`]
@@ -26,6 +27,7 @@ use crate::entities::db::access_rule::{
 use crate::entities::db::group::{GroupEntity, GroupId};
 use crate::entities::db::member::MemberId;
 use crate::entities::db::role::{RoleEntity, RoleId};
+use crate::entities::db::service_account::ServiceAccountId;
 use crate::entities::db::subject::{SubjectEntity, subject_of};
 use crate::entities::redis::access::{CachedAccessRule, SubjectAccess};
 use crate::permissions::{ReadAccessRules, WriteAccessRules};
@@ -140,6 +142,26 @@ pub fn decide_access(
     if rule.everyone {
         return AccessDecision::Allow(AllowReason::Everyone);
     }
+    admitted_by_group_or_role(access, rule)
+}
+
+/// Whether `rule` admits the service account whose access depends on
+/// `access`: never while it is inactive; otherwise as a member of a group
+/// the rule names, or a holder of a role it names. `everyone` (every
+/// active *member*) and the owner never admit a service account.
+pub fn decide_service_account_access(
+    access: &SubjectAccess,
+    rule: &CachedAccessRule,
+) -> AccessDecision {
+    if !access.active {
+        return AccessDecision::Deny(DenyReason::Inactive);
+    }
+    admitted_by_group_or_role(access, rule)
+}
+
+/// Whether the active subject whose access depends on `access` counts as a
+/// member of a group `rule` names, or holds a role it names.
+fn admitted_by_group_or_role(access: &SubjectAccess, rule: &CachedAccessRule) -> AccessDecision {
     if let Some(group) = rule
         .groups
         .iter()
@@ -186,6 +208,13 @@ pub struct DeleteAccessRule {
 /// Whether `member` may use `resource` now; see [`decide_access`].
 pub struct CheckAccess {
     pub member: MemberId,
+    pub resource: ResourceKey,
+}
+
+/// Whether `service_account` may use `resource` now; see
+/// [`decide_service_account_access`].
+pub struct CheckServiceAccountAccess {
+    pub service_account: ServiceAccountId,
     pub resource: ResourceKey,
 }
 
@@ -315,6 +344,26 @@ impl Processor<CheckAccess> for ResourceAccessService {
             .access(Subject::Member(input.member.0), SystemTime::now())
             .await?;
         Ok(decide_access(input.member.0, &access, &rule))
+    }
+}
+
+impl Processor<CheckServiceAccountAccess> for ResourceAccessService {
+    type Output = AccessDecision;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: CheckServiceAccountAccess) -> Result<AccessDecision, Error> {
+        let Some(rule) = self.resolver.access_rule(&input.resource).await? else {
+            return Ok(AccessDecision::Deny(DenyReason::UnknownResource));
+        };
+        let access = self
+            .resolver
+            .access(
+                Subject::ServiceAccount(input.service_account.0),
+                SystemTime::now(),
+            )
+            .await?;
+        Ok(decide_service_account_access(&access, &rule))
     }
 }
 
@@ -603,6 +652,42 @@ mod tests {
         assert_eq!(
             decide_access(OTHER, &active(&[ELSEWHERE], &[]), &named),
             AccessDecision::Deny(DenyReason::NotAdmitted)
+        );
+    }
+
+    #[test]
+    fn a_service_account_is_admitted_only_by_group_or_role() {
+        let open = CachedAccessRule {
+            owner: Some(MEMBER),
+            everyone: true,
+            ..CachedAccessRule::default()
+        };
+        assert_eq!(
+            decide_service_account_access(&active(&[], &[]), &open),
+            AccessDecision::Deny(DenyReason::NotAdmitted)
+        );
+
+        let named = CachedAccessRule {
+            owner: None,
+            everyone: true,
+            groups: vec![PARENT],
+            roles: vec![STAFF],
+        };
+        assert_eq!(
+            decide_service_account_access(&active(&[PARENT], &[]), &named),
+            AccessDecision::Allow(AllowReason::Group(GroupId(PARENT)))
+        );
+        assert_eq!(
+            decide_service_account_access(&active(&[], &[STAFF]), &named),
+            AccessDecision::Allow(AllowReason::Role(RoleId(STAFF)))
+        );
+        let inactive = SubjectAccess {
+            active: false,
+            ..active(&[PARENT], &[])
+        };
+        assert_eq!(
+            decide_service_account_access(&inactive, &named),
+            AccessDecision::Deny(DenyReason::Inactive)
         );
     }
 }

@@ -1,5 +1,5 @@
 //! Opaque tokens: a client secret, an authorization request's ID, an
-//! authorization code.
+//! authorization code, an access token, a refresh token.
 //!
 //! A token is its kind's prefix and 32 random bytes in unpadded base64url
 //! (43 characters). Only the [`TokenHash`] of the whole string is stored.
@@ -13,6 +13,10 @@ pub const CLIENT_SECRET_PREFIX: &str = "cs_";
 pub const REQUEST_PREFIX: &str = "azr_";
 /// The prefix of an authorization code.
 pub const CODE_PREFIX: &str = "azc_";
+/// The prefix of an access token.
+pub const ACCESS_TOKEN_PREFIX: &str = "act_";
+/// The prefix of a refresh token.
+pub const REFRESH_TOKEN_PREFIX: &str = "rft_";
 
 /// The longest text worth looking up as a token, in bytes; anything longer
 /// is refused without hashing it.

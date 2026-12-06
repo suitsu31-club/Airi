@@ -1,11 +1,14 @@
 //! The public HTTP endpoints of OIDC, served by `app-server`'s `http`
 //! worker:
 //!
-//! | Method       | Path                                | Serves                     |
-//! |--------------|-------------------------------------|----------------------------|
-//! | `GET`        | `/.well-known/openid-configuration` | the discovery document     |
-//! | `GET`        | `/jwks`                             | the JWKS document          |
-//! | `GET`/`POST` | `/authorize`                        | the authorization endpoint |
+//! | Method       | Path                                | Serves                       |
+//! |--------------|-------------------------------------|------------------------------|
+//! | `GET`        | `/.well-known/openid-configuration` | the discovery document       |
+//! | `GET`        | `/jwks`                             | the JWKS document            |
+//! | `GET`/`POST` | `/authorize`                        | the authorization endpoint   |
+//! | `POST`       | `/token`                            | the token endpoint           |
+//! | `POST`       | `/revoke`                           | the revocation endpoint      |
+//! | `POST`       | `/introspect`                       | the introspection endpoint   |
 //!
 //! Paths are relative to the listener root. The issuer may carry a path
 //! (`https://id.example.com/oidc`): the reverse proxy in front of the
@@ -13,16 +16,22 @@
 //! issuer. The documents are public, so any origin may read them (CORS),
 //! and caches may keep them for 5 minutes. `/authorize` answers every
 //! request with `303 See Other` to where the browser goes next, never
-//! cached.
+//! cached. `/token` and `/revoke` take form posts from any origin (CORS),
+//! for public clients running in a browser; `/introspect` is for resource
+//! servers, server to server. Their answers are never cached.
+
+mod token;
 
 use crate::services::authorization::{AuthorizationService, BeginAuthorization};
 use crate::services::oidc_metadata::{
-    AUTHORIZE_PATH, DISCOVERY_PATH, JWKS_PATH, OidcMetadataService, RenderDiscovery, RenderJwks,
+    AUTHORIZE_PATH, DISCOVERY_PATH, INTROSPECT_PATH, JWKS_PATH, OidcMetadataService, REVOKE_PATH,
+    RenderDiscovery, RenderJwks, TOKEN_PATH,
 };
+use crate::services::token::TokenService;
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Form, Router};
 use base::Error;
 use kanau::processor::Processor;
@@ -33,27 +42,47 @@ use tower_http::cors::{Any, CorsLayer};
 pub struct OidcHttp {
     metadata: OidcMetadataService,
     authorization: AuthorizationService,
+    tokens: TokenService,
 }
 
 impl OidcHttp {
-    pub const fn new(metadata: OidcMetadataService, authorization: AuthorizationService) -> Self {
+    pub const fn new(
+        metadata: OidcMetadataService,
+        authorization: AuthorizationService,
+        tokens: TokenService,
+    ) -> Self {
         Self {
             metadata,
             authorization,
+            tokens,
         }
     }
 
     /// Every endpoint, for the `http` worker to serve.
     pub fn router(self) -> Router {
-        let public = CorsLayer::new()
-            .allow_origin(Any)
-            .allow_methods([Method::GET]);
-        Router::new()
+        let documents = Router::new()
             .route(DISCOVERY_PATH, get(discovery))
             .route(JWKS_PATH, get(jwks))
-            .layer(public)
-            // Added after the CORS layer: it does not apply here.
+            .layer(
+                CorsLayer::new()
+                    .allow_origin(Any)
+                    .allow_methods([Method::GET]),
+            );
+        let tokens = Router::new()
+            .route(TOKEN_PATH, post(token::token))
+            .route(REVOKE_PATH, post(token::revoke))
+            .layer(
+                CorsLayer::new()
+                    .allow_origin(Any)
+                    .allow_methods([Method::POST])
+                    .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
+            );
+        Router::new()
+            .merge(documents)
+            .merge(tokens)
+            // Without CORS.
             .route(AUTHORIZE_PATH, get(authorize_get).post(authorize_post))
+            .route(INTROSPECT_PATH, post(token::introspect))
             .with_state(self)
     }
 }

@@ -5,18 +5,23 @@
 use crate::entities::db::application::{
     ApplicationEntity, ApplicationId, ListApplications as ListApplicationRows,
 };
-use crate::entities::db::consent::{ConsentRow, ConsentsOf, DeleteConsent};
+use crate::entities::db::consent::{ConsentEntity, ConsentRow, ConsentsOf, DeleteConsent};
+use crate::entities::db::token::{DeleteTokenGrantsOf, TokenGrantEntity};
 use crate::events::audit::CONSENT_REVOKED;
-use crate::services::application_resource;
+use crate::services::{application_resource, try_run};
 use base::Error;
 use base::events::audit::AuditRecord;
 use kanau::processor::Processor;
+use membership::entities::db::member::MemberId;
 use membership::services::access::{Guard, MemberObject};
 use membership::services::access_rule::{AccessDecision, CheckAccess, ResourceAccessService};
+use membership::services::authz_cache::committed;
 use membership::services::resolver::PermissionResolver;
 use rebac::{IsSelf, Subject};
+use sqlx::Postgres;
 use wakuwaku::entity::sqlx::backend::PgSource;
-use wakuwaku::entity::{Db, ReadWrite};
+use wakuwaku::entity::sqlx::transaction::{Either, Transaction, Tx, TxEnd, TxFlow, TxState};
+use wakuwaku::entity::{Db, ReadWrite, tx_effect};
 use wakuwaku::iggy::Publisher;
 
 /// The caller is the member it acts on.
@@ -55,7 +60,8 @@ pub struct ListConsents {
 }
 
 /// Forget the member's consent to `application`: its next sign-in asks
-/// again. `NotFound` if there is none.
+/// again, and ends every token the application holds for the member.
+/// `NotFound` if there is none.
 pub struct RevokeConsent {
     pub guard: OwnGuard,
     pub application: ApplicationId,
@@ -100,6 +106,71 @@ impl Processor<ListConsents> for PortalService {
     }
 }
 
+/// The consent a revocation deletes, with the member's grants.
+struct ConsentKey {
+    member_id: MemberId,
+    application_id: ApplicationId,
+}
+
+enum RevokeConsentFlow {
+    Start(ConsentKey),
+    End(TxEnd<RevokeConsentFlow>),
+}
+
+tx_effect! {
+    enum RevokeConsentEffect { write ConsentEntity, write TokenGrantEntity }
+}
+
+impl From<TxEnd<RevokeConsentFlow>> for RevokeConsentFlow {
+    fn from(end: TxEnd<RevokeConsentFlow>) -> Self {
+        Self::End(end)
+    }
+}
+
+impl TxFlow for RevokeConsentFlow {
+    type Capability = RevokeConsentEffect;
+    type Database = Postgres;
+    /// Whether there was a consent.
+    type Commit = bool;
+    type Abort = Error;
+    type Report = ();
+
+    async fn step(mut tx: Tx<'_, Self>, state: Self) -> TxState<'_, Self> {
+        let key = match state {
+            Self::Start(key) => key,
+            end @ Self::End(_) => return tx.end(end).await,
+        };
+        let deleted = try_run!(
+            tx,
+            DeleteConsent {
+                member_id: key.member_id,
+                application_id: key.application_id,
+            }
+        );
+        if deleted {
+            try_run!(
+                tx,
+                DeleteTokenGrantsOf {
+                    member_id: key.member_id,
+                    application_id: key.application_id,
+                }
+            );
+        }
+        tx.end(Self::End(TxEnd::Commit {
+            output: deleted,
+            report: (),
+        }))
+        .await
+    }
+
+    fn finished(self) -> Either<Self, TxEnd<Self>> {
+        match self {
+            Self::End(end) => Either::Right(end),
+            state => Either::Left(state),
+        }
+    }
+}
+
 impl Processor<RevokeConsent> for PortalService {
     type Output = ();
     type Error = Error;
@@ -108,13 +179,14 @@ impl Processor<RevokeConsent> for PortalService {
     async fn process(&self, input: RevokeConsent) -> Result<(), Error> {
         let action = input.guard.subject();
         let member = action.object.0;
-        let deleted = self
-            .db
-            .process(DeleteConsent {
-                member_id: member,
-                application_id: input.application,
-            })
-            .await?;
+        let deleted = committed(
+            self.db
+                .process(Transaction(RevokeConsentFlow::Start(ConsentKey {
+                    member_id: member,
+                    application_id: input.application,
+                })))
+                .await,
+        )?;
         if !deleted {
             return Err(Error::NotFound);
         }

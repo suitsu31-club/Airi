@@ -167,6 +167,39 @@ impl Execute<PgSource> for FindSessionByTokenHash {
     }
 }
 
+/// The session `id`.
+#[derive(Debug, Clone, Copy)]
+pub struct FindSession {
+    pub id: Uuid,
+}
+
+impl Query for FindSession {
+    type Effect = Read<SessionEntity>;
+}
+
+impl Execute<PgSource> for FindSession {
+    type Output = Option<SessionEntity>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        sqlx::query_as!(
+            SessionEntity,
+            r#"
+            SELECT
+                "id", "token_hash" AS "token_hash: TokenHash", "member_id" AS "member_id: MemberId",
+                "created_at", "last_seen_at", "expires_at", "authenticated_at",
+                "auth_methods" AS "auth_methods: AuthMethods", "ip" AS "ip: IpAddr", "user_agent"
+            FROM "auth"."session"
+            WHERE "id" = $1
+            "#,
+            self.id,
+        )
+        .fetch_optional(conn)
+        .await
+    }
+}
+
 /// Record a request on session `id` at `at`.
 #[derive(Debug, Clone, Copy)]
 pub struct TouchSession {

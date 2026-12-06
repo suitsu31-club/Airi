@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"connection\".\"access_token\" WHERE \"token_hash\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a9035287a06b162080a65d713f717586069fb8ff86d7c5191409dcd345bce8a"
+}

@@ -10,7 +10,9 @@ use base::entities::redis::RedisDb;
 use base::hooks::audit::DeleteOldAuditRecords;
 use base::services::config::ConfigLoader;
 use connection::hooks::signing_key::RotateSigningKeysJob;
+use connection::hooks::token::ExpireTokenGrantsJob;
 use connection::services::signing_key::SigningKeyService;
+use connection::services::token::TokenService;
 use mailer::hooks::mail_retention::DeleteOldMailContent;
 use mailer::hooks::stale_mail::FailStaleMail;
 use membership::hooks::expiry::{AnnounceExpiringWindows, ExpireWindows};
@@ -44,6 +46,7 @@ pub fn start(services: &Services) -> CronRuntime {
                 s.provide::<RedisDb<ReadWrite>, _>().clone(),
             )
         })
+        .compose_cron_job(|s| ExpireTokenGrantsJob::new(s.provide::<TokenService, _>().clone()))
         // mailer
         .compose_cron_job(|s| {
             DeleteOldMailContent::new(
