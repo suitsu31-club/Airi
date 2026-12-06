@@ -59,7 +59,7 @@
 			{/snippet}
 			{#snippet children({ items, nextPage })}
 				{#if items.length === 0}
-					<Empty.Root>
+					<Empty.Root class="border border-dashed">
 						<Empty.Header>
 							<Empty.Media variant="icon"><IconBell /></Empty.Media>
 							<Empty.Title>{m.notifications_inbox_none()}</Empty.Title>

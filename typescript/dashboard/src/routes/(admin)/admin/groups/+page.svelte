@@ -36,7 +36,7 @@
 	<Deferred value={data.roots}>
 		{#snippet children(roots)}
 			{#if roots.groups.length === 0}
-				<Empty.Root>
+				<Empty.Root class="border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><IconHierarchy2 /></Empty.Media>
 						<Empty.Title>{m.groups_admin_none()}</Empty.Title>

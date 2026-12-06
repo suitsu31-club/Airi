@@ -44,7 +44,7 @@
 	<Deferred value={data.listing}>
 		{#snippet children({ members, nextPage })}
 			{#if members.length === 0}
-				<Empty.Root>
+				<Empty.Root class="border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><IconUsers /></Empty.Media>
 						<Empty.Title>{m.members_none()}</Empty.Title>

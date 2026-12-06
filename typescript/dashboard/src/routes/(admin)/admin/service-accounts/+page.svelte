@@ -82,7 +82,7 @@
 	<Deferred value={data.listing}>
 		{#snippet children({ accounts, nextPage })}
 			{#if accounts.length === 0}
-				<Empty.Root>
+				<Empty.Root class="border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><IconRobot /></Empty.Media>
 						<Empty.Title>{m.service_accounts_none()}</Empty.Title>

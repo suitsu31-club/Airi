@@ -206,7 +206,7 @@
 						{/if}
 					</div>
 					{#if secrets.length === 0}
-						<Empty.Root>
+						<Empty.Root class="border border-dashed">
 							<Empty.Header>
 								<Empty.Media variant="icon"><IconKey /></Empty.Media>
 								<Empty.Title>{m.service_account_secrets_none()}</Empty.Title>

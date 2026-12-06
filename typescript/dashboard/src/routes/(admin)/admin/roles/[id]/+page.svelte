@@ -144,7 +144,7 @@
 							{/if}
 						</div>
 						{#if holders.grants.length === 0}
-							<Empty.Root>
+							<Empty.Root class="border border-dashed">
 								<Empty.Header>
 									<Empty.Media variant="icon"><IconShield /></Empty.Media>
 									<Empty.Title>{m.grants_none()}</Empty.Title>

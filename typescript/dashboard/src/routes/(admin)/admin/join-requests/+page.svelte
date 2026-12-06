@@ -42,7 +42,7 @@
 	<Deferred value={data.listing}>
 		{#snippet children({ groups, nextPage })}
 			{#if groups.every((group) => group.requests.length === 0)}
-				<Empty.Root>
+				<Empty.Root class="border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><IconUserQuestion /></Empty.Media>
 						<Empty.Title>{m.join_requests_none()}</Empty.Title>

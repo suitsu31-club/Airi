@@ -180,7 +180,7 @@
 		<Deferred value={data.senders}>
 			{#snippet children(senders)}
 				{#if senders.length === 0}
-					<Empty.Root>
+					<Empty.Root class="border border-dashed">
 						<Empty.Header>
 							<Empty.Media variant="icon"><IconMail /></Empty.Media>
 							<Empty.Title>{m.mail_senders_none()}</Empty.Title>

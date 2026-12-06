@@ -127,7 +127,7 @@
 				<section class="flex flex-col gap-3">
 					<h2 class="text-xl font-semibold">{m.member_groups()}</h2>
 					{#if memberships.length === 0}
-						<Empty.Root>
+						<Empty.Root class="border border-dashed">
 							<Empty.Header>
 								<Empty.Media variant="icon"><IconHierarchy2 /></Empty.Media>
 								<Empty.Title>{m.member_groups_none()}</Empty.Title>
@@ -165,7 +165,7 @@
 				<section class="flex flex-col gap-3">
 					<h2 class="text-xl font-semibold">{m.member_grants()}</h2>
 					{#if organizationGrants.length === 0 && groupGrants.length === 0}
-						<Empty.Root>
+						<Empty.Root class="border border-dashed">
 							<Empty.Header>
 								<Empty.Media variant="icon"><IconShield /></Empty.Media>
 								<Empty.Title>{m.member_grants_none()}</Empty.Title>

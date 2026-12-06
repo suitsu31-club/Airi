@@ -18,7 +18,7 @@
 	<Deferred value={data.listing}>
 		{#snippet children({ records, nextPage })}
 			{#if records.length === 0}
-				<Empty.Root>
+				<Empty.Root class="border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><IconHistory /></Empty.Media>
 						<Empty.Title>{m.activity_none()}</Empty.Title>

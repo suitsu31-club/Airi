@@ -81,7 +81,7 @@
 			{#if problem !== null}
 				<FormAlert form={{ error: problem }} />
 			{:else if records.length === 0}
-				<Empty.Root>
+				<Empty.Root class="border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><IconListSearch /></Empty.Media>
 						<Empty.Title>{m.audit_none()}</Empty.Title>

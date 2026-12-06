@@ -151,7 +151,7 @@
 	<Deferred value={data.providers}>
 		{#snippet children(providers)}
 			{#if providers.length === 0}
-				<Empty.Root>
+				<Empty.Root class="border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><IconCloudLock /></Empty.Media>
 						<Empty.Title>{m.upstream_none()}</Empty.Title>

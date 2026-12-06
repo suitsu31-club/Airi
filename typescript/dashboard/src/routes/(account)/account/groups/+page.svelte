@@ -51,7 +51,7 @@
 			{#snippet skeleton()}{@render rows(2)}{/snippet}
 			{#snippet children(memberships)}
 				{#if memberships.length === 0}
-					<Empty.Root>
+					<Empty.Root class="border border-dashed">
 						<Empty.Header>
 							<Empty.Media variant="icon"><IconUsersGroup /></Empty.Media>
 							<Empty.Title>{m.groups_no_memberships()}</Empty.Title>
@@ -80,7 +80,7 @@
 			{#snippet skeleton()}{@render rows(2)}{/snippet}
 			{#snippet children(roles)}
 				{#if roles.length === 0}
-					<Empty.Root>
+					<Empty.Root class="border border-dashed">
 						<Empty.Header>
 							<Empty.Media variant="icon"><IconKey /></Empty.Media>
 							<Empty.Title>{m.groups_no_roles()}</Empty.Title>
@@ -121,7 +121,7 @@
 					requests.filter((request) => request.state === 'pending').map((request) => request.groupId)
 				)}
 				{#if groups.length === 0}
-					<Empty.Root>
+					<Empty.Root class="border border-dashed">
 						<Empty.Header>
 							<Empty.Media variant="icon"><IconUserPlus /></Empty.Media>
 							<Empty.Title>{m.groups_none()}</Empty.Title>
@@ -165,7 +165,7 @@
 			{#snippet skeleton()}{@render rows(2)}{/snippet}
 			{#snippet children({ requests })}
 				{#if requests.length === 0}
-					<Empty.Root>
+					<Empty.Root class="border border-dashed">
 						<Empty.Header>
 							<Empty.Media variant="icon"><IconClipboardList /></Empty.Media>
 							<Empty.Title>{m.groups_no_requests()}</Empty.Title>

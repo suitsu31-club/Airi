@@ -144,7 +144,7 @@
 		</div>
 
 		{#if data.addresses.length === 0}
-			<Empty.Root>
+			<Empty.Root class="border border-dashed">
 				<Empty.Header>
 					<Empty.Media variant="icon"><IconMail /></Empty.Media>
 					<Empty.Title>{m.account_addresses_none()}</Empty.Title>

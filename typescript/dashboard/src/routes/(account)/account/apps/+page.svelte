@@ -35,7 +35,7 @@
 			{/snippet}
 			{#snippet children(applications)}
 				{#if applications.length === 0}
-					<Empty.Root>
+					<Empty.Root class="border border-dashed">
 						<Empty.Header>
 							<Empty.Media variant="icon"><IconApps /></Empty.Media>
 							<Empty.Title>{m.apps_none()}</Empty.Title>
@@ -79,7 +79,7 @@
 			{/snippet}
 			{#snippet children(consents)}
 				{#if consents.length === 0}
-					<Empty.Root>
+					<Empty.Root class="border border-dashed">
 						<Empty.Header>
 							<Empty.Media variant="icon"><IconShieldCheck /></Empty.Media>
 							<Empty.Title>{m.apps_consents_none()}</Empty.Title>

@@ -31,7 +31,7 @@
 	<Deferred value={data.applications}>
 		{#snippet children(applications)}
 			{#if applications.length === 0}
-				<Empty.Root>
+				<Empty.Root class="border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><IconPlug /></Empty.Media>
 						<Empty.Title>{m.applications_none()}</Empty.Title>

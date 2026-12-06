@@ -69,7 +69,7 @@
 				<Field.FieldLegend>{m.access_groups()}</Field.FieldLegend>
 				<Field.FieldDescription>{m.access_groups_hint()}</Field.FieldDescription>
 				{#if groups.length === 0}
-					<Empty.Root class="p-6">
+					<Empty.Root class="border border-dashed p-6">
 						<Empty.Header>
 							<Empty.Media variant="icon"><IconHierarchy2 /></Empty.Media>
 							<Empty.Title>{m.access_groups_none()}</Empty.Title>
@@ -120,7 +120,7 @@
 				<Field.FieldDescription>{m.access_roles_hint()}</Field.FieldDescription>
 				{#if data.roles === null}
 					{#if data.rule.roleIds.length === 0}
-						<Empty.Root class="p-6">
+						<Empty.Root class="border border-dashed p-6">
 							<Empty.Header>
 								<Empty.Media variant="icon"><IconShield /></Empty.Media>
 								<Empty.Title>{m.access_roles_none()}</Empty.Title>

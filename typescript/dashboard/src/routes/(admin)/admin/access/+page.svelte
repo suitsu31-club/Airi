@@ -19,7 +19,7 @@
 	<Deferred value={data.applications}>
 		{#snippet children(applications)}
 			{#if applications.length === 0}
-				<Empty.Root>
+				<Empty.Root class="border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><IconAppWindow /></Empty.Media>
 						<Empty.Title>{m.access_none()}</Empty.Title>

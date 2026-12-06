@@ -52,7 +52,7 @@
 	<Deferred value={data.listing}>
 		{#snippet children({ invitations, nextPage })}
 			{#if invitations.length === 0}
-				<Empty.Root>
+				<Empty.Root class="border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><IconMailPlus /></Empty.Media>
 						<Empty.Title>{m.invitations_none()}</Empty.Title>
