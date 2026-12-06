@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import {
 		IconApps,
@@ -134,7 +134,10 @@
 
 <Sidebar.Root>
 	<Sidebar.Header>
-		<a href={home} class="truncate px-2 py-1 font-semibold">{page.data.site.name}</a>
+		<a href={home} class="flex items-center gap-2 px-2 py-1 font-semibold">
+			<img src={asset('logo.svg')} alt="" class="size-6 shrink-0" />
+			<span class="truncate">{page.data.site.name}</span>
+		</a>
 	</Sidebar.Header>
 	<Sidebar.Content>
 		<Sidebar.Group>

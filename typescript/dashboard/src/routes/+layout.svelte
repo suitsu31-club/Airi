@@ -1,7 +1,7 @@
 <script lang="ts">
 	import './layout.css';
+	import { asset } from '$app/paths';
 	import { ModeWatcher } from 'mode-watcher';
-	import favicon from '#lib/assets/favicon.svg';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import type { LayoutProps } from './$types';
 
@@ -9,7 +9,7 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<link rel="icon" type="image/svg+xml" href={asset('logo.svg')} />
 	<title>{data.site.name}</title>
 	<meta name="description" content={data.site.description} />
 </svelte:head>

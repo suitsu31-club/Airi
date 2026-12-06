@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="typescript/dashboard/static/logo.svg" alt="Airi logo" width="128" height="128">
+</p>
+
 # Airi
 
 An identity provider for clubs and small teams, and a template for building
