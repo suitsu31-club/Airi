@@ -10,7 +10,11 @@ import {
 	ConsentPolicy,
 	type Application,
 	type OidcClientSettings,
-	type ProxySettings
+	type ProxySettings,
+	SamlAttributeNameFormat,
+	SamlNameIdFormat,
+	type SamlAttribute,
+	type SamlSettings
 } from 'app-protobuf/connection/api/application';
 import { ClientError, Status } from 'grpc-client';
 import type { FormError } from '#lib/form-error.js';
@@ -24,12 +28,13 @@ export function refusedForm(e: unknown): ActionFailure<FormError> {
 	return refused(e);
 }
 
-export type ProtocolName = 'oidc' | 'proxy';
+export type ProtocolName = 'oidc' | 'proxy' | 'saml';
 export type ClientTypeName = 'confidential' | 'public';
 export type ConsentPolicyName = 'explicit' | 'first_party';
 
-/** How members sign in to `application`: OpenID Connect, or through a forward-auth proxy. */
+/** How members sign in to `application`: OpenID Connect, SAML 2.0, or through a forward-auth proxy. */
 export function protocolOf(application: Application): ProtocolName {
+	if (application.saml !== undefined) return 'saml';
 	return application.proxy === undefined ? 'oidc' : 'proxy';
 }
 
@@ -54,6 +59,8 @@ export interface ApplicationFormValues {
 	groupFilter: string[];
 	profileInIdToken: boolean;
 	backchannelLogoutUri: string;
+	/** A SAML application's settings; empty for the others. */
+	saml: SamlFormValues;
 }
 
 /** `application` as its form shows it. */
@@ -77,7 +84,8 @@ export function formValues(application: Application): ApplicationFormValues {
 		rolesClaim: oidc?.rolesClaim ?? 'roles',
 		groupFilter: oidc?.groupFilter ?? [],
 		profileInIdToken: oidc?.profileInIdToken ?? false,
-		backchannelLogoutUri: oidc?.backchannelLogoutUri ?? ''
+		backchannelLogoutUri: oidc?.backchannelLogoutUri ?? '',
+		saml: samlFormValues(application.saml)
 	};
 }
 
@@ -87,9 +95,71 @@ export interface ApplicationForm {
 	iconUrl: string | undefined;
 	launchUrl: string | undefined;
 	clientType: ClientType;
-	/** Exactly one of the two is set: the settings of the application's protocol. */
+	/** Exactly one of the three is set: the settings of the application's protocol. */
 	oidc: OidcClientSettings | undefined;
 	proxy: ProxySettings | undefined;
+	saml: SamlSettings | undefined;
+}
+
+export type NameIdFormatName = 'persistent' | 'email_address' | 'transient';
+
+/** A SAML service provider as the application form shows it. */
+export interface SamlFormValues {
+	entityId: string;
+	acsUrls: string[];
+	nameIdFormat: NameIdFormatName;
+	/** One per line: `name source`, then ` uri` or ` basic` unless the name format is unspecified. */
+	attributes: string[];
+	/** PEM; empty when there is none. */
+	spCertificate: string;
+}
+
+/** The attribute name formats an attribute line may end with. */
+const ATTRIBUTE_FORMATS: Partial<Record<SamlAttributeNameFormat, string>> = {
+	[SamlAttributeNameFormat.URI]: 'uri',
+	[SamlAttributeNameFormat.BASIC]: 'basic'
+};
+
+/** `attribute` as a line of the attributes field. */
+function attributeLine({ name, source, nameFormat }: SamlAttribute): string {
+	const format = ATTRIBUTE_FORMATS[nameFormat];
+	return format === undefined ? `${name} ${source}` : `${name} ${source} ${format}`;
+}
+
+/** `saml` (stored, or read from SP metadata) as the application form shows it. */
+export function samlFormValues(saml: SamlSettings | undefined): SamlFormValues {
+	return {
+		entityId: saml?.entityId ?? '',
+		acsUrls: saml?.acsUrls ?? [],
+		nameIdFormat:
+			saml?.nameIdFormat === SamlNameIdFormat.EMAIL_ADDRESS
+				? 'email_address'
+				: saml?.nameIdFormat === SamlNameIdFormat.TRANSIENT
+					? 'transient'
+					: 'persistent',
+		attributes: (saml?.attributes ?? []).map(attributeLine),
+		spCertificate: saml?.spCertificate ?? ''
+	};
+}
+
+/** The attributes field's lines as the RPCs take them; `null` when a line is not `name source[ uri|basic]`. */
+function samlAttributes(data: FormData): SamlAttribute[] | null {
+	const attributes: SamlAttribute[] = [];
+	for (const line of lines(data, 'attributes')) {
+		const [name = '', source = '', format, ...rest] = line.split(/\s+/);
+		if (source === '' || rest.length > 0) return null;
+		const nameFormat =
+			format === undefined
+				? SamlAttributeNameFormat.UNSPECIFIED
+				: format === 'uri'
+					? SamlAttributeNameFormat.URI
+					: format === 'basic'
+						? SamlAttributeNameFormat.BASIC
+						: null;
+		if (nameFormat === null) return null;
+		attributes.push({ name, source, nameFormat });
+	}
+	return attributes;
 }
 
 /** The lines of a textarea field, trimmed, without blank ones. */
@@ -110,12 +180,38 @@ function seconds(data: FormData, name: string): number | undefined | null {
 
 /**
  * The application form's values, for the protocol its `protocol` field
- * names; `null` when a lifetime is not a whole number of seconds.
+ * names; `null` when a lifetime is not a whole number of seconds or a SAML
+ * attribute line is malformed.
  */
 export function applicationForm(data: FormData): ApplicationForm | null {
 	const name = field(data, 'name').trim();
 	const iconUrl = optional(data, 'icon_url');
 	const launchUrl = optional(data, 'launch_url');
+	if (field(data, 'protocol') === 'saml') {
+		const attributes = samlAttributes(data);
+		if (attributes === null) return null;
+		const nameIdFormat = field(data, 'name_id_format');
+		return {
+			name,
+			iconUrl,
+			launchUrl,
+			clientType: ClientType.UNSPECIFIED,
+			oidc: undefined,
+			proxy: undefined,
+			saml: {
+				entityId: field(data, 'entity_id').trim(),
+				acsUrls: lines(data, 'acs_urls'),
+				nameIdFormat:
+					nameIdFormat === 'email_address'
+						? SamlNameIdFormat.EMAIL_ADDRESS
+						: nameIdFormat === 'transient'
+							? SamlNameIdFormat.TRANSIENT
+							: SamlNameIdFormat.PERSISTENT,
+				attributes,
+				spCertificate: optional(data, 'sp_certificate')
+			}
+		};
+	}
 	if (field(data, 'protocol') === 'proxy') {
 		return {
 			name,
@@ -123,6 +219,7 @@ export function applicationForm(data: FormData): ApplicationForm | null {
 			launchUrl,
 			clientType: ClientType.UNSPECIFIED,
 			oidc: undefined,
+			saml: undefined,
 			// Browsers send `Host` in lower case.
 			proxy: { hosts: lines(data, 'hosts').map((host) => host.toLowerCase()) }
 		};
@@ -154,7 +251,8 @@ export function applicationForm(data: FormData): ApplicationForm | null {
 			profileInIdToken: data.get('profile_in_id_token') === 'true',
 			backchannelLogoutUri: optional(data, 'backchannel_logout_uri')
 		},
-		proxy: undefined
+		proxy: undefined,
+		saml: undefined
 	};
 }
 

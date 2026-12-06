@@ -1,6 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { ApplicationServiceDefinition, ClientType } from 'app-protobuf/connection/api/application';
-import { applicationForm, formValues, protocolOf, refusedForm, sampleConfig } from '#lib/applications.js';
+import {
+	applicationForm,
+	formValues,
+	protocolOf,
+	refusedForm,
+	sampleConfig,
+	samlFormValues
+} from '#lib/applications.js';
 import type { FormError } from '#lib/form-error.js';
 import { attempt, refused, required } from '#lib/server/admin.js';
 import { field } from '#lib/server/sign-in.js';
@@ -12,7 +19,8 @@ const OVERLAPS = [0, 3600, 86400, 604800];
 /**
  * An application, and what its relying party or reverse proxy is configured
  * with: an OIDC client's unexpired secrets and settings (without the
- * secret), or a proxy application's forward-auth endpoints.
+ * secret), a SAML application's IdP endpoints, or a proxy application's
+ * forward-auth endpoints.
  */
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const applications = locals.grpc.api(ApplicationServiceDefinition);
@@ -42,6 +50,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		discoveryUrl: provider.discoveryUrl,
 		forwardAuthEndpoint: provider.forwardAuthEndpoint,
 		forwardAuthNginxEndpoint: provider.forwardAuthNginxEndpoint,
+		samlEntityId: provider.samlEntityId,
+		samlMetadataUrl: provider.samlMetadataUrl,
+		samlSsoUrl: provider.samlSsoUrl,
 		sample:
 			oidc === undefined
 				? null
@@ -68,9 +79,20 @@ export const actions = {
 				iconUrl: form.iconUrl,
 				launchUrl: form.launchUrl,
 				oidc: form.oidc,
-				proxy: form.proxy
+				proxy: form.proxy,
+				saml: form.saml
 			});
 			return { done: 'saved' as const };
+		} catch (e) {
+			return refusedForm(e);
+		}
+	},
+	/** Read SP metadata into the form's SAML fields; nothing is stored until the form is saved. */
+	import: async ({ locals, request }) => {
+		const xml = field(await request.formData(), 'metadata');
+		try {
+			const imported = await locals.grpc.api(ApplicationServiceDefinition).importSamlMetadata({ xml });
+			return { imported: samlFormValues(imported) };
 		} catch (e) {
 			return refusedForm(e);
 		}

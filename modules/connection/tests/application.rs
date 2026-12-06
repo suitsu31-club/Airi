@@ -1,6 +1,6 @@
 //! The application registry: creation with an access rule that admits only
-//! its creator, client secret rotation, deletion with the rule, and the
-//! hosts of proxy applications.
+//! its creator, client secret rotation, deletion with the rule, the hosts
+//! of proxy applications, and SAML service providers.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database), Redis
 //! (`REDIS_URL`, default `redis://127.0.0.1:6379`) and Iggy (`IGGY_URL`,
@@ -12,6 +12,8 @@ use base::entities::redis::RedisDb;
 use base::services::config::ConfigLoader;
 use connection::entities::db::application::ApplicationId;
 use connection::entities::db::oidc_client::{ClientType, ConsentPolicy};
+use connection::entities::db::saml_attribute::{AttributeNameFormat, ClaimSource};
+use connection::entities::db::saml_service_provider::NameIdFormat;
 use connection::permissions::WriteApplications;
 use connection::services::application::{
     ApplicationService, CreateApplication, CreatedApplication, DeleteApplication, GetApplication,
@@ -22,7 +24,9 @@ use connection::services::client_secret::{
     ClientSecretService, IssuedClientSecret, RotateClientSecret, VerifyClientSecret,
 };
 use connection::services::portal::{ListLaunchableApplications, PortalService};
-use connection::services::spec::{ApplicationSpec, OidcClientSpec, ProtocolSpec, ProxySpec};
+use connection::services::spec::{
+    ApplicationSpec, OidcClientSpec, ProtocolSpec, ProxySpec, SamlAttributeSpec, SamlSpec,
+};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
 use membership::permissions::WriteAccessRules;
@@ -228,7 +232,7 @@ async fn create_proxy(env: &Env, hosts: &[&str]) -> Result<CreatedApplication, E
 fn hosts(view: &ProtocolView) -> &[String] {
     match view {
         ProtocolView::Proxy { hosts } => hosts,
-        ProtocolView::Oidc { .. } => panic!("not a proxy application"),
+        _ => panic!("not a proxy application"),
     }
 }
 
@@ -458,4 +462,150 @@ async fn an_application_keeps_its_protocol(pool: PgPool) {
             .await;
         assert!(matches!(changed, Err(Error::InvalidInput)));
     }
+}
+
+fn saml_spec(entity_id: &str, attributes: &[(&str, &str)]) -> ApplicationSpec {
+    ApplicationSpec {
+        name: "Nextcloud".to_owned(),
+        icon_url: None,
+        launch_url: None,
+        protocol: ProtocolSpec::Saml(SamlSpec {
+            entity_id: entity_id.to_owned(),
+            acs_urls: vec!["https://cloud.example.com/acs".to_owned()],
+            name_id_format: NameIdFormat::EmailAddress,
+            attributes: attributes
+                .iter()
+                .map(|(name, source)| SamlAttributeSpec {
+                    name: (*name).to_owned(),
+                    name_format: AttributeNameFormat::Basic,
+                    source: (*source).to_owned(),
+                })
+                .collect(),
+            sp_certificate: None,
+        }),
+    }
+}
+
+async fn create_saml(env: &Env, spec: ApplicationSpec) -> Result<CreatedApplication, Error> {
+    env.applications
+        .process(CreateApplication {
+            guard: write_guard(env).await,
+            client_type: None,
+            spec,
+        })
+        .await
+}
+
+/// The entity ID and attribute names and sources of a SAML application's
+/// view.
+fn saml(view: &ProtocolView) -> (&str, Vec<(&str, ClaimSource)>) {
+    match view {
+        ProtocolView::Saml {
+            provider,
+            attributes,
+        } => (
+            &provider.entity_id,
+            attributes
+                .iter()
+                .map(|attribute| (attribute.name.as_str(), attribute.source))
+                .collect(),
+        ),
+        _ => panic!("not a SAML application"),
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_saml_application_keeps_its_provider_and_sorted_attributes(pool: PgPool) {
+    let env = env(pool).await;
+    let created = create_saml(
+        &env,
+        saml_spec(
+            "https://cloud.example.com/metadata",
+            &[("email", "email"), ("cn", "name")],
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(created.client_secret, None);
+    let id = created.application.application.id;
+    let read = prove::<_, Allowed<connection::permissions::ReadApplications, Organization>>(
+        Action::new(caller(env.admin), Organization),
+        &env.resolver,
+        CheckOrder::Sequential,
+    )
+    .await
+    .unwrap();
+    let view = env
+        .applications
+        .process(GetApplication { guard: read, id })
+        .await
+        .unwrap();
+    assert_eq!(
+        saml(&view.settings),
+        (
+            "https://cloud.example.com/metadata",
+            vec![("cn", ClaimSource::Name), ("email", ClaimSource::Email)]
+        )
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_saml_entity_id_belongs_to_one_application(pool: PgPool) {
+    let env = env(pool).await;
+    let entity_id = "https://cloud.example.com/metadata";
+    create_saml(&env, saml_spec(entity_id, &[])).await.unwrap();
+    assert!(matches!(
+        create_saml(&env, saml_spec(entity_id, &[])).await,
+        Err(Error::InvalidInput)
+    ));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn updating_a_saml_application_replaces_its_attributes(pool: PgPool) {
+    let env = env(pool).await;
+    let id = create_saml(
+        &env,
+        saml_spec(
+            "https://cloud.example.com/metadata",
+            &[("email", "email"), ("cn", "name")],
+        ),
+    )
+    .await
+    .unwrap()
+    .application
+    .application
+    .id;
+    let updated = env
+        .applications
+        .process(UpdateApplication {
+            guard: write_guard(&env).await,
+            id,
+            spec: saml_spec("https://cloud.example.com/sp", &[("uid", "sub")]),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        saml(&updated.settings),
+        (
+            "https://cloud.example.com/sp",
+            vec![("uid", ClaimSource::Sub)]
+        )
+    );
+    let (count,): (i64,) = sqlx::query_as(
+        r#"SELECT count(*) FROM "connection"."saml_attribute" WHERE "application_id" = $1"#,
+    )
+    .bind(id.0)
+    .fetch_one(&env.pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+    let changed = env
+        .applications
+        .process(UpdateApplication {
+            guard: write_guard(&env).await,
+            id,
+            spec: proxy_spec(&["cloud.example.com"]),
+        })
+        .await;
+    assert!(matches!(changed, Err(Error::InvalidInput)));
 }

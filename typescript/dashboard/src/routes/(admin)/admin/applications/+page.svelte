@@ -63,7 +63,9 @@
 										<Badge variant="secondary">
 											{application.protocol === 'proxy'
 												? m.application_protocol_proxy()
-												: m.application_protocol_oidc()}
+												: application.protocol === 'saml'
+													? m.application_protocol_saml()
+													: m.application_protocol_oidc()}
 										</Badge>
 										{#if application.protocol === 'oidc'}
 											<Badge variant="outline">
@@ -77,6 +79,8 @@
 								<Table.Cell class="text-muted-foreground">
 									{#if application.protocol === 'proxy'}
 										<span class="font-mono text-xs">{application.hosts.join(', ')}</span>
+									{:else if application.protocol === 'saml'}
+										<span class="font-mono text-xs">{application.entityId}</span>
 									{:else}
 										{m.applications_redirect_uri_count({ count: application.redirectUris })}
 									{/if}

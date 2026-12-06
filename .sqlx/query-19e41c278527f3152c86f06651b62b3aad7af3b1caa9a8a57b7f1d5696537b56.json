@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO \"connection\".\"saml_attribute\"\n                (\"application_id\", \"name\", \"name_format\", \"source\")\n            VALUES ($1, $2, $3, $4)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "19e41c278527f3152c86f06651b62b3aad7af3b1caa9a8a57b7f1d5696537b56"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"connection\".\"saml_attribute\" WHERE \"application_id\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "813811ccf6b8cb2f6d28329ff99a06bba9f642841e96b98575851d2a7689fb3b"
+}

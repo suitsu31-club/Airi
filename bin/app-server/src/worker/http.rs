@@ -7,11 +7,12 @@ use crate::settings::Settings;
 use anyhow::Context;
 use auth::rpc::http::UpstreamHttp;
 use auth::services::upstream::UpstreamService;
-use connection::rpc::http::{ForwardAuthHttp, OidcHttp};
+use connection::rpc::http::{ForwardAuthHttp, OidcHttp, SamlHttp};
 use connection::services::authorization::AuthorizationService;
 use connection::services::forward_auth::ForwardAuthService;
 use connection::services::logout::LogoutService;
 use connection::services::oidc_metadata::OidcMetadataService;
+use connection::services::saml::SamlMetadataService;
 use connection::services::token::TokenService;
 use tokio_util::sync::CancellationToken;
 
@@ -48,4 +49,5 @@ fn router(services: &Services) -> axum::Router {
     .router()
     .merge(UpstreamHttp::new(services.provide::<UpstreamService, _>().clone()).router())
     .merge(ForwardAuthHttp::new(services.provide::<ForwardAuthService, _>().clone()).router())
+    .merge(SamlHttp::new(services.provide::<SamlMetadataService, _>().clone()).router())
 }

@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"application_id\" AS \"application_id: ApplicationId\", \"entity_id\", \"acs_urls\",\n                \"name_id_format\" AS \"name_id_format: NameIdFormat\", \"sp_certificate\"\n            FROM \"connection\".\"saml_service_provider\"\n            WHERE \"application_id\" = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "application_id: ApplicationId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_service_provider",
+            "name": "application_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "entity_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_service_provider",
+            "name": "entity_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "acs_urls",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_service_provider",
+            "name": "acs_urls"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name_id_format: NameIdFormat",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_service_provider",
+            "name": "name_id_format"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "sp_certificate",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_service_provider",
+            "name": "sp_certificate"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "c5038812ce41e30d17422b4e59fd7dda14a25b31fb007cb8694ce3f613c8cac9"
+}

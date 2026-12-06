@@ -4,9 +4,9 @@ package app.connection.api;
 
 import "google/protobuf/timestamp.proto";
 
-// The applications members sign in to: OIDC clients, and applications a
-// reverse proxy protects with forward-auth. Reads need
-// `connection.applications.read`; changes need
+// The applications members sign in to: OIDC clients, applications a
+// reverse proxy protects with forward-auth, and SAML 2.0 service providers.
+// Reads need `connection.applications.read`; changes need
 // `connection.applications.write`. IDs are UUID strings; an application's
 // ID is also its OIDC `client_id`.
 //
@@ -27,6 +27,11 @@ service ApplicationService {
   rpc RotateClientSecret(RotateClientSecretRequest) returns (RotateClientSecretResponse);
   // Where clients find this provider: its issuer and endpoints.
   rpc GetProviderInfo(GetProviderInfoRequest) returns (ProviderInfo);
+  // Read an SP metadata document (at most 256 KiB, one entity) into
+  // settings to review; nothing is stored. Needs
+  // `connection.applications.write`. Only the default HTTP-POST assertion
+  // consumer service is taken; `attributes` is empty.
+  rpc ImportSamlMetadata(ImportSamlMetadataRequest) returns (SamlSettings);
 }
 
 enum ClientType {
@@ -122,6 +127,51 @@ message ProxySettings {
   repeated string hosts = 1;
 }
 
+enum SamlNameIdFormat {
+  // Read as SAML_NAME_ID_FORMAT_PERSISTENT.
+  SAML_NAME_ID_FORMAT_UNSPECIFIED = 0;
+  // A stable opaque ID of the member.
+  SAML_NAME_ID_FORMAT_PERSISTENT = 1;
+  // The member's primary email address.
+  SAML_NAME_ID_FORMAT_EMAIL_ADDRESS = 2;
+  // A new ID at every sign-on.
+  SAML_NAME_ID_FORMAT_TRANSIENT = 3;
+}
+
+enum SamlAttributeNameFormat {
+  // urn:oasis:names:tc:SAML:2.0:attrname-format:unspecified
+  SAML_ATTRIBUTE_NAME_FORMAT_UNSPECIFIED = 0;
+  // urn:oasis:names:tc:SAML:2.0:attrname-format:uri
+  SAML_ATTRIBUTE_NAME_FORMAT_URI = 1;
+  // urn:oasis:names:tc:SAML:2.0:attrname-format:basic
+  SAML_ATTRIBUTE_NAME_FORMAT_BASIC = 2;
+}
+
+message SamlAttribute {
+  // 1–255 printable ASCII characters; distinct within the application.
+  string name = 1;
+  SamlAttributeNameFormat name_format = 2;
+  // The claim it carries: sub, name, preferred_username, email,
+  // email_verified, locale, groups or roles.
+  string source = 3;
+}
+
+// A SAML 2.0 service provider, as an administrator gives it and as it is
+// read back.
+message SamlSettings {
+  // The SP's entityID: an absolute URI of at most 1024 characters. No other
+  // application may have it.
+  string entity_id = 1;
+  // 1–20 distinct HTTP-POST assertion consumer service URLs: https, or http
+  // on a loopback host; no fragment. The first is the default.
+  repeated string acs_urls = 2;
+  SamlNameIdFormat name_id_format = 3;
+  // At most 32; sorted by name when read back.
+  repeated SamlAttribute attributes = 4;
+  // The SP's signing certificate: PEM or bare base64 DER. Read back as PEM.
+  optional string sp_certificate = 5;
+}
+
 message Application {
   string id = 1;
   // 1–100 characters.
@@ -133,6 +183,7 @@ message Application {
   oneof protocol {
     OidcClient oidc = 5;
     ProxySettings proxy = 8;
+    SamlSettings saml = 9;
   }
   google.protobuf.Timestamp created_at = 6;
   google.protobuf.Timestamp updated_at = 7;
@@ -142,12 +193,13 @@ message CreateApplicationRequest {
   string name = 1;
   optional string icon_url = 2;
   optional string launch_url = 3;
-  // OIDC clients only; ignored for proxy applications.
+  // OIDC clients only; ignored otherwise.
   ClientType client_type = 4;
   // The protocol of the new application, and its settings.
   oneof settings {
     OidcClientSettings oidc = 5;
     ProxySettings proxy = 6;
+    SamlSettings saml = 7;
   }
 }
 
@@ -170,8 +222,11 @@ message UpdateApplicationRequest {
   oneof settings {
     OidcClientSettings oidc = 5;
     ProxySettings proxy = 6;
+    SamlSettings saml = 7;
   }
 }
+
+message ImportSamlMetadataRequest { string xml = 1; }
 
 message DeleteApplicationRequest { string id = 1; }
 message DeleteApplicationResponse {}
@@ -199,4 +254,12 @@ message ProviderInfo {
   string forward_auth_endpoint = 8;
   // The forward-auth endpoint for nginx (`auth_request`).
   string forward_auth_nginx_endpoint = 9;
+  // The SAML IdP's entity ID.
+  string saml_entity_id = 10;
+  // Where service providers read the IdP metadata: the same URL as the
+  // entity ID.
+  string saml_metadata_url = 11;
+  // Where service providers send authentication requests (HTTP-Redirect
+  // and HTTP-POST).
+  string saml_sso_url = 12;
 }

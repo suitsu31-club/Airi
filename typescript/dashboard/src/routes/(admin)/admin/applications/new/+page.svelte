@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import type { SamlFormValues } from '#lib/applications.js';
 	import ApplicationFormFields from '#lib/components/application-form-fields.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
+	import FormDialog from '#lib/components/form-dialog.svelte';
 	import ForwardAuthEndpoints from '#lib/components/forward-auth-endpoints.svelte';
+	import SamlIdpEndpoints from '#lib/components/saml-idp-endpoints.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toastResults } from '#lib/toast.svelte.js';
@@ -18,6 +22,12 @@
 	let { form }: PageProps = $props();
 
 	const created = $derived(form?.created ?? null);
+
+	/** The SAML settings last read from SP metadata; kept when the form is refused. */
+	let imported = $state<SamlFormValues | null>(null);
+	$effect(() => {
+		if (form?.imported) imported = form.imported;
+	});
 
 	// What was created stays on the page: its secret is shown only once.
 	toastResults(
@@ -48,7 +58,9 @@
 				<Card.Description>
 					{created.protocol === 'proxy'
 						? m.application_created_proxy_description()
-						: m.application_created_description()}
+						: created.protocol === 'saml'
+							? m.application_created_saml_description()
+							: m.application_created_description()}
 				</Card.Description>
 			</Card.Header>
 			<Card.Content>
@@ -66,6 +78,17 @@
 							id="created"
 							endpoint={created.forwardAuthEndpoint}
 							nginxEndpoint={created.forwardAuthNginxEndpoint}
+						/>
+					{:else if created.protocol === 'saml'}
+						<Field.Field>
+							<Field.FieldLabel for="created-entity-id">{m.application_saml_entity_id()}</Field.FieldLabel>
+							<Input id="created-entity-id" value={created.entityId} readonly />
+						</Field.Field>
+						<SamlIdpEndpoints
+							id="created"
+							entityId={created.idpEntityId}
+							metadataUrl={created.idpMetadataUrl}
+							ssoUrl={created.idpSsoUrl}
 						/>
 					{:else}
 						<Field.Field>
@@ -113,9 +136,23 @@
 			</Card.Content>
 		</Card.Root>
 	{:else}
+		<div>
+			<FormDialog
+				action="?/import"
+				label={m.application_saml_import()}
+				title={m.application_saml_import()}
+				description={m.application_saml_import_description()}
+				submit={m.application_saml_import_submit()}
+			>
+				<Field.Field>
+					<Field.FieldLabel for="saml-metadata">{m.application_saml_metadata_xml()}</Field.FieldLabel>
+					<Textarea id="saml-metadata" name="metadata" rows={12} class="max-h-72 font-mono text-xs" required />
+				</Field.Field>
+			</FormDialog>
+		</div>
 		<form method="POST" action={formAction('create')} use:enhance={() => ({ update }) => update({ reset: false })}>
 			<Field.FieldGroup>
-				<ApplicationFormFields />
+				<ApplicationFormFields {imported} />
 				<Button type="submit" class="self-start">{m.applications_create()}</Button>
 			</Field.FieldGroup>
 		</form>

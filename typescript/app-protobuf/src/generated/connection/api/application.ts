@@ -94,6 +94,97 @@ export function consentPolicyToJSON(object: ConsentPolicy): string {
   }
 }
 
+export enum SamlNameIdFormat {
+  /** UNSPECIFIED - Read as SAML_NAME_ID_FORMAT_PERSISTENT. */
+  UNSPECIFIED = 0,
+  /** PERSISTENT - A stable opaque ID of the member. */
+  PERSISTENT = 1,
+  /** EMAIL_ADDRESS - The member's primary email address. */
+  EMAIL_ADDRESS = 2,
+  /** TRANSIENT - A new ID at every sign-on. */
+  TRANSIENT = 3,
+  UNRECOGNIZED = -1,
+}
+
+export function samlNameIdFormatFromJSON(object: any): SamlNameIdFormat {
+  switch (object) {
+    case 0:
+    case "SAML_NAME_ID_FORMAT_UNSPECIFIED":
+      return SamlNameIdFormat.UNSPECIFIED;
+    case 1:
+    case "SAML_NAME_ID_FORMAT_PERSISTENT":
+      return SamlNameIdFormat.PERSISTENT;
+    case 2:
+    case "SAML_NAME_ID_FORMAT_EMAIL_ADDRESS":
+      return SamlNameIdFormat.EMAIL_ADDRESS;
+    case 3:
+    case "SAML_NAME_ID_FORMAT_TRANSIENT":
+      return SamlNameIdFormat.TRANSIENT;
+    case -1:
+    case "UNRECOGNIZED":
+    default:
+      return SamlNameIdFormat.UNRECOGNIZED;
+  }
+}
+
+export function samlNameIdFormatToJSON(object: SamlNameIdFormat): string {
+  switch (object) {
+    case SamlNameIdFormat.UNSPECIFIED:
+      return "SAML_NAME_ID_FORMAT_UNSPECIFIED";
+    case SamlNameIdFormat.PERSISTENT:
+      return "SAML_NAME_ID_FORMAT_PERSISTENT";
+    case SamlNameIdFormat.EMAIL_ADDRESS:
+      return "SAML_NAME_ID_FORMAT_EMAIL_ADDRESS";
+    case SamlNameIdFormat.TRANSIENT:
+      return "SAML_NAME_ID_FORMAT_TRANSIENT";
+    case SamlNameIdFormat.UNRECOGNIZED:
+    default:
+      return "UNRECOGNIZED";
+  }
+}
+
+export enum SamlAttributeNameFormat {
+  /** UNSPECIFIED - urn:oasis:names:tc:SAML:2.0:attrname-format:unspecified */
+  UNSPECIFIED = 0,
+  /** URI - urn:oasis:names:tc:SAML:2.0:attrname-format:uri */
+  URI = 1,
+  /** BASIC - urn:oasis:names:tc:SAML:2.0:attrname-format:basic */
+  BASIC = 2,
+  UNRECOGNIZED = -1,
+}
+
+export function samlAttributeNameFormatFromJSON(object: any): SamlAttributeNameFormat {
+  switch (object) {
+    case 0:
+    case "SAML_ATTRIBUTE_NAME_FORMAT_UNSPECIFIED":
+      return SamlAttributeNameFormat.UNSPECIFIED;
+    case 1:
+    case "SAML_ATTRIBUTE_NAME_FORMAT_URI":
+      return SamlAttributeNameFormat.URI;
+    case 2:
+    case "SAML_ATTRIBUTE_NAME_FORMAT_BASIC":
+      return SamlAttributeNameFormat.BASIC;
+    case -1:
+    case "UNRECOGNIZED":
+    default:
+      return SamlAttributeNameFormat.UNRECOGNIZED;
+  }
+}
+
+export function samlAttributeNameFormatToJSON(object: SamlAttributeNameFormat): string {
+  switch (object) {
+    case SamlAttributeNameFormat.UNSPECIFIED:
+      return "SAML_ATTRIBUTE_NAME_FORMAT_UNSPECIFIED";
+    case SamlAttributeNameFormat.URI:
+      return "SAML_ATTRIBUTE_NAME_FORMAT_URI";
+    case SamlAttributeNameFormat.BASIC:
+      return "SAML_ATTRIBUTE_NAME_FORMAT_BASIC";
+    case SamlAttributeNameFormat.UNRECOGNIZED:
+    default:
+      return "UNRECOGNIZED";
+  }
+}
+
 /** The settings of an OIDC client an administrator gives. */
 export interface OidcClientSettings {
   /**
@@ -198,6 +289,39 @@ export interface ProxySettings {
   hosts: string[];
 }
 
+export interface SamlAttribute {
+  /** 1–255 printable ASCII characters; distinct within the application. */
+  name: string;
+  nameFormat: SamlAttributeNameFormat;
+  /**
+   * The claim it carries: sub, name, preferred_username, email,
+   * email_verified, locale, groups or roles.
+   */
+  source: string;
+}
+
+/**
+ * A SAML 2.0 service provider, as an administrator gives it and as it is
+ * read back.
+ */
+export interface SamlSettings {
+  /**
+   * The SP's entityID: an absolute URI of at most 1024 characters. No other
+   * application may have it.
+   */
+  entityId: string;
+  /**
+   * 1–20 distinct HTTP-POST assertion consumer service URLs: https, or http
+   * on a loopback host; no fragment. The first is the default.
+   */
+  acsUrls: string[];
+  nameIdFormat: SamlNameIdFormat;
+  /** At most 32; sorted by name when read back. */
+  attributes: SamlAttribute[];
+  /** The SP's signing certificate: PEM or bare base64 DER. Read back as PEM. */
+  spCertificate?: string | undefined;
+}
+
 export interface Application {
   id: string;
   /** 1–100 characters. */
@@ -209,6 +333,7 @@ export interface Application {
   launchUrl?: string | undefined;
   oidc?: OidcClient | undefined;
   proxy?: ProxySettings | undefined;
+  saml?: SamlSettings | undefined;
   createdAt: Date | undefined;
   updatedAt: Date | undefined;
 }
@@ -219,10 +344,11 @@ export interface CreateApplicationRequest {
   launchUrl?:
     | string
     | undefined;
-  /** OIDC clients only; ignored for proxy applications. */
+  /** OIDC clients only; ignored otherwise. */
   clientType: ClientType;
   oidc?: OidcClientSettings | undefined;
   proxy?: ProxySettings | undefined;
+  saml?: SamlSettings | undefined;
 }
 
 export interface CreateApplicationResponse {
@@ -251,6 +377,11 @@ export interface UpdateApplicationRequest {
   launchUrl?: string | undefined;
   oidc?: OidcClientSettings | undefined;
   proxy?: ProxySettings | undefined;
+  saml?: SamlSettings | undefined;
+}
+
+export interface ImportSamlMetadataRequest {
+  xml: string;
 }
 
 export interface DeleteApplicationRequest {
@@ -291,6 +422,18 @@ export interface ProviderInfo {
   forwardAuthEndpoint: string;
   /** The forward-auth endpoint for nginx (`auth_request`). */
   forwardAuthNginxEndpoint: string;
+  /** The SAML IdP's entity ID. */
+  samlEntityId: string;
+  /**
+   * Where service providers read the IdP metadata: the same URL as the
+   * entity ID.
+   */
+  samlMetadataUrl: string;
+  /**
+   * Where service providers send authentication requests (HTTP-Redirect
+   * and HTTP-POST).
+   */
+  samlSsoUrl: string;
 }
 
 function createBaseOidcClientSettings(): OidcClientSettings {
@@ -1106,6 +1249,244 @@ export const ProxySettings: MessageFns<ProxySettings> = {
   },
 };
 
+function createBaseSamlAttribute(): SamlAttribute {
+  return { name: "", nameFormat: 0, source: "" };
+}
+
+export const SamlAttribute: MessageFns<SamlAttribute> = {
+  encode(message: SamlAttribute, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.name !== "") {
+      writer.uint32(10).string(message.name);
+    }
+    if (message.nameFormat !== 0) {
+      writer.uint32(16).int32(message.nameFormat);
+    }
+    if (message.source !== "") {
+      writer.uint32(26).string(message.source);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): SamlAttribute {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSamlAttribute();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.name = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 16) {
+            break;
+          }
+
+          message.nameFormat = reader.int32() as any;
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.source = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SamlAttribute {
+    return {
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      nameFormat: isSet(object.nameFormat)
+        ? samlAttributeNameFormatFromJSON(object.nameFormat)
+        : isSet(object.name_format)
+        ? samlAttributeNameFormatFromJSON(object.name_format)
+        : 0,
+      source: isSet(object.source) ? globalThis.String(object.source) : "",
+    };
+  },
+
+  toJSON(message: SamlAttribute): unknown {
+    const obj: any = {};
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.nameFormat !== 0) {
+      obj.nameFormat = samlAttributeNameFormatToJSON(message.nameFormat);
+    }
+    if (message.source !== "") {
+      obj.source = message.source;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<SamlAttribute>): SamlAttribute {
+    return SamlAttribute.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<SamlAttribute>): SamlAttribute {
+    const message = createBaseSamlAttribute();
+    message.name = object.name ?? "";
+    message.nameFormat = object.nameFormat ?? 0;
+    message.source = object.source ?? "";
+    return message;
+  },
+};
+
+function createBaseSamlSettings(): SamlSettings {
+  return { entityId: "", acsUrls: [], nameIdFormat: 0, attributes: [], spCertificate: undefined };
+}
+
+export const SamlSettings: MessageFns<SamlSettings> = {
+  encode(message: SamlSettings, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.entityId !== "") {
+      writer.uint32(10).string(message.entityId);
+    }
+    for (const v of message.acsUrls) {
+      writer.uint32(18).string(v!);
+    }
+    if (message.nameIdFormat !== 0) {
+      writer.uint32(24).int32(message.nameIdFormat);
+    }
+    for (const v of message.attributes) {
+      SamlAttribute.encode(v!, writer.uint32(34).fork()).join();
+    }
+    if (message.spCertificate !== undefined) {
+      writer.uint32(42).string(message.spCertificate);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): SamlSettings {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSamlSettings();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.entityId = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.acsUrls.push(reader.string());
+          continue;
+        }
+        case 3: {
+          if (tag !== 24) {
+            break;
+          }
+
+          message.nameIdFormat = reader.int32() as any;
+          continue;
+        }
+        case 4: {
+          if (tag !== 34) {
+            break;
+          }
+
+          message.attributes.push(SamlAttribute.decode(reader, reader.uint32()));
+          continue;
+        }
+        case 5: {
+          if (tag !== 42) {
+            break;
+          }
+
+          message.spCertificate = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SamlSettings {
+    return {
+      entityId: isSet(object.entityId)
+        ? globalThis.String(object.entityId)
+        : isSet(object.entity_id)
+        ? globalThis.String(object.entity_id)
+        : "",
+      acsUrls: globalThis.Array.isArray(object?.acsUrls)
+        ? object.acsUrls.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.acs_urls)
+        ? object.acs_urls.map((e: any) => globalThis.String(e))
+        : [],
+      nameIdFormat: isSet(object.nameIdFormat)
+        ? samlNameIdFormatFromJSON(object.nameIdFormat)
+        : isSet(object.name_id_format)
+        ? samlNameIdFormatFromJSON(object.name_id_format)
+        : 0,
+      attributes: globalThis.Array.isArray(object?.attributes)
+        ? object.attributes.map((e: any) => SamlAttribute.fromJSON(e))
+        : [],
+      spCertificate: isSet(object.spCertificate)
+        ? globalThis.String(object.spCertificate)
+        : isSet(object.sp_certificate)
+        ? globalThis.String(object.sp_certificate)
+        : undefined,
+    };
+  },
+
+  toJSON(message: SamlSettings): unknown {
+    const obj: any = {};
+    if (message.entityId !== "") {
+      obj.entityId = message.entityId;
+    }
+    if (message.acsUrls?.length) {
+      obj.acsUrls = message.acsUrls;
+    }
+    if (message.nameIdFormat !== 0) {
+      obj.nameIdFormat = samlNameIdFormatToJSON(message.nameIdFormat);
+    }
+    if (message.attributes?.length) {
+      obj.attributes = message.attributes.map((e) => SamlAttribute.toJSON(e));
+    }
+    if (message.spCertificate !== undefined) {
+      obj.spCertificate = message.spCertificate;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<SamlSettings>): SamlSettings {
+    return SamlSettings.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<SamlSettings>): SamlSettings {
+    const message = createBaseSamlSettings();
+    message.entityId = object.entityId ?? "";
+    message.acsUrls = object.acsUrls?.map((e) => e) || [];
+    message.nameIdFormat = object.nameIdFormat ?? 0;
+    message.attributes = object.attributes?.map((e) => SamlAttribute.fromPartial(e)) || [];
+    message.spCertificate = object.spCertificate ?? undefined;
+    return message;
+  },
+};
+
 function createBaseApplication(): Application {
   return {
     id: "",
@@ -1114,6 +1495,7 @@ function createBaseApplication(): Application {
     launchUrl: undefined,
     oidc: undefined,
     proxy: undefined,
+    saml: undefined,
     createdAt: undefined,
     updatedAt: undefined,
   };
@@ -1138,6 +1520,9 @@ export const Application: MessageFns<Application> = {
     }
     if (message.proxy !== undefined) {
       ProxySettings.encode(message.proxy, writer.uint32(66).fork()).join();
+    }
+    if (message.saml !== undefined) {
+      SamlSettings.encode(message.saml, writer.uint32(74).fork()).join();
     }
     if (message.createdAt !== undefined) {
       Timestamp.encode(toTimestamp(message.createdAt), writer.uint32(50).fork()).join();
@@ -1203,6 +1588,14 @@ export const Application: MessageFns<Application> = {
           message.proxy = ProxySettings.decode(reader, reader.uint32());
           continue;
         }
+        case 9: {
+          if (tag !== 74) {
+            break;
+          }
+
+          message.saml = SamlSettings.decode(reader, reader.uint32());
+          continue;
+        }
         case 6: {
           if (tag !== 50) {
             break;
@@ -1244,6 +1637,7 @@ export const Application: MessageFns<Application> = {
         : undefined,
       oidc: isSet(object.oidc) ? OidcClient.fromJSON(object.oidc) : undefined,
       proxy: isSet(object.proxy) ? ProxySettings.fromJSON(object.proxy) : undefined,
+      saml: isSet(object.saml) ? SamlSettings.fromJSON(object.saml) : undefined,
       createdAt: isSet(object.createdAt)
         ? fromJsonTimestamp(object.createdAt)
         : isSet(object.created_at)
@@ -1277,6 +1671,9 @@ export const Application: MessageFns<Application> = {
     if (message.proxy !== undefined) {
       obj.proxy = ProxySettings.toJSON(message.proxy);
     }
+    if (message.saml !== undefined) {
+      obj.saml = SamlSettings.toJSON(message.saml);
+    }
     if (message.createdAt !== undefined) {
       obj.createdAt = message.createdAt.toISOString();
     }
@@ -1301,6 +1698,9 @@ export const Application: MessageFns<Application> = {
     message.proxy = (object.proxy !== undefined && object.proxy !== null)
       ? ProxySettings.fromPartial(object.proxy)
       : undefined;
+    message.saml = (object.saml !== undefined && object.saml !== null)
+      ? SamlSettings.fromPartial(object.saml)
+      : undefined;
     message.createdAt = object.createdAt ?? undefined;
     message.updatedAt = object.updatedAt ?? undefined;
     return message;
@@ -1308,7 +1708,15 @@ export const Application: MessageFns<Application> = {
 };
 
 function createBaseCreateApplicationRequest(): CreateApplicationRequest {
-  return { name: "", iconUrl: undefined, launchUrl: undefined, clientType: 0, oidc: undefined, proxy: undefined };
+  return {
+    name: "",
+    iconUrl: undefined,
+    launchUrl: undefined,
+    clientType: 0,
+    oidc: undefined,
+    proxy: undefined,
+    saml: undefined,
+  };
 }
 
 export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
@@ -1330,6 +1738,9 @@ export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
     }
     if (message.proxy !== undefined) {
       ProxySettings.encode(message.proxy, writer.uint32(50).fork()).join();
+    }
+    if (message.saml !== undefined) {
+      SamlSettings.encode(message.saml, writer.uint32(58).fork()).join();
     }
     return writer;
   },
@@ -1389,6 +1800,14 @@ export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
           message.proxy = ProxySettings.decode(reader, reader.uint32());
           continue;
         }
+        case 7: {
+          if (tag !== 58) {
+            break;
+          }
+
+          message.saml = SamlSettings.decode(reader, reader.uint32());
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1418,6 +1837,7 @@ export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
         : 0,
       oidc: isSet(object.oidc) ? OidcClientSettings.fromJSON(object.oidc) : undefined,
       proxy: isSet(object.proxy) ? ProxySettings.fromJSON(object.proxy) : undefined,
+      saml: isSet(object.saml) ? SamlSettings.fromJSON(object.saml) : undefined,
     };
   },
 
@@ -1441,6 +1861,9 @@ export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
     if (message.proxy !== undefined) {
       obj.proxy = ProxySettings.toJSON(message.proxy);
     }
+    if (message.saml !== undefined) {
+      obj.saml = SamlSettings.toJSON(message.saml);
+    }
     return obj;
   },
 
@@ -1458,6 +1881,9 @@ export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
       : undefined;
     message.proxy = (object.proxy !== undefined && object.proxy !== null)
       ? ProxySettings.fromPartial(object.proxy)
+      : undefined;
+    message.saml = (object.saml !== undefined && object.saml !== null)
+      ? SamlSettings.fromPartial(object.saml)
       : undefined;
     return message;
   },
@@ -1709,7 +2135,15 @@ export const ListApplicationsResponse: MessageFns<ListApplicationsResponse> = {
 };
 
 function createBaseUpdateApplicationRequest(): UpdateApplicationRequest {
-  return { id: "", name: "", iconUrl: undefined, launchUrl: undefined, oidc: undefined, proxy: undefined };
+  return {
+    id: "",
+    name: "",
+    iconUrl: undefined,
+    launchUrl: undefined,
+    oidc: undefined,
+    proxy: undefined,
+    saml: undefined,
+  };
 }
 
 export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
@@ -1731,6 +2165,9 @@ export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
     }
     if (message.proxy !== undefined) {
       ProxySettings.encode(message.proxy, writer.uint32(50).fork()).join();
+    }
+    if (message.saml !== undefined) {
+      SamlSettings.encode(message.saml, writer.uint32(58).fork()).join();
     }
     return writer;
   },
@@ -1790,6 +2227,14 @@ export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
           message.proxy = ProxySettings.decode(reader, reader.uint32());
           continue;
         }
+        case 7: {
+          if (tag !== 58) {
+            break;
+          }
+
+          message.saml = SamlSettings.decode(reader, reader.uint32());
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1815,6 +2260,7 @@ export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
         : undefined,
       oidc: isSet(object.oidc) ? OidcClientSettings.fromJSON(object.oidc) : undefined,
       proxy: isSet(object.proxy) ? ProxySettings.fromJSON(object.proxy) : undefined,
+      saml: isSet(object.saml) ? SamlSettings.fromJSON(object.saml) : undefined,
     };
   },
 
@@ -1838,6 +2284,9 @@ export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
     if (message.proxy !== undefined) {
       obj.proxy = ProxySettings.toJSON(message.proxy);
     }
+    if (message.saml !== undefined) {
+      obj.saml = SamlSettings.toJSON(message.saml);
+    }
     return obj;
   },
 
@@ -1856,6 +2305,67 @@ export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
     message.proxy = (object.proxy !== undefined && object.proxy !== null)
       ? ProxySettings.fromPartial(object.proxy)
       : undefined;
+    message.saml = (object.saml !== undefined && object.saml !== null)
+      ? SamlSettings.fromPartial(object.saml)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseImportSamlMetadataRequest(): ImportSamlMetadataRequest {
+  return { xml: "" };
+}
+
+export const ImportSamlMetadataRequest: MessageFns<ImportSamlMetadataRequest> = {
+  encode(message: ImportSamlMetadataRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.xml !== "") {
+      writer.uint32(10).string(message.xml);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ImportSamlMetadataRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseImportSamlMetadataRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.xml = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ImportSamlMetadataRequest {
+    return { xml: isSet(object.xml) ? globalThis.String(object.xml) : "" };
+  },
+
+  toJSON(message: ImportSamlMetadataRequest): unknown {
+    const obj: any = {};
+    if (message.xml !== "") {
+      obj.xml = message.xml;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<ImportSamlMetadataRequest>): ImportSamlMetadataRequest {
+    return ImportSamlMetadataRequest.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<ImportSamlMetadataRequest>): ImportSamlMetadataRequest {
+    const message = createBaseImportSamlMetadataRequest();
+    message.xml = object.xml ?? "";
     return message;
   },
 };
@@ -2181,6 +2691,9 @@ function createBaseProviderInfo(): ProviderInfo {
     endSessionEndpoint: "",
     forwardAuthEndpoint: "",
     forwardAuthNginxEndpoint: "",
+    samlEntityId: "",
+    samlMetadataUrl: "",
+    samlSsoUrl: "",
   };
 }
 
@@ -2212,6 +2725,15 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     }
     if (message.forwardAuthNginxEndpoint !== "") {
       writer.uint32(74).string(message.forwardAuthNginxEndpoint);
+    }
+    if (message.samlEntityId !== "") {
+      writer.uint32(82).string(message.samlEntityId);
+    }
+    if (message.samlMetadataUrl !== "") {
+      writer.uint32(90).string(message.samlMetadataUrl);
+    }
+    if (message.samlSsoUrl !== "") {
+      writer.uint32(98).string(message.samlSsoUrl);
     }
     return writer;
   },
@@ -2295,6 +2817,30 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
           message.forwardAuthNginxEndpoint = reader.string();
           continue;
         }
+        case 10: {
+          if (tag !== 82) {
+            break;
+          }
+
+          message.samlEntityId = reader.string();
+          continue;
+        }
+        case 11: {
+          if (tag !== 90) {
+            break;
+          }
+
+          message.samlMetadataUrl = reader.string();
+          continue;
+        }
+        case 12: {
+          if (tag !== 98) {
+            break;
+          }
+
+          message.samlSsoUrl = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2347,6 +2893,21 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
         : isSet(object.forward_auth_nginx_endpoint)
         ? globalThis.String(object.forward_auth_nginx_endpoint)
         : "",
+      samlEntityId: isSet(object.samlEntityId)
+        ? globalThis.String(object.samlEntityId)
+        : isSet(object.saml_entity_id)
+        ? globalThis.String(object.saml_entity_id)
+        : "",
+      samlMetadataUrl: isSet(object.samlMetadataUrl)
+        ? globalThis.String(object.samlMetadataUrl)
+        : isSet(object.saml_metadata_url)
+        ? globalThis.String(object.saml_metadata_url)
+        : "",
+      samlSsoUrl: isSet(object.samlSsoUrl)
+        ? globalThis.String(object.samlSsoUrl)
+        : isSet(object.saml_sso_url)
+        ? globalThis.String(object.saml_sso_url)
+        : "",
     };
   },
 
@@ -2379,6 +2940,15 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     if (message.forwardAuthNginxEndpoint !== "") {
       obj.forwardAuthNginxEndpoint = message.forwardAuthNginxEndpoint;
     }
+    if (message.samlEntityId !== "") {
+      obj.samlEntityId = message.samlEntityId;
+    }
+    if (message.samlMetadataUrl !== "") {
+      obj.samlMetadataUrl = message.samlMetadataUrl;
+    }
+    if (message.samlSsoUrl !== "") {
+      obj.samlSsoUrl = message.samlSsoUrl;
+    }
     return obj;
   },
 
@@ -2396,14 +2966,17 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     message.endSessionEndpoint = object.endSessionEndpoint ?? "";
     message.forwardAuthEndpoint = object.forwardAuthEndpoint ?? "";
     message.forwardAuthNginxEndpoint = object.forwardAuthNginxEndpoint ?? "";
+    message.samlEntityId = object.samlEntityId ?? "";
+    message.samlMetadataUrl = object.samlMetadataUrl ?? "";
+    message.samlSsoUrl = object.samlSsoUrl ?? "";
     return message;
   },
 };
 
 /**
- * The applications members sign in to: OIDC clients, and applications a
- * reverse proxy protects with forward-auth. Reads need
- * `connection.applications.read`; changes need
+ * The applications members sign in to: OIDC clients, applications a
+ * reverse proxy protects with forward-auth, and SAML 2.0 service providers.
+ * Reads need `connection.applications.read`; changes need
  * `connection.applications.write`. IDs are UUID strings; an application's
  * ID is also its OIDC `client_id`.
  *
@@ -2482,6 +3055,20 @@ export const ApplicationServiceDefinition = {
       responseStream: false,
       options: {},
     },
+    /**
+     * Read an SP metadata document (at most 256 KiB, one entity) into
+     * settings to review; nothing is stored. Needs
+     * `connection.applications.write`. Only the default HTTP-POST assertion
+     * consumer service is taken; `attributes` is empty.
+     */
+    importSamlMetadata: {
+      name: "ImportSamlMetadata",
+      requestType: ImportSamlMetadataRequest as typeof ImportSamlMetadataRequest,
+      requestStream: false,
+      responseType: SamlSettings as typeof SamlSettings,
+      responseStream: false,
+      options: {},
+    },
   },
 } as const;
 
@@ -2524,6 +3111,16 @@ export interface ApplicationServiceImplementation<CallContextExt = {}> {
     request: GetProviderInfoRequest,
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<ProviderInfo>>;
+  /**
+   * Read an SP metadata document (at most 256 KiB, one entity) into
+   * settings to review; nothing is stored. Needs
+   * `connection.applications.write`. Only the default HTTP-POST assertion
+   * consumer service is taken; `attributes` is empty.
+   */
+  importSamlMetadata(
+    request: ImportSamlMetadataRequest,
+    context: CallContext & CallContextExt,
+  ): Promise<DeepPartial<SamlSettings>>;
 }
 
 export interface ApplicationServiceClient<CallOptionsExt = {}> {
@@ -2565,6 +3162,16 @@ export interface ApplicationServiceClient<CallOptionsExt = {}> {
     request: DeepPartial<GetProviderInfoRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<ProviderInfo>;
+  /**
+   * Read an SP metadata document (at most 256 KiB, one entity) into
+   * settings to review; nothing is stored. Needs
+   * `connection.applications.write`. Only the default HTTP-POST assertion
+   * consumer service is taken; `attributes` is empty.
+   */
+  importSamlMetadata(
+    request: DeepPartial<ImportSamlMetadataRequest>,
+    options?: CallOptions & CallOptionsExt,
+  ): Promise<SamlSettings>;
 }
 
 type Builtin = Date | Function | Uint8Array | string | number | boolean | bigint | undefined;

@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"application_id\" AS \"application_id: ApplicationId\", \"name\",\n                \"name_format\" AS \"name_format: AttributeNameFormat\",\n                \"source\" AS \"source: ClaimSource\"\n            FROM \"connection\".\"saml_attribute\"\n            WHERE \"application_id\" = ANY($1)\n            ORDER BY \"application_id\", \"name\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "application_id: ApplicationId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_attribute",
+            "name": "application_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_attribute",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name_format: AttributeNameFormat",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_attribute",
+            "name": "name_format"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "source: ClaimSource",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_attribute",
+            "name": "source"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "848b9e62a0e5f7854319c25fea6851876586dd99a258f9376390870f765be946"
+}

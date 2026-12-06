@@ -27,6 +27,8 @@ text_enum! {
         /// A reverse proxy asks the forward-auth endpoint about each
         /// request to the application's hosts.
         Proxy = "proxy",
+        /// A SAML 2.0 service provider.
+        Saml = "saml",
     }
 }
 

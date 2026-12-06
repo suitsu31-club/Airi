@@ -7,9 +7,9 @@
 //!   the endpoints, listing only what is implemented.
 
 use crate::config::{ApplicationConnectionConfig, Issuer};
-use crate::entities::redis::document::{
-    CachedDocument, DISCOVERY_DOCUMENT, DOCUMENTS, JWKS_DOCUMENT,
-};
+use crate::entities::redis::document::{DISCOVERY_DOCUMENT, JWKS_DOCUMENT};
+use crate::services::cached_document;
+use crate::services::saml::{SAML_METADATA_PATH, SAML_SSO_PATH};
 use crate::services::signing_key::{PublishedSigningKeys, SigningKeyService};
 use crate::services::spec::SUPPORTED_SCOPES;
 use crate::utils::signing_key::ALGORITHM;
@@ -40,22 +40,6 @@ impl OidcMetadataService {
             redis,
             keys,
         }
-    }
-
-    /// The cached document `name`, or `render`'s, cached.
-    async fn cached(
-        &self,
-        name: &str,
-        render: impl Future<Output = Result<String, Error>>,
-    ) -> Result<String, Error> {
-        if let Some(cached) = self.redis.process(DOCUMENTS.get(name)).await? {
-            return Ok(cached.json);
-        }
-        let json = render.await?;
-        self.redis
-            .process(DOCUMENTS.put(name, CachedDocument { json: json.clone() }))
-            .await?;
-        Ok(json)
     }
 }
 
@@ -99,6 +83,11 @@ pub struct ProviderEndpoints {
     pub scopes_supported: Vec<String>,
     pub forward_auth_endpoint: String,
     pub forward_auth_nginx_endpoint: String,
+    /// The SAML IdP's entity ID: also its metadata URL.
+    pub saml_entity_id: String,
+    pub saml_metadata_url: String,
+    /// Where SAML service providers send authentication requests.
+    pub saml_sso_url: String,
 }
 
 /// The endpoints of the provider whose issuer is `issuer`.
@@ -113,6 +102,9 @@ pub fn provider_endpoints(issuer: &Issuer) -> ProviderEndpoints {
         scopes_supported: SUPPORTED_SCOPES.iter().map(|s| (*s).to_owned()).collect(),
         forward_auth_endpoint: issuer.endpoint(FORWARD_AUTH_PATH),
         forward_auth_nginx_endpoint: issuer.endpoint(FORWARD_AUTH_NGINX_PATH),
+        saml_entity_id: issuer.endpoint(SAML_METADATA_PATH),
+        saml_metadata_url: issuer.endpoint(SAML_METADATA_PATH),
+        saml_sso_url: issuer.endpoint(SAML_SSO_PATH),
     }
 }
 
@@ -163,7 +155,7 @@ impl Processor<RenderJwks> for OidcMetadataService {
 
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, _: RenderJwks) -> Result<String, Error> {
-        self.cached(JWKS_DOCUMENT, async {
+        cached_document(&self.redis, JWKS_DOCUMENT, async {
             let keys = self.keys.process(PublishedSigningKeys).await?;
             Ok(serde_json::to_string(&json!({ "keys": keys })).map_err(SerializeError::from)?)
         })
@@ -177,7 +169,7 @@ impl Processor<RenderDiscovery> for OidcMetadataService {
 
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, _: RenderDiscovery) -> Result<String, Error> {
-        self.cached(DISCOVERY_DOCUMENT, async {
+        cached_document(&self.redis, DISCOVERY_DOCUMENT, async {
             let config = self
                 .config
                 .process(LoadConfig::<ApplicationConnectionConfig>::new())
@@ -250,6 +242,15 @@ mod tests {
         assert_eq!(
             document["scopes_supported"],
             json!(endpoints.scopes_supported)
+        );
+        assert_eq!(
+            endpoints.saml_metadata_url,
+            "https://id.example.com/oidc/saml/metadata"
+        );
+        assert_eq!(endpoints.saml_entity_id, endpoints.saml_metadata_url);
+        assert_eq!(
+            endpoints.saml_sso_url,
+            "https://id.example.com/oidc/saml/sso"
         );
     }
 }

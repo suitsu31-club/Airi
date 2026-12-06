@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"connection\".\"saml_certificate\"\n            SET \"state\" = 'retired', \"private_key\" = NULL, \"retired_at\" = $1\n            WHERE \"state\" = 'active'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "84f8ffaa9fdcf15e0c9aa43e08d3a30e9b42441598cdfb7f4865a7a8a3236822"
+}

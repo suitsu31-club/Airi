@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package app.connection.api;
+
+import "google/protobuf/timestamp.proto";
+
+// The certificates (RSA-2048, RSA-SHA256, self-signed) SAML assertions are
+// signed with, published in the IdP metadata. Listing needs
+// `connection.signing_keys.read`; rotating needs
+// `connection.signing_keys.write`. IDs are UUID strings. A rotation has two
+// steps, because service providers seldom re-read the metadata: start it
+// (the next certificate is published beside the active one), update the
+// service providers, then activate it (the old one is retired).
+service SamlCertificateService {
+  // Every certificate, newest first. Creates the first one if there is none.
+  rpc ListSamlCertificates(ListSamlCertificatesRequest) returns (ListSamlCertificatesResponse);
+  // Create a pending certificate unless there is one, and return it.
+  rpc StartSamlCertificateRotation(StartSamlCertificateRotationRequest) returns (SamlCertificate);
+  // Make pending certificate `id` the active one and retire the active one.
+  // NOT_FOUND unless `id` is pending.
+  rpc ActivateSamlCertificate(ActivateSamlCertificateRequest) returns (SamlCertificate);
+  // Delete pending certificate `id`. NOT_FOUND unless `id` is pending.
+  rpc CancelSamlCertificateRotation(CancelSamlCertificateRotationRequest) returns (CancelSamlCertificateRotationResponse);
+}
+
+enum SamlCertificateState {
+  SAML_CERTIFICATE_STATE_UNSPECIFIED = 0;
+  // Published, not signing yet.
+  SAML_CERTIFICATE_STATE_PENDING = 1;
+  // Signs; published.
+  SAML_CERTIFICATE_STATE_ACTIVE = 2;
+  // Unpublished; its private key is erased.
+  SAML_CERTIFICATE_STATE_RETIRED = 3;
+}
+
+message SamlCertificate {
+  string id = 1;
+  SamlCertificateState state = 2;
+  string certificate_pem = 3;
+  // SHA-256 of the DER, as colon-separated uppercase hex.
+  string sha256_fingerprint = 4;
+  google.protobuf.Timestamp not_after = 5;
+  google.protobuf.Timestamp created_at = 6;
+  // Unset while pending.
+  optional google.protobuf.Timestamp activated_at = 7;
+  optional google.protobuf.Timestamp retired_at = 8;
+}
+
+message ListSamlCertificatesRequest {}
+message ListSamlCertificatesResponse { repeated SamlCertificate certificates = 1; }
+message StartSamlCertificateRotationRequest {}
+message ActivateSamlCertificateRequest { string id = 1; }
+message CancelSamlCertificateRotationRequest { string id = 1; }
+message CancelSamlCertificateRotationResponse {}

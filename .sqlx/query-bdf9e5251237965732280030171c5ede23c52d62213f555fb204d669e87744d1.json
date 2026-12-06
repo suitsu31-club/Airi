@@ -1,0 +1,110 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"id\", \"state\" AS \"state: SamlCertificateState\", \"private_key\", \"certificate\",\n                \"not_after\", \"created_at\", \"activated_at\", \"retired_at\"\n            FROM \"connection\".\"saml_certificate\"\n            ORDER BY \"created_at\" DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_certificate",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "state: SamlCertificateState",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_certificate",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "private_key",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_certificate",
+            "name": "private_key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "certificate",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_certificate",
+            "name": "certificate"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "not_after",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_certificate",
+            "name": "not_after"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_certificate",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "activated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_certificate",
+            "name": "activated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "retired_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.saml_certificate",
+            "name": "retired_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "bdf9e5251237965732280030171c5ede23c52d62213f555fb204d669e87744d1"
+}

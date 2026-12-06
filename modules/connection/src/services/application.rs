@@ -1,6 +1,7 @@
 //! `ApplicationService`: the registry of applications, with the settings of
-//! the protocol each speaks: an OIDC client, or the hosts a reverse proxy
-//! protects (forward-auth).
+//! the protocol each speaks: an OIDC client, the hosts a reverse proxy
+//! protects (forward-auth), or a SAML 2.0 service provider and the
+//! attributes released to it.
 //!
 //! An application is created with its protocol settings, its first client
 //! secret (confidential OIDC clients only) and its access rule in
@@ -26,11 +27,19 @@ use crate::entities::db::oidc_client::{
 use crate::entities::db::proxy_host::{
     DeleteProxyHostsOf, InsertProxyHost, ProxyHostEntity, ProxyHostsOf,
 };
+use crate::entities::db::saml_attribute::{
+    DeleteSamlAttributesOf, InsertSamlAttribute, SamlAttributeEntity, SamlAttributesOf,
+};
+use crate::entities::db::saml_service_provider::{
+    FindSamlServiceProvider, InsertSamlServiceProvider, SamlServiceProviderEntity,
+    SamlServiceProvidersOf, UpdateSamlServiceProvider,
+};
 use crate::events::application::{ApplicationCreated, ApplicationDeleted, ApplicationUpdated};
 use crate::permissions::{ReadApplications, WriteApplications};
 use crate::services::oidc_metadata::{ProviderEndpoints, provider_endpoints};
+use crate::services::saml::{ImportedServiceProvider, import_sp_metadata};
 use crate::services::spec::{
-    ApplicationSpec, CheckedOidcClient, CheckedProtocol, CheckedSpec, check_spec,
+    ApplicationSpec, CheckedOidcClient, CheckedProtocol, CheckedSaml, CheckedSpec, check_spec,
 };
 use crate::services::{application_resource, bail, now_utc, try_run};
 use crate::utils::token::{self, CLIENT_SECRET_PREFIX, TokenHash};
@@ -101,6 +110,11 @@ pub enum ProtocolView {
         /// The hosts a reverse proxy protects for it, sorted.
         hosts: Vec<String>,
     },
+    Saml {
+        provider: SamlServiceProviderEntity,
+        /// The attributes released to it, sorted by name.
+        attributes: Vec<SamlAttributeEntity>,
+    },
 }
 
 /// An application just registered, and its first client secret
@@ -113,7 +127,8 @@ pub struct CreatedApplication {
 
 /// Register an application, and an access rule admitting only the caller.
 /// `InvalidInput` if `spec` breaks a rule of [`check_spec`] (an OIDC client
-/// needs `client_type`), or lists a host another application protects.
+/// needs `client_type`), or lists a host or SAML entity ID another
+/// application has.
 pub struct CreateApplication {
     pub guard: WriteApplicationsGuard,
     /// The type of the OIDC client; ignored for other protocols.
@@ -140,8 +155,8 @@ pub struct GetProviderInfo {
 
 /// Replace an application's settings; its protocol and client type stay.
 /// `InvalidInput` if `spec` is of another protocol, breaks a rule of
-/// [`check_spec`] or lists a host another application protects;
-/// `NotFound` if it doesn't exist.
+/// [`check_spec`] or lists a host or SAML entity ID another application
+/// has; `NotFound` if it doesn't exist.
 pub struct UpdateApplication {
     pub guard: WriteApplicationsGuard,
     pub id: ApplicationId,
@@ -155,12 +170,46 @@ pub struct DeleteApplication {
     pub id: ApplicationId,
 }
 
-/// A host taken by another application is bad input.
-fn host_error(error: sqlx::Error) -> Error {
+/// Read an SP metadata document into SAML settings to review
+/// ([`import_sp_metadata`]); nothing is stored. `InvalidInput` if it can't
+/// be read.
+pub struct ImportSamlMetadata {
+    pub guard: WriteApplicationsGuard,
+    pub xml: String,
+}
+
+/// A host or SAML entity ID another application has is bad input.
+fn taken_error(error: sqlx::Error) -> Error {
     match &error {
         sqlx::Error::Database(db) if db.is_unique_violation() => Error::InvalidInput,
         _ => Error::Database(error),
     }
+}
+
+/// The service provider and attribute rows of application
+/// `application_id` with `checked` settings.
+fn saml_rows(
+    application_id: ApplicationId,
+    checked: CheckedSaml,
+) -> (SamlServiceProviderEntity, Vec<SamlAttributeEntity>) {
+    let attributes = checked
+        .attributes
+        .into_iter()
+        .map(|attribute| SamlAttributeEntity {
+            application_id,
+            name: attribute.name,
+            name_format: attribute.name_format,
+            source: attribute.source,
+        })
+        .collect();
+    let provider = SamlServiceProviderEntity {
+        application_id,
+        entity_id: checked.entity_id,
+        acs_urls: checked.acs_urls,
+        name_id_format: checked.name_id_format,
+        sp_certificate: checked.sp_certificate,
+    };
+    (provider, attributes)
 }
 
 /// The OIDC client row of application `application_id` with `checked`
@@ -249,6 +298,8 @@ tx_effect! {
         write OidcClientEntity,
         write ClientSecretEntity,
         write ProxyHostEntity,
+        write SamlServiceProviderEntity,
+        write SamlAttributeEntity,
     }
 }
 
@@ -274,6 +325,7 @@ impl TxFlow for CreateApplicationFlow {
         let protocol = match &spec.protocol {
             CheckedProtocol::Oidc(_) => Protocol::Oidc,
             CheckedProtocol::Proxy(_) => Protocol::Proxy,
+            CheckedProtocol::Saml(_) => Protocol::Saml,
         };
         let application = try_run!(
             tx,
@@ -321,11 +373,32 @@ impl TxFlow for CreateApplicationFlow {
                         .await;
                     tx = next;
                     if let Err(error) = result {
-                        bail!(tx, host_error(error));
+                        bail!(tx, taken_error(error));
                     }
                 }
                 ProtocolView::Proxy {
                     hosts: checked.hosts,
+                }
+            }
+            CheckedProtocol::Saml(checked) => {
+                let (provider, attributes) = saml_rows(new.id, checked);
+                let (next, result) = tx.run(InsertSamlServiceProvider { provider }).await;
+                tx = next;
+                let provider = match result {
+                    Ok(provider) => provider,
+                    Err(error) => bail!(tx, taken_error(error)),
+                };
+                for attribute in &attributes {
+                    try_run!(
+                        tx,
+                        InsertSamlAttribute {
+                            attribute: attribute.clone(),
+                        }
+                    );
+                }
+                ProtocolView::Saml {
+                    provider,
+                    attributes,
                 }
             }
         };
@@ -423,6 +496,25 @@ impl Processor<GetApplication> for ApplicationService {
             Protocol::Proxy => ProtocolView::Proxy {
                 hosts: self.hosts(input.id).await?,
             },
+            Protocol::Saml => {
+                let provider = self
+                    .db
+                    .process(FindSamlServiceProvider {
+                        application_id: input.id,
+                    })
+                    .await?
+                    .ok_or(Error::NotFound)?;
+                let attributes = self
+                    .db
+                    .process(SamlAttributesOf {
+                        application_ids: vec![input.id.0],
+                    })
+                    .await?;
+                ProtocolView::Saml {
+                    provider,
+                    attributes,
+                }
+            }
         };
         Ok(ApplicationView {
             application,
@@ -464,6 +556,26 @@ impl Processor<ListApplications> for ApplicationService {
         {
             hosts.entry(row.application_id).or_default().push(row.host);
         }
+        let saml_ids = ids_of(Protocol::Saml);
+        let mut providers: HashMap<ApplicationId, SamlServiceProviderEntity> = self
+            .db
+            .process(SamlServiceProvidersOf {
+                application_ids: saml_ids.clone(),
+            })
+            .await?
+            .into_iter()
+            .map(|provider| (provider.application_id, provider))
+            .collect();
+        let mut attributes: HashMap<ApplicationId, Vec<SamlAttributeEntity>> = HashMap::new();
+        for row in self
+            .db
+            .process(SamlAttributesOf {
+                application_ids: saml_ids,
+            })
+            .await?
+        {
+            attributes.entry(row.application_id).or_default().push(row);
+        }
         Ok(applications
             .into_iter()
             .filter_map(|application| {
@@ -474,6 +586,10 @@ impl Processor<ListApplications> for ApplicationService {
                     },
                     Protocol::Proxy => ProtocolView::Proxy {
                         hosts: hosts.remove(&application.id).unwrap_or_default(),
+                    },
+                    Protocol::Saml => ProtocolView::Saml {
+                        provider: providers.remove(&application.id)?,
+                        attributes: attributes.remove(&application.id).unwrap_or_default(),
                     },
                 };
                 Some(ApplicationView {
@@ -516,6 +632,8 @@ tx_effect! {
         write ApplicationEntity,
         write OidcClientEntity,
         write ProxyHostEntity,
+        write SamlServiceProviderEntity,
+        write SamlAttributeEntity,
     }
 }
 
@@ -594,11 +712,47 @@ impl TxFlow for UpdateApplicationFlow {
                         .await;
                     tx = next;
                     if let Err(error) = result {
-                        bail!(tx, host_error(error));
+                        bail!(tx, taken_error(error));
                     }
                 }
                 ProtocolView::Proxy {
                     hosts: checked.hosts,
+                }
+            }
+            CheckedProtocol::Saml(checked) => {
+                let (provider, attributes) = saml_rows(changed.id, checked);
+                let (next, result) = tx
+                    .run(UpdateSamlServiceProvider {
+                        application_id: changed.id,
+                        entity_id: provider.entity_id,
+                        acs_urls: provider.acs_urls,
+                        name_id_format: provider.name_id_format,
+                        sp_certificate: provider.sp_certificate,
+                    })
+                    .await;
+                tx = next;
+                let provider = match result {
+                    Ok(Some(provider)) => provider,
+                    Ok(None) => bail!(tx, Error::NotFound),
+                    Err(error) => bail!(tx, taken_error(error)),
+                };
+                try_run!(
+                    tx,
+                    DeleteSamlAttributesOf {
+                        application_id: changed.id,
+                    }
+                );
+                for attribute in &attributes {
+                    try_run!(
+                        tx,
+                        InsertSamlAttribute {
+                            attribute: attribute.clone(),
+                        }
+                    );
+                }
+                ProtocolView::Saml {
+                    provider,
+                    attributes,
                 }
             }
         };
@@ -643,7 +797,7 @@ impl Processor<UpdateApplication> for ApplicationService {
                     .ok_or(Error::NotFound)?
                     .client_type,
             ),
-            Protocol::Proxy => None,
+            Protocol::Proxy | Protocol::Saml => None,
         };
         let spec = self.checked(input.spec, client_type).await?;
         let now = now_utc()?;
@@ -700,5 +854,15 @@ impl Processor<DeleteApplication> for ApplicationService {
             })
             .await?;
         Ok(())
+    }
+}
+
+impl Processor<ImportSamlMetadata> for ApplicationService {
+    type Output = ImportedServiceProvider;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(&self, input: ImportSamlMetadata) -> Result<ImportedServiceProvider, Error> {
+        import_sp_metadata(&input.xml)
     }
 }

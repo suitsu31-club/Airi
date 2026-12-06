@@ -49,6 +49,8 @@ use connection::services::forward_auth::ForwardAuthService;
 use connection::services::logout::LogoutService;
 use connection::services::oidc_metadata::OidcMetadataService;
 use connection::services::portal::PortalService;
+use connection::services::saml::SamlMetadataService;
+use connection::services::saml_certificate::SamlCertificateService;
 use connection::services::signing_key::SigningKeyService;
 use connection::services::token::TokenService;
 use connection::services::webhook::WebhookService;
@@ -148,6 +150,8 @@ pub type Services = registry![
     PortalService,
     AuthorizationService,
     AuthorizationCodeService,
+    SamlMetadataService,
+    SamlCertificateService,
     OidcMetadataService,
     SigningKeyService,
     ClientSecretService,
@@ -471,6 +475,19 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<ConfigLoader, _>().clone(),
             s.provide::<RedisDb<ReadWrite>, _>().clone(),
             s.provide::<SigningKeyService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        SamlCertificateService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        SamlMetadataService::new(
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<SamlCertificateService, _>().clone(),
         )
     })
     .compose_subservice(|s| {
