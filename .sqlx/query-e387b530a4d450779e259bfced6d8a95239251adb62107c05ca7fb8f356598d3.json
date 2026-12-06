@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                \"token_hash\" AS \"token_hash: TokenHash\", \"grant_id\" AS \"grant_id: TokenGrantId\",\n                \"scopes\", \"issued_at\", \"expires_at\"\n            FROM \"connection\".\"access_token\"\n            WHERE \"token_hash\" = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "token_hash: TokenHash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "connection.access_token",
+            "name": "token_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "grant_id: TokenGrantId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.access_token",
+            "name": "grant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scopes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "connection.access_token",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "issued_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.access_token",
+            "name": "issued_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection.access_token",
+            "name": "expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e387b530a4d450779e259bfced6d8a95239251adb62107c05ca7fb8f356598d3"
+}

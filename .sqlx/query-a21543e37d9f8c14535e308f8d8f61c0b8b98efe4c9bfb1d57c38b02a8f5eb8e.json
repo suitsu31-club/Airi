@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO \"connection\".\"refresh_token\"\n                (\"token_hash\", \"grant_id\", \"issued_at\", \"expires_at\", \"used_at\")\n            VALUES ($1, $2, $3, $4, $5)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Timestamp",
+        "Timestamp",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a21543e37d9f8c14535e308f8d8f61c0b8b98efe4c9bfb1d57c38b02a8f5eb8e"
+}

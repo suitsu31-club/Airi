@@ -71,6 +71,12 @@ pub const DISCOVERY_PATH: &str = "/.well-known/openid-configuration";
 pub const JWKS_PATH: &str = "/jwks";
 /// The authorization endpoint's path under the issuer.
 pub const AUTHORIZE_PATH: &str = "/authorize";
+/// The token endpoint's path under the issuer.
+pub const TOKEN_PATH: &str = "/token";
+/// The revocation endpoint's path under the issuer.
+pub const REVOKE_PATH: &str = "/revoke";
+/// The introspection endpoint's path under the issuer.
+pub const INTROSPECT_PATH: &str = "/introspect";
 
 /// Where relying parties find this provider, as an administrator configures
 /// them.
@@ -101,11 +107,22 @@ pub fn discovery_document(issuer: &Issuer) -> serde_json::Value {
     json!({
         "issuer": endpoints.issuer,
         "authorization_endpoint": endpoints.authorization_endpoint,
+        "token_endpoint": issuer.endpoint(TOKEN_PATH),
+        "revocation_endpoint": issuer.endpoint(REVOKE_PATH),
+        "introspection_endpoint": issuer.endpoint(INTROSPECT_PATH),
         "jwks_uri": endpoints.jwks_uri,
         "response_types_supported": ["code"],
         "response_modes_supported": ["query"],
         "scopes_supported": endpoints.scopes_supported,
         "code_challenge_methods_supported": ["S256"],
+        "grant_types_supported": ["authorization_code", "refresh_token", "client_credentials"],
+        "token_endpoint_auth_methods_supported":
+            ["client_secret_basic", "client_secret_post", "none"],
+        "revocation_endpoint_auth_methods_supported":
+            ["client_secret_basic", "client_secret_post", "none"],
+        "introspection_endpoint_auth_methods_supported":
+            ["client_secret_basic", "client_secret_post"],
+        "subject_types_supported": ["public"],
         "id_token_signing_alg_values_supported": [ALGORITHM],
         "authorization_response_iss_parameter_supported": true,
         "request_parameter_supported": false,
@@ -176,7 +193,10 @@ mod tests {
                 assert!(url.starts_with(issuer.as_str()), "{name}");
             }
         }
-        assert!(document.get("token_endpoint").is_none());
+        assert_eq!(
+            document["token_endpoint"],
+            "https://id.example.com/oidc/token"
+        );
     }
 
     #[test]

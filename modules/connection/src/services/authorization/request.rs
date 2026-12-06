@@ -52,6 +52,11 @@ impl Params {
         }
     }
 
+    /// Whether any parameter was sent more than once.
+    pub fn has_repeats(&self) -> bool {
+        self.0.values().any(|values| values.len() > 1)
+    }
+
     fn present(&self, name: &str) -> bool {
         !self.values(name).is_empty()
     }
@@ -187,7 +192,7 @@ fn is_s256_challenge(challenge: &str) -> bool {
 /// `id_token_hint`, `display`, `ui_locales`, `claims_locales`, `acr_values`
 /// and `claims` are accepted and ignored.
 pub fn validate(params: &Params, client: &OidcClientEntity) -> Result<ValidRequest, ClientError> {
-    if params.0.values().any(|values| values.len() > 1) {
+    if params.has_repeats() {
         return Err(client_error(
             "invalid_request",
             "parameters must not repeat",

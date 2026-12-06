@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"connection\".\"token_grant\" WHERE \"expires_at\" <= $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "876431799fca49bce06df5118c6ee0e8ad082e2c3a9a0c4b81b69e3f21b3b4f0"
+}

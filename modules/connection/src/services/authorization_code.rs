@@ -1,12 +1,14 @@
 //! `AuthorizationCodeService`: the one-time codes `/authorize` hands the
-//! client, redeemed by the token endpoint (#35) with the PKCE verifier.
+//! client, redeemed by the token endpoint
+//! ([`TokenService`](crate::services::token::TokenService)) with the PKCE
+//! verifier.
 //!
 //! A code lives 60 seconds and is redeemed once. Redeeming spends it before
 //! anything else is checked (`SET NX` decides between concurrent
 //! redemptions), so a failed attempt burns it too. A code redeemed again is
-//! [`RedeemError::Reused`] with its `grant_id`: every token #35 issues
-//! carries the grant, and on reuse #35 revokes them (RFC 6749 §4.1.2). This
-//! service issues no tokens itself.
+//! [`RedeemError::Reused`] with its `grant_id`: every token the token
+//! endpoint issues carries the grant, and on reuse it revokes them (RFC 6749
+//! §4.1.2). This service issues no tokens itself.
 
 use crate::entities::db::application::ApplicationId;
 use crate::entities::redis::authorization::{CODES, ClaimCode, CodeState, FindSpentCode};
@@ -52,7 +54,7 @@ pub enum RedeemError {
     /// verifier's (`invalid_grant`).
     #[error("invalid code")]
     Invalid,
-    /// Redeemed before: revoke what `grant` issued.
+    /// Redeemed before: the token endpoint deletes the grant it issued.
     #[error("code reused")]
     Reused { grant: Uuid },
     #[error(transparent)]

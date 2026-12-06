@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM \"connection\".\"token_grant\"\n            WHERE \"member_id\" = $1 AND \"application_id\" = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e256641428709043ba50baf050bcb0e80ef58c456ce98a62363bdd45d66f81b4"
+}

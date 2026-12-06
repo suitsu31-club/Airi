@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"connection\".\"refresh_token\" SET \"used_at\" = $2 WHERE \"token_hash\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "372ca2516ab7a1d63db8cbecbc067c87fc0e6ff121d9e6fed47903cb0083e550"
+}
