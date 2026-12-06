@@ -7,7 +7,8 @@
 //! claims about members they release ([`claims`]); RP-initiated logout
 //! ([`logout`]) and back-channel logout ([`backchannel`]); forward-auth
 //! for reverse proxies ([`forward_auth`]); what a signed-in member sees of
-//! the applications ([`portal`]).
+//! the applications ([`portal`]); outbound lifecycle webhooks
+//! ([`webhook`]).
 
 pub mod application;
 pub mod authorization;
@@ -22,6 +23,7 @@ pub mod portal;
 pub mod signing_key;
 pub mod spec;
 pub mod token;
+pub mod webhook;
 
 use crate::entities::db::application::ApplicationId;
 use crate::utils::time::utc;

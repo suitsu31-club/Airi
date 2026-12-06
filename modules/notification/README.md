@@ -227,6 +227,7 @@ manage-tool config set @notification/email '{"sender": "noreply"}'
 | `membership.grant_expiring`       | `membership`'s `GrantExpiring`      | the member holding the grant; none for a group   | no        | email, inbox     |
 | `membership.join_request_submitted` | `membership`'s `JoinRequestSubmitted` | the active members who may approve it, except the member asking | no | email, inbox |
 | `membership.join_request_decided` | `membership`'s `JoinRequestDecided` | the member who asked to join                     | no        | email, inbox     |
+| `connection.webhook_endpoint_disabled` | `connection`'s `WebhookEndpointDisabled` | the active members who hold root or `connection.webhooks.write` | no | email, inbox |
 
 Whether a lockout tells the member at all, and how often, is `auth`'s
 setting (`@auth/fail_to_ban`: `notify_member`, `notify_interval_secs`).

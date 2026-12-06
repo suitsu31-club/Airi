@@ -1,20 +1,25 @@
-//! Apache Iggy events: what changed in the application registry, for other
-//! modules.
+//! Apache Iggy events: what changed in the application registry, and what
+//! happened to webhook endpoints, for other modules.
 //!
-//! One topic per application ([`application`]). Services publish after the
-//! transaction that made the change committed, so an event never announces
-//! a change that was rolled back.
+//! One topic per application ([`application`]) and one per webhook endpoint
+//! ([`webhook`]). Services publish after the transaction that made the
+//! change committed, so an event never announces a change that was rolled
+//! back.
 //!
 //! wakuwaku does not create the stream or the main topic: list every topic in
 //! [`TOPICS`], and `manage-tool iggy provision` creates it.
 
 pub mod application;
 pub mod audit;
+pub mod webhook;
 
 use base::events::TopicSpec;
 
 /// Every topic of this module, provisioned by `manage-tool`.
-pub const TOPICS: &[TopicSpec] = &[TopicSpec::of::<application::ApplicationKey>(3)];
+pub const TOPICS: &[TopicSpec] = &[
+    TopicSpec::of::<application::ApplicationKey>(3),
+    TopicSpec::of::<webhook::WebhookEndpointKey>(3),
+];
 
 /// Implements [`EventBody`](wakuwaku::iggy::EventBody) and
 /// [`Event`](wakuwaku::iggy::Event) for an event of the topic of `$key`,

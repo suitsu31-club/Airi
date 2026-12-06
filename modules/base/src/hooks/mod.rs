@@ -111,3 +111,31 @@ impl<E: Event> EventHandler<E> for Ignore {
         std::future::ready(Ok(()))
     }
 }
+
+/// Two handlers of one event.
+///
+/// A topic's consumer has one handler per type tag; `Both` runs two in
+/// order, the second only once the first succeeded. Put first the handler
+/// whose rerun is harmless: a failure of the second redelivers the run to
+/// both.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Both<A, B>(pub A, pub B);
+
+impl<E, A, B> EventHandler<E> for Both<A, B>
+where
+    E: Event,
+    E::Target: Sync,
+    A: EventHandler<E>,
+    B: EventHandler<E>,
+{
+    const MAX_BATCH: NonZeroUsize = if A::MAX_BATCH.get() < B::MAX_BATCH.get() {
+        A::MAX_BATCH
+    } else {
+        B::MAX_BATCH
+    };
+
+    async fn handle(&self, run: &[E::Target]) -> Result<(), HandleError> {
+        self.0.handle(run).await?;
+        self.1.handle(run).await
+    }
+}

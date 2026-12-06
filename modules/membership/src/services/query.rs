@@ -9,7 +9,9 @@
 use crate::entities::db::contact_address::{
     ContactAddressEntity, ContactAddressId, ListContactAddresses,
 };
-use crate::entities::db::grant::{SubjectHoldsAnyRole, SubjectRoles};
+use crate::entities::db::grant::{
+    OrganizationPermissionHolders, SubjectHoldsAnyRole, SubjectRoles,
+};
 use crate::entities::db::group::{GroupId, GroupSlug, GroupSlugs};
 use crate::entities::db::group_membership::EffectiveGroups;
 use crate::entities::db::join_request::JoinRequestApprovers;
@@ -387,6 +389,36 @@ impl Processor<FindJoinRequestApprovers> for MembershipQueryService {
                 now,
                 groups_write: PermissionSpec::of::<WriteGroups>().name,
                 members_write: PermissionSpec::of::<WriteGroupMembers>().name,
+            })
+            .await?)
+    }
+}
+
+/// The active members who hold the organization permission `permission` at
+/// `now`: root holders, and holders of a role with it, granted to them or to
+/// a group they count as a member of; each once, by ID. Service accounts are
+/// left out: a notice can't reach them.
+#[derive(Debug)]
+pub struct FindOrganizationPermissionHolders {
+    pub permission: &'static str,
+    pub now: SystemTime,
+}
+
+impl Processor<FindOrganizationPermissionHolders> for MembershipQueryService {
+    type Output = Vec<MemberId>;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(
+        &self,
+        input: FindOrganizationPermissionHolders,
+    ) -> Result<Vec<MemberId>, Error> {
+        let now = utc(input.now).ok_or_else(|| Error::Io(anyhow!("time out of range")))?;
+        Ok(self
+            .db
+            .process(OrganizationPermissionHolders {
+                now,
+                permission: input.permission,
             })
             .await?)
     }

@@ -1,0 +1,1 @@
+Webhook endpoint disabled: {{ kind.url }}

@@ -11,8 +11,10 @@ use base::hooks::audit::DeleteOldAuditRecords;
 use base::services::config::ConfigLoader;
 use connection::hooks::signing_key::RotateSigningKeysJob;
 use connection::hooks::token::ExpireTokenGrantsJob;
+use connection::hooks::webhook::{DeleteOldWebhookDeliveriesJob, DispatchWebhooksJob};
 use connection::services::signing_key::SigningKeyService;
 use connection::services::token::TokenService;
+use connection::services::webhook::WebhookService;
 use mailer::hooks::mail_retention::DeleteOldMailContent;
 use mailer::hooks::stale_mail::FailStaleMail;
 use membership::hooks::expiry::{AnnounceExpiringWindows, ExpireWindows};
@@ -47,6 +49,10 @@ pub fn start(services: &Services) -> CronRuntime {
             )
         })
         .compose_cron_job(|s| ExpireTokenGrantsJob::new(s.provide::<TokenService, _>().clone()))
+        .compose_cron_job(|s| DispatchWebhooksJob::new(s.provide::<WebhookService, _>().clone()))
+        .compose_cron_job(|s| {
+            DeleteOldWebhookDeliveriesJob::new(s.provide::<WebhookService, _>().clone())
+        })
         // mailer
         .compose_cron_job(|s| {
             DeleteOldMailContent::new(

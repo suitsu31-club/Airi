@@ -51,6 +51,8 @@ use connection::services::oidc_metadata::OidcMetadataService;
 use connection::services::portal::PortalService;
 use connection::services::signing_key::SigningKeyService;
 use connection::services::token::TokenService;
+use connection::services::webhook::WebhookService;
+use connection::services::webhook::client::WebhookClient;
 use mailer::services::delivery::MailDeliveryService;
 use mailer::services::mailer::MailerService;
 use mailer::services::manage::MailerManageService;
@@ -137,6 +139,7 @@ pub type Services = registry![
     InboxChannel,
     EmailChannel,
     // connection
+    WebhookService,
     ForwardAuthService,
     BackChannelLogoutService,
     LogoutService,
@@ -192,14 +195,15 @@ pub type Services = registry![
 
 /// Build every module's services from the shared dependencies.
 pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
-    // The key of every secret stored encrypted: SMTP credentials and
-    // upstream client secrets.
+    // The key of every secret stored encrypted: SMTP credentials, upstream
+    // client secrets and webhook secrets.
     let secret_key = secret_key_from_env()
         .context("reading MAILER_SECRET_KEY")?
         .map(Arc::new);
     let upstream_client = ProviderClient::new().context("building the upstream HTTP client")?;
     let backchannel_client =
         BackChannelClient::new().context("building the back-channel logout HTTP client")?;
+    let webhook_client = WebhookClient::new().context("building the webhook HTTP client")?;
 
     let services = ServiceBuilder::new(Db::<PgSource, ReadWrite>::new(PgSource::new(
         deps.pg.clone(),
@@ -427,7 +431,7 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
     .compose_subservice(|s| {
         UpstreamProviderService::new(
             s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
-            secret_key,
+            secret_key.clone(),
             s.provide::<Publisher, _>().clone(),
         )
     })
@@ -536,6 +540,15 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<SessionService, _>().clone(),
             s.provide::<ResourceAccessService, _>().clone(),
             s.provide::<MembershipQueryService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        WebhookService::new(
+            s.provide::<Db<PgSource, ReadWrite>, _>().clone(),
+            s.provide::<Publisher, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            webhook_client,
+            secret_key,
         )
     })
     // notification

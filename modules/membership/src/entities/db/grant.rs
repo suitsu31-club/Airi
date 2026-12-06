@@ -6,7 +6,7 @@
 
 use crate::entities::db::group::{GroupEntity, GroupId};
 use crate::entities::db::group_membership::GroupMembershipEntity;
-use crate::entities::db::member::MemberEntity;
+use crate::entities::db::member::{MemberEntity, MemberId};
 use crate::entities::db::permission::PermissionName;
 use crate::entities::db::role::{RoleEntity, RoleId, RoleKind, RolePermissionEntity};
 use crate::entities::db::service_account::ServiceAccountEntity;
@@ -794,5 +794,42 @@ impl Execute<PgSource> for SubjectRoles {
         sqlx::query_file_scalar!("sql/subject_roles.sql", self.subject as SubjectId, self.now,)
             .fetch_all(conn)
             .await
+    }
+}
+
+/// The active members who hold the organization permission `permission` at
+/// `now`: root holders, and holders of a role with it, each once. A grant
+/// counts as the resolver counts it: within its window, held by the member
+/// or by a group it counts as a member of.
+#[derive(Debug)]
+pub struct OrganizationPermissionHolders {
+    /// UTC.
+    pub now: PrimitiveDateTime,
+    pub permission: &'static str,
+}
+
+impl Query for OrganizationPermissionHolders {
+    type Effect = (
+        Read<OrganizationRoleGrantEntity>,
+        Read<RolePermissionEntity>,
+        Read<GroupEntity>,
+        Read<GroupMembershipEntity>,
+        Read<MemberEntity>,
+    );
+}
+
+impl Execute<PgSource> for OrganizationPermissionHolders {
+    type Output = Vec<MemberId>;
+    type Error = sqlx::Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn execute(self, conn: &mut PgConnection) -> Result<Self::Output, Self::Error> {
+        sqlx::query_file_scalar!(
+            "sql/organization_permission_holders.sql",
+            self.now,
+            self.permission,
+        )
+        .fetch_all(conn)
+        .await
     }
 }

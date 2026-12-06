@@ -10,6 +10,8 @@ pub const PERMISSIONS: &[PermissionSpec] = &[
     PermissionSpec::of::<WriteApplications>(),
     PermissionSpec::of::<ReadSigningKeys>(),
     PermissionSpec::of::<WriteSigningKeys>(),
+    PermissionSpec::of::<ReadWebhooks>(),
+    PermissionSpec::of::<WriteWebhooks>(),
 ];
 
 /// A unit type implementing [`Permission`], documented with its description.
@@ -60,4 +62,20 @@ permission!(
     Write,
     IdentityAdmin,
     "Start a rotation of the keys that sign tokens."
+);
+permission!(
+    ReadWebhooks,
+    "connection.webhooks.read",
+    Organization,
+    Read,
+    IdentityAdmin,
+    "Read the webhook endpoints and their delivery logs."
+);
+permission!(
+    WriteWebhooks,
+    "connection.webhooks.write",
+    Organization,
+    Write,
+    IdentityAdmin,
+    "Register, change, test and delete webhook endpoints, and rotate their secrets."
 );

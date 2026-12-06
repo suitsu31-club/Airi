@@ -10,6 +10,7 @@ use url::Url;
 pub const CONFIGS: &[ConfigEntry] = &[
     ConfigEntry::of::<ApplicationConnectionConfig>(),
     ConfigEntry::of::<SigningKeyConfig>(),
+    ConfigEntry::of::<WebhookConfig>(),
 ];
 
 /// `@connection/application_connection`: how applications connect.
@@ -85,6 +86,33 @@ impl Default for SigningKeyConfig {
 impl ModuleConfig for SigningKeyConfig {
     const CONFIG_PREFIX: &'static str = "@connection";
     const CONFIG_KEY: &'static str = "signing_key";
+}
+
+/// `@connection/webhook`: how lifecycle webhooks are delivered.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WebhookConfig {
+    /// Deliver to loopback, private and link-local addresses, and over plain
+    /// `http`. For development; off in production.
+    pub allow_private_targets: bool,
+    /// Seconds after which the retention job deletes a delivery that is no
+    /// longer pending.
+    pub delete_deliveries_older_than: u64,
+}
+
+impl Default for WebhookConfig {
+    fn default() -> Self {
+        Self {
+            allow_private_targets: false,
+            // 30 days.
+            delete_deliveries_older_than: 2_592_000,
+        }
+    }
+}
+
+impl ModuleConfig for WebhookConfig {
+    const CONFIG_PREFIX: &'static str = "@connection";
+    const CONFIG_KEY: &'static str = "webhook";
 }
 
 /// An OIDC issuer: an `http` or `https` URL without credentials, query,
