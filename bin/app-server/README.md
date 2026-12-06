@@ -43,9 +43,8 @@ Every setting is a flag or an environment variable (`app-server --help`).
 | `MAILER_SECRET_KEY` | unset | The key of every secret stored encrypted: 32 bytes in standard base64. Read by `mailer` for the SMTP credentials and by `auth` for the upstream providers' client secrets; without it, neither can be stored or used. |
 
 `app-server` neither migrates the database nor creates the Iggy stream and
-topics. `manage-tool` will provision them (#6); until then, apply
-`migrations/*.up.sql` and create the topics with the `iggy` CLI. A consumer
-whose topic is missing stops the startup.
+topics: [`manage-tool`](../manage-tool/README.md) does, before it starts. A
+consumer whose topic is missing stops the startup.
 
 ## gRPC listeners
 

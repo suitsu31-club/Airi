@@ -5,10 +5,12 @@ use anyhow::Context;
 use base::entities::redis::RedisDb;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use std::sync::Arc;
 use std::time::Duration;
 use wakuwaku::deps::iggy::prelude::{Client, IggyClient};
 use wakuwaku::entity::ReadWrite;
 use wakuwaku::entity::redis::RedisSource;
+use wakuwaku::iggy::Publisher;
 
 #[derive(Debug, clap::Args)]
 pub struct Database {
@@ -71,5 +73,11 @@ impl Iggy {
             .context("timed out connecting to Iggy (IGGY_URL)")?
             .context("connecting to Iggy (IGGY_URL)")?;
         Ok(client)
+    }
+
+    /// A publisher to `IGGY_STREAM`, for commands that publish events.
+    pub async fn publisher(&self) -> anyhow::Result<Publisher> {
+        let client = self.connect().await?;
+        Publisher::new(Arc::new(client), &self.iggy_stream).context("parsing IGGY_STREAM")
     }
 }

@@ -53,7 +53,8 @@
 //!
 //! An administrator may instead give an invited member an enrolment link
 //! ([`IssueEnrolmentLink`]): opening it ([`StartEnrolmentFromLink`]) begins
-//! the same enrolment, once.
+//! the same enrolment, once. The first administrator of a fresh deployment
+//! gets one from the operator ([`IssueAdministratorEnrolmentLink`]).
 
 use crate::config::{FailToBanConfig, PolicyConfig};
 use crate::entities::redis::enrolment_link::{
@@ -87,6 +88,7 @@ use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
 use membership::entities::db::role::RoleId;
 use membership::services::access::{Allowed, Guard, MemberObject};
+use membership::services::bootstrap::Bootstrapped;
 use membership::services::member::MemberState;
 use membership::services::query::{
     FindMemberNames, FindRecipient, FindSignInMember, HoldsAnyRole, MembershipQueryService,
@@ -524,6 +526,14 @@ pub struct IssuedEnrolmentLink {
     pub expires_at: PrimitiveDateTime,
 }
 
+/// [`IssueEnrolmentLink`] for the first administrator `manage-tool admin
+/// create` just created. Unguarded: the [`Bootstrapped`] proof only comes
+/// from `membership`'s `CreateAdministrator`, which the operator runs.
+/// `InvalidInput` once the member isn't invited.
+pub struct IssueAdministratorEnrolmentLink {
+    pub member: Proven<MemberId, Bootstrapped>,
+}
+
 /// [`StartEnrolment`] for the member an enrolment link was issued for. The
 /// link is used up; [`SignInError::LinkNotFound`] for an unknown, used or
 /// expired one.
@@ -927,16 +937,7 @@ impl SignInService {
     ) -> Result<IssuedEnrolmentLink, Error> {
         let action = input.guard.subject();
         let member = action.object.0;
-        let recipient = self
-            .membership
-            .process(FindRecipient {
-                subject: Subject::Member(member.0),
-            })
-            .await?
-            .ok_or(Error::NotFound)?;
-        if recipient.state != RecipientState::Member(MemberState::Invited) {
-            return Err(Error::InvalidInput);
-        }
+        self.ensure_invited(member).await?;
         // No escalation: the link's holder will act as the member.
         let now = SystemTime::now();
         let caller = self.resolver.authz(action.caller.subject(), now).await?;
@@ -952,12 +953,54 @@ impl SignInService {
                 return Err(Error::PermissionsDenied);
             }
         }
+        self.put_enrolment_link(
+            member,
+            AuditRecord::new(ENROLMENT_LINK_ISSUED).caller(&action.caller),
+        )
+        .await
+    }
+
+    async fn issue_administrator_enrolment_link(
+        &self,
+        input: IssueAdministratorEnrolmentLink,
+    ) -> Result<IssuedEnrolmentLink, Error> {
+        let member = *input.member.subject();
+        self.ensure_invited(member).await?;
+        // No actor: the operator issued it.
+        self.put_enrolment_link(member, AuditRecord::new(ENROLMENT_LINK_ISSUED))
+            .await
+    }
+
+    /// `NotFound` for an unknown member, `InvalidInput` unless it is
+    /// invited.
+    async fn ensure_invited(&self, member: MemberId) -> Result<(), Error> {
+        let recipient = self
+            .membership
+            .process(FindRecipient {
+                subject: Subject::Member(member.0),
+            })
+            .await?
+            .ok_or(Error::NotFound)?;
+        if recipient.state == RecipientState::Member(MemberState::Invited) {
+            Ok(())
+        } else {
+            Err(Error::InvalidInput)
+        }
+    }
+
+    /// Store a new enrolment link for `member`, and publish `audit` about
+    /// it.
+    async fn put_enrolment_link(
+        &self,
+        member: MemberId,
+        audit: AuditRecord,
+    ) -> Result<IssuedEnrolmentLink, Error> {
         let site = self
             .config
             .process(LoadConfig::<SiteMetadataConfig>::new())
             .await?;
         let token = token::generate(ENROLMENT_LINK_PREFIX);
-        let expires = now
+        let expires = SystemTime::now()
             .checked_add(ENROLMENT_LINK_LIFETIME)
             .ok_or_else(|| Error::Io(anyhow::anyhow!("time out of range")))?;
         let expires_at =
@@ -970,8 +1013,7 @@ impl SignInService {
                 },
             ))
             .await?;
-        AuditRecord::new(ENROLMENT_LINK_ISSUED)
-            .caller(&action.caller)
+        audit
             .subject(Subject::Member(member.0))
             .detail("expires_at_unix_ms", instant_unix_ms(expires))
             .publish(&self.publisher)
@@ -1391,6 +1433,19 @@ impl Processor<IssueEnrolmentLink> for SignInService {
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, input: IssueEnrolmentLink) -> Result<IssuedEnrolmentLink, Error> {
         self.issue_enrolment_link(input).await
+    }
+}
+
+impl Processor<IssueAdministratorEnrolmentLink> for SignInService {
+    type Output = IssuedEnrolmentLink;
+    type Error = Error;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn process(
+        &self,
+        input: IssueAdministratorEnrolmentLink,
+    ) -> Result<IssuedEnrolmentLink, Error> {
+        self.issue_administrator_enrolment_link(input).await
     }
 }
 

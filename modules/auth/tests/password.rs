@@ -2,16 +2,17 @@
 //! and ends the member's other sessions, a hash follows the configured
 //! parameters, a password lets a member remove its last passkey, and an
 //! invited member enrols its first password, also through an enrolment
-//! link an administrator issued.
+//! link an administrator, or the operator for the first administrator,
+//! issued.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database), Redis
 //! (`REDIS_URL`, default `redis://127.0.0.1:6379`) and Iggy (`IGGY_URL`,
 //! default `iggy://iggy:iggy@127.0.0.1:8090`, with the stream `IGGY_STREAM`,
 //! default `airi`, and the `auth_session`, `auth_sign_in`,
-//! `auth_credential` and `membership_member` topics provisioned). The tests
-//! run on the default `@auth/policy`, `@auth/fail_to_ban` and
-//! `@auth/password`: Redis is shared by every test database, so none
-//! changes them.
+//! `auth_credential`, `membership_member` and `membership_grant` topics
+//! provisioned). The tests run on the default `@auth/policy`,
+//! `@auth/fail_to_ban` and `@auth/password`: Redis is shared by every test
+//! database, so none changes them.
 
 use argon2::Params;
 use auth::config::PasswordConfig;
@@ -23,8 +24,8 @@ use auth::services::password::{
 };
 use auth::services::session::{CreateSession, ResolveSession, SessionService};
 use auth::services::sign_in::{
-    CompleteSignIn, IssueEnrolmentLink, NameEnrolment, Reported, SignInError, SignInService,
-    StartEnrolment, StartEnrolmentFromLink, StartSignIn, Started, Step,
+    CompleteSignIn, IssueAdministratorEnrolmentLink, IssueEnrolmentLink, NameEnrolment, Reported,
+    SignInError, SignInService, StartEnrolment, StartEnrolmentFromLink, StartSignIn, Started, Step,
 };
 use auth::services::{OwnGuard, SteppedUpGuard};
 use auth::utils::password::{self, RuleError};
@@ -34,10 +35,11 @@ use base::services::config::ConfigLoader;
 use kanau::processor::Processor;
 use membership::services::access::{Allowed, MemberObject};
 use membership::services::authz_cache::membership_db;
+use membership::services::bootstrap::{BootstrapService, CreateAdministrator};
 use membership::services::member::{MemberId, MemberService};
 use membership::services::query::MembershipQueryService;
 use membership::services::resolver::PermissionResolver;
-use membership::utils::text::VALID_USERNAME;
+use membership::utils::text::{VALID_DISPLAY_NAME, VALID_USERNAME};
 use rebac::{Access, Action, AuthMethod, Caller, Scope, Subject};
 use sqlx::PgPool;
 use std::net::{IpAddr, Ipv4Addr};
@@ -63,6 +65,7 @@ struct Env {
     sign_in: SignInService,
     passwords: PasswordService,
     passkeys: PasskeyService,
+    bootstrap: BootstrapService,
 }
 
 async fn env(pool: PgPool) -> Env {
@@ -106,6 +109,11 @@ async fn env(pool: PgPool) -> Env {
         publisher.clone(),
         config.clone(),
     );
+    let bootstrap = BootstrapService::new(
+        membership_db(Db::new(PgSource::new(pool.clone())), redis.clone()),
+        publisher.clone(),
+        config.clone(),
+    );
     let enrolments = EnrolmentService::new(membership.clone(), members);
     Env {
         passwords: PasswordService::new(
@@ -126,6 +134,7 @@ async fn env(pool: PgPool) -> Env {
             publisher,
         ),
         sign_in,
+        bootstrap,
         sessions,
         resolver,
         pool,
@@ -685,4 +694,43 @@ async fn an_enrolment_link_never_hands_over_more_than_its_issuer_holds(pool: PgP
         env.issue_link(admin, invited).await,
         Err(Error::PermissionsDenied)
     ));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_first_administrator_enrols_through_the_operators_link(pool: PgPool) {
+    let env = env(pool).await;
+    let ip = address();
+    let name = picked_username();
+    let created = env
+        .bootstrap
+        .process(CreateAdministrator {
+            username: VALID_USERNAME.prove(name.clone()).unwrap(),
+            display_name: Some(VALID_DISPLAY_NAME.prove("Admin".to_owned()).unwrap()),
+            force: false,
+        })
+        .await
+        .unwrap();
+    let member = *created.member.subject();
+    let issued = env
+        .sign_in
+        .process(IssueAdministratorEnrolmentLink {
+            member: created.member,
+        })
+        .await
+        .unwrap();
+    let link = issued.link.rsplit('/').next().unwrap();
+
+    let flow = env.open_link(link, ip).await.unwrap();
+    env.name_enrolment(&flow, &name).await;
+    assert_eq!(
+        env.enrol(&flow, ip).await.unwrap(),
+        Reported::Accepted(Step::Complete)
+    );
+    assert_eq!(env.member_state(member).await, "active");
+    let authz = env
+        .resolver
+        .authz(Subject::Member(member.0), SystemTime::now())
+        .await
+        .unwrap();
+    assert!(authz.root);
 }

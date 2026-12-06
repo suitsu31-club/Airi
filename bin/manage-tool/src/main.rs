@@ -7,10 +7,11 @@
 //! - `migrate up | down | status`: the SQL migrations in `migrations/`,
 //! - `config seed | get | set`: module configuration in `base.module_config`,
 //! - `iggy provision`: the Iggy stream and every module's topics,
-//! - `permissions sync`: the permission names modules declare in code.
+//! - `permissions sync`: the permission names modules declare in code,
+//! - `admin create`: the first administrator, with a link to enrol.
 //!
-//! Every command is idempotent and exits non-zero on failure. The modules it
-//! manages are listed in [`modules`].
+//! Every command but `admin create` is idempotent; every command exits
+//! non-zero on failure. The modules it manages are listed in [`modules`].
 //!
 //! See `bin/manage-tool/README.md` for the full description.
 
@@ -19,6 +20,7 @@
 #![deny(clippy::panic)]
 #![warn(clippy::arithmetic_side_effects)]
 
+mod admin;
 mod config;
 mod iggy;
 mod migrate;
@@ -46,6 +48,8 @@ enum Command {
     Iggy(iggy::Args),
     /// Mirror the permissions modules declare in the database.
     Permissions(permissions::Args),
+    /// Create the first administrator of a fresh deployment.
+    Admin(admin::Args),
 }
 
 #[tokio::main]
@@ -55,6 +59,7 @@ async fn main() -> ExitCode {
         Command::Config(args) => config::run(args).await,
         Command::Iggy(args) => iggy::run(args).await,
         Command::Permissions(args) => permissions::run(args).await,
+        Command::Admin(args) => admin::run(args).await,
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

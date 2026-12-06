@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(DISTINCT g.\"subject_id\") AS \"count!\"\nFROM \"membership\".\"organization_role_grant\" AS g\nJOIN \"membership\".\"member\" AS m ON m.\"id\" = g.\"subject_id\"\nWHERE g.\"role_kind\" = 'root'\n  AND m.\"state\" IN ('invited', 'active')\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cafa1b8a701556b9ed3b7aab76146838bf924112a3888317f944db1d65a67260"
+}

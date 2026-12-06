@@ -32,5 +32,8 @@ redis = { workspace = true }
 # Configuration
 serde_json = { workspace = true }
 
+# Data types
+time = { workspace = true }
+
 # Errors
 anyhow = { workspace = true }

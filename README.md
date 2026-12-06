@@ -17,8 +17,7 @@ Airi works two ways:
   with the same proof the core modules use.
 
 > **Status:** pre-release. Milestone 0.1 is tracked in
-> [#1](https://github.com/suitsu31-club/Airi/issues/1); the binaries do not
-> run yet.
+> [#1](https://github.com/suitsu31-club/Airi/issues/1).
 
 ## Features (0.1)
 
@@ -61,6 +60,39 @@ proto/        the API definitions
 migrations/   SQL migrations for every module, in order (0001, 0002, ...)
 typescript/   Bun workspace: web app and the generated TypeScript client
 ```
+
+## Quick start
+
+Everything on one machine, on the throwaway services of
+[`compose.test.yaml`](compose.test.yaml) (nothing persists). Needs Docker,
+Rust and Bun.
+
+```sh
+docker compose -f compose.test.yaml up -d --wait
+
+export SQLX_OFFLINE=true \
+  DATABASE_URL=postgres://airi:airi@127.0.0.1:15432/airi \
+  REDIS_URL=redis://127.0.0.1:16379 \
+  IGGY_URL=iggy://iggy:iggy@127.0.0.1:18090 \
+  EDGE_SECRET="$(openssl rand -base64 32)"
+cargo build -p app-server -p manage-tool
+./target/debug/manage-tool migrate up
+./target/debug/manage-tool config seed
+./target/debug/manage-tool iggy provision
+./target/debug/manage-tool permissions sync
+./target/debug/app-server &
+
+bun install
+(cd typescript/dashboard && bun --bun run dev) &
+
+./target/debug/manage-tool admin create --username admin --display-name Admin
+```
+
+The last command creates the first administrator and prints a one-time link,
+`http://localhost:5173/enrol/link/enl_…` (the default `web_origin` is the
+dashboard's dev server). Open it, enrol a passkey or a password, and you are
+signed in as the administrator; the admin console is at `/admin`. See
+[`manage-tool`](bin/manage-tool/README.md) for each command.
 
 ## Testing
 
