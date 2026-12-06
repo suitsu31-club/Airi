@@ -4,7 +4,8 @@ package app.connection.api;
 
 import "google/protobuf/timestamp.proto";
 
-// The applications members sign in to, and their OIDC clients. Reads need
+// The applications members sign in to: OIDC clients, and applications a
+// reverse proxy protects with forward-auth. Reads need
 // `connection.applications.read`; changes need
 // `connection.applications.write`. IDs are UUID strings; an application's
 // ID is also its OIDC `client_id`.
@@ -16,7 +17,8 @@ service ApplicationService {
   rpc CreateApplication(CreateApplicationRequest) returns (CreateApplicationResponse);
   rpc GetApplication(GetApplicationRequest) returns (Application);
   rpc ListApplications(ListApplicationsRequest) returns (ListApplicationsResponse);
-  // Replace every setting; the client type never changes.
+  // Replace every setting. The protocol and the client type never change:
+  // the settings must be of the application's protocol.
   rpc UpdateApplication(UpdateApplicationRequest) returns (Application);
   rpc DeleteApplication(DeleteApplicationRequest) returns (DeleteApplicationResponse);
   // Issue a new secret to a confidential client. Its newest unexpired
@@ -110,6 +112,16 @@ message OidcClient {
   optional string backchannel_logout_uri = 15;
 }
 
+// The settings of an application a reverse proxy protects (forward-auth).
+message ProxySettings {
+  // The hosts the reverse proxy protects for this application, as browsers
+  // send them in `Host`: 1–20 distinct lowercase DNS names or IP addresses,
+  // each with an optional port other than 80 and 443 (`app.example.com`,
+  // `app.example.com:8443`). No other application may list the same host.
+  // Sorted when read back.
+  repeated string hosts = 1;
+}
+
 message Application {
   string id = 1;
   // 1–100 characters.
@@ -117,7 +129,11 @@ message Application {
   optional string icon_url = 3;
   // Where a portal sends a member to open the application.
   optional string launch_url = 4;
-  OidcClient oidc = 5;
+  // The application's protocol and its settings.
+  oneof protocol {
+    OidcClient oidc = 5;
+    ProxySettings proxy = 8;
+  }
   google.protobuf.Timestamp created_at = 6;
   google.protobuf.Timestamp updated_at = 7;
 }
@@ -126,8 +142,13 @@ message CreateApplicationRequest {
   string name = 1;
   optional string icon_url = 2;
   optional string launch_url = 3;
+  // OIDC clients only; ignored for proxy applications.
   ClientType client_type = 4;
-  OidcClientSettings oidc = 5;
+  // The protocol of the new application, and its settings.
+  oneof settings {
+    OidcClientSettings oidc = 5;
+    ProxySettings proxy = 6;
+  }
 }
 
 message CreateApplicationResponse {
@@ -145,7 +166,11 @@ message UpdateApplicationRequest {
   string name = 2;
   optional string icon_url = 3;
   optional string launch_url = 4;
-  OidcClientSettings oidc = 5;
+  // Of the application's protocol.
+  oneof settings {
+    OidcClientSettings oidc = 5;
+    ProxySettings proxy = 6;
+  }
 }
 
 message DeleteApplicationRequest { string id = 1; }
@@ -169,4 +194,9 @@ message ProviderInfo {
   repeated string scopes_supported = 5;
   string userinfo_endpoint = 6;
   string end_session_endpoint = 7;
+  // The forward-auth endpoint for Caddy (`forward_auth`) and Traefik
+  // (`forwardAuth`).
+  string forward_auth_endpoint = 8;
+  // The forward-auth endpoint for nginx (`auth_request`).
+  string forward_auth_nginx_endpoint = 9;
 }

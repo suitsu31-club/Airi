@@ -186,6 +186,18 @@ export interface OidcClient {
   backchannelLogoutUri?: string | undefined;
 }
 
+/** The settings of an application a reverse proxy protects (forward-auth). */
+export interface ProxySettings {
+  /**
+   * The hosts the reverse proxy protects for this application, as browsers
+   * send them in `Host`: 1–20 distinct lowercase DNS names or IP addresses,
+   * each with an optional port other than 80 and 443 (`app.example.com`,
+   * `app.example.com:8443`). No other application may list the same host.
+   * Sorted when read back.
+   */
+  hosts: string[];
+}
+
 export interface Application {
   id: string;
   /** 1–100 characters. */
@@ -195,7 +207,8 @@ export interface Application {
     | undefined;
   /** Where a portal sends a member to open the application. */
   launchUrl?: string | undefined;
-  oidc: OidcClient | undefined;
+  oidc?: OidcClient | undefined;
+  proxy?: ProxySettings | undefined;
   createdAt: Date | undefined;
   updatedAt: Date | undefined;
 }
@@ -203,9 +216,13 @@ export interface Application {
 export interface CreateApplicationRequest {
   name: string;
   iconUrl?: string | undefined;
-  launchUrl?: string | undefined;
+  launchUrl?:
+    | string
+    | undefined;
+  /** OIDC clients only; ignored for proxy applications. */
   clientType: ClientType;
-  oidc: OidcClientSettings | undefined;
+  oidc?: OidcClientSettings | undefined;
+  proxy?: ProxySettings | undefined;
 }
 
 export interface CreateApplicationResponse {
@@ -232,7 +249,8 @@ export interface UpdateApplicationRequest {
   name: string;
   iconUrl?: string | undefined;
   launchUrl?: string | undefined;
-  oidc: OidcClientSettings | undefined;
+  oidc?: OidcClientSettings | undefined;
+  proxy?: ProxySettings | undefined;
 }
 
 export interface DeleteApplicationRequest {
@@ -266,6 +284,13 @@ export interface ProviderInfo {
   scopesSupported: string[];
   userinfoEndpoint: string;
   endSessionEndpoint: string;
+  /**
+   * The forward-auth endpoint for Caddy (`forward_auth`) and Traefik
+   * (`forwardAuth`).
+   */
+  forwardAuthEndpoint: string;
+  /** The forward-auth endpoint for nginx (`auth_request`). */
+  forwardAuthNginxEndpoint: string;
 }
 
 function createBaseOidcClientSettings(): OidcClientSettings {
@@ -1023,6 +1048,64 @@ export const OidcClient: MessageFns<OidcClient> = {
   },
 };
 
+function createBaseProxySettings(): ProxySettings {
+  return { hosts: [] };
+}
+
+export const ProxySettings: MessageFns<ProxySettings> = {
+  encode(message: ProxySettings, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.hosts) {
+      writer.uint32(10).string(v!);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ProxySettings {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseProxySettings();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.hosts.push(reader.string());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ProxySettings {
+    return { hosts: globalThis.Array.isArray(object?.hosts) ? object.hosts.map((e: any) => globalThis.String(e)) : [] };
+  },
+
+  toJSON(message: ProxySettings): unknown {
+    const obj: any = {};
+    if (message.hosts?.length) {
+      obj.hosts = message.hosts;
+    }
+    return obj;
+  },
+
+  create(base?: DeepPartial<ProxySettings>): ProxySettings {
+    return ProxySettings.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<ProxySettings>): ProxySettings {
+    const message = createBaseProxySettings();
+    message.hosts = object.hosts?.map((e) => e) || [];
+    return message;
+  },
+};
+
 function createBaseApplication(): Application {
   return {
     id: "",
@@ -1030,6 +1113,7 @@ function createBaseApplication(): Application {
     iconUrl: undefined,
     launchUrl: undefined,
     oidc: undefined,
+    proxy: undefined,
     createdAt: undefined,
     updatedAt: undefined,
   };
@@ -1051,6 +1135,9 @@ export const Application: MessageFns<Application> = {
     }
     if (message.oidc !== undefined) {
       OidcClient.encode(message.oidc, writer.uint32(42).fork()).join();
+    }
+    if (message.proxy !== undefined) {
+      ProxySettings.encode(message.proxy, writer.uint32(66).fork()).join();
     }
     if (message.createdAt !== undefined) {
       Timestamp.encode(toTimestamp(message.createdAt), writer.uint32(50).fork()).join();
@@ -1108,6 +1195,14 @@ export const Application: MessageFns<Application> = {
           message.oidc = OidcClient.decode(reader, reader.uint32());
           continue;
         }
+        case 8: {
+          if (tag !== 66) {
+            break;
+          }
+
+          message.proxy = ProxySettings.decode(reader, reader.uint32());
+          continue;
+        }
         case 6: {
           if (tag !== 50) {
             break;
@@ -1148,6 +1243,7 @@ export const Application: MessageFns<Application> = {
         ? globalThis.String(object.launch_url)
         : undefined,
       oidc: isSet(object.oidc) ? OidcClient.fromJSON(object.oidc) : undefined,
+      proxy: isSet(object.proxy) ? ProxySettings.fromJSON(object.proxy) : undefined,
       createdAt: isSet(object.createdAt)
         ? fromJsonTimestamp(object.createdAt)
         : isSet(object.created_at)
@@ -1178,6 +1274,9 @@ export const Application: MessageFns<Application> = {
     if (message.oidc !== undefined) {
       obj.oidc = OidcClient.toJSON(message.oidc);
     }
+    if (message.proxy !== undefined) {
+      obj.proxy = ProxySettings.toJSON(message.proxy);
+    }
     if (message.createdAt !== undefined) {
       obj.createdAt = message.createdAt.toISOString();
     }
@@ -1199,6 +1298,9 @@ export const Application: MessageFns<Application> = {
     message.oidc = (object.oidc !== undefined && object.oidc !== null)
       ? OidcClient.fromPartial(object.oidc)
       : undefined;
+    message.proxy = (object.proxy !== undefined && object.proxy !== null)
+      ? ProxySettings.fromPartial(object.proxy)
+      : undefined;
     message.createdAt = object.createdAt ?? undefined;
     message.updatedAt = object.updatedAt ?? undefined;
     return message;
@@ -1206,7 +1308,7 @@ export const Application: MessageFns<Application> = {
 };
 
 function createBaseCreateApplicationRequest(): CreateApplicationRequest {
-  return { name: "", iconUrl: undefined, launchUrl: undefined, clientType: 0, oidc: undefined };
+  return { name: "", iconUrl: undefined, launchUrl: undefined, clientType: 0, oidc: undefined, proxy: undefined };
 }
 
 export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
@@ -1225,6 +1327,9 @@ export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
     }
     if (message.oidc !== undefined) {
       OidcClientSettings.encode(message.oidc, writer.uint32(42).fork()).join();
+    }
+    if (message.proxy !== undefined) {
+      ProxySettings.encode(message.proxy, writer.uint32(50).fork()).join();
     }
     return writer;
   },
@@ -1276,6 +1381,14 @@ export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
           message.oidc = OidcClientSettings.decode(reader, reader.uint32());
           continue;
         }
+        case 6: {
+          if (tag !== 50) {
+            break;
+          }
+
+          message.proxy = ProxySettings.decode(reader, reader.uint32());
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1304,6 +1417,7 @@ export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
         ? clientTypeFromJSON(object.client_type)
         : 0,
       oidc: isSet(object.oidc) ? OidcClientSettings.fromJSON(object.oidc) : undefined,
+      proxy: isSet(object.proxy) ? ProxySettings.fromJSON(object.proxy) : undefined,
     };
   },
 
@@ -1324,6 +1438,9 @@ export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
     if (message.oidc !== undefined) {
       obj.oidc = OidcClientSettings.toJSON(message.oidc);
     }
+    if (message.proxy !== undefined) {
+      obj.proxy = ProxySettings.toJSON(message.proxy);
+    }
     return obj;
   },
 
@@ -1338,6 +1455,9 @@ export const CreateApplicationRequest: MessageFns<CreateApplicationRequest> = {
     message.clientType = object.clientType ?? 0;
     message.oidc = (object.oidc !== undefined && object.oidc !== null)
       ? OidcClientSettings.fromPartial(object.oidc)
+      : undefined;
+    message.proxy = (object.proxy !== undefined && object.proxy !== null)
+      ? ProxySettings.fromPartial(object.proxy)
       : undefined;
     return message;
   },
@@ -1589,7 +1709,7 @@ export const ListApplicationsResponse: MessageFns<ListApplicationsResponse> = {
 };
 
 function createBaseUpdateApplicationRequest(): UpdateApplicationRequest {
-  return { id: "", name: "", iconUrl: undefined, launchUrl: undefined, oidc: undefined };
+  return { id: "", name: "", iconUrl: undefined, launchUrl: undefined, oidc: undefined, proxy: undefined };
 }
 
 export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
@@ -1608,6 +1728,9 @@ export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
     }
     if (message.oidc !== undefined) {
       OidcClientSettings.encode(message.oidc, writer.uint32(42).fork()).join();
+    }
+    if (message.proxy !== undefined) {
+      ProxySettings.encode(message.proxy, writer.uint32(50).fork()).join();
     }
     return writer;
   },
@@ -1659,6 +1782,14 @@ export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
           message.oidc = OidcClientSettings.decode(reader, reader.uint32());
           continue;
         }
+        case 6: {
+          if (tag !== 50) {
+            break;
+          }
+
+          message.proxy = ProxySettings.decode(reader, reader.uint32());
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1683,6 +1814,7 @@ export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
         ? globalThis.String(object.launch_url)
         : undefined,
       oidc: isSet(object.oidc) ? OidcClientSettings.fromJSON(object.oidc) : undefined,
+      proxy: isSet(object.proxy) ? ProxySettings.fromJSON(object.proxy) : undefined,
     };
   },
 
@@ -1703,6 +1835,9 @@ export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
     if (message.oidc !== undefined) {
       obj.oidc = OidcClientSettings.toJSON(message.oidc);
     }
+    if (message.proxy !== undefined) {
+      obj.proxy = ProxySettings.toJSON(message.proxy);
+    }
     return obj;
   },
 
@@ -1717,6 +1852,9 @@ export const UpdateApplicationRequest: MessageFns<UpdateApplicationRequest> = {
     message.launchUrl = object.launchUrl ?? undefined;
     message.oidc = (object.oidc !== undefined && object.oidc !== null)
       ? OidcClientSettings.fromPartial(object.oidc)
+      : undefined;
+    message.proxy = (object.proxy !== undefined && object.proxy !== null)
+      ? ProxySettings.fromPartial(object.proxy)
       : undefined;
     return message;
   },
@@ -2041,6 +2179,8 @@ function createBaseProviderInfo(): ProviderInfo {
     scopesSupported: [],
     userinfoEndpoint: "",
     endSessionEndpoint: "",
+    forwardAuthEndpoint: "",
+    forwardAuthNginxEndpoint: "",
   };
 }
 
@@ -2066,6 +2206,12 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     }
     if (message.endSessionEndpoint !== "") {
       writer.uint32(58).string(message.endSessionEndpoint);
+    }
+    if (message.forwardAuthEndpoint !== "") {
+      writer.uint32(66).string(message.forwardAuthEndpoint);
+    }
+    if (message.forwardAuthNginxEndpoint !== "") {
+      writer.uint32(74).string(message.forwardAuthNginxEndpoint);
     }
     return writer;
   },
@@ -2133,6 +2279,22 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
           message.endSessionEndpoint = reader.string();
           continue;
         }
+        case 8: {
+          if (tag !== 66) {
+            break;
+          }
+
+          message.forwardAuthEndpoint = reader.string();
+          continue;
+        }
+        case 9: {
+          if (tag !== 74) {
+            break;
+          }
+
+          message.forwardAuthNginxEndpoint = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2175,6 +2337,16 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
         : isSet(object.end_session_endpoint)
         ? globalThis.String(object.end_session_endpoint)
         : "",
+      forwardAuthEndpoint: isSet(object.forwardAuthEndpoint)
+        ? globalThis.String(object.forwardAuthEndpoint)
+        : isSet(object.forward_auth_endpoint)
+        ? globalThis.String(object.forward_auth_endpoint)
+        : "",
+      forwardAuthNginxEndpoint: isSet(object.forwardAuthNginxEndpoint)
+        ? globalThis.String(object.forwardAuthNginxEndpoint)
+        : isSet(object.forward_auth_nginx_endpoint)
+        ? globalThis.String(object.forward_auth_nginx_endpoint)
+        : "",
     };
   },
 
@@ -2201,6 +2373,12 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     if (message.endSessionEndpoint !== "") {
       obj.endSessionEndpoint = message.endSessionEndpoint;
     }
+    if (message.forwardAuthEndpoint !== "") {
+      obj.forwardAuthEndpoint = message.forwardAuthEndpoint;
+    }
+    if (message.forwardAuthNginxEndpoint !== "") {
+      obj.forwardAuthNginxEndpoint = message.forwardAuthNginxEndpoint;
+    }
     return obj;
   },
 
@@ -2216,12 +2394,15 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     message.scopesSupported = object.scopesSupported?.map((e) => e) || [];
     message.userinfoEndpoint = object.userinfoEndpoint ?? "";
     message.endSessionEndpoint = object.endSessionEndpoint ?? "";
+    message.forwardAuthEndpoint = object.forwardAuthEndpoint ?? "";
+    message.forwardAuthNginxEndpoint = object.forwardAuthNginxEndpoint ?? "";
     return message;
   },
 };
 
 /**
- * The applications members sign in to, and their OIDC clients. Reads need
+ * The applications members sign in to: OIDC clients, and applications a
+ * reverse proxy protects with forward-auth. Reads need
  * `connection.applications.read`; changes need
  * `connection.applications.write`. IDs are UUID strings; an application's
  * ID is also its OIDC `client_id`.
@@ -2259,7 +2440,10 @@ export const ApplicationServiceDefinition = {
       responseStream: false,
       options: {},
     },
-    /** Replace every setting; the client type never changes. */
+    /**
+     * Replace every setting. The protocol and the client type never change:
+     * the settings must be of the application's protocol.
+     */
     updateApplication: {
       name: "UpdateApplication",
       requestType: UpdateApplicationRequest as typeof UpdateApplicationRequest,
@@ -2314,7 +2498,10 @@ export interface ApplicationServiceImplementation<CallContextExt = {}> {
     request: ListApplicationsRequest,
     context: CallContext & CallContextExt,
   ): Promise<DeepPartial<ListApplicationsResponse>>;
-  /** Replace every setting; the client type never changes. */
+  /**
+   * Replace every setting. The protocol and the client type never change:
+   * the settings must be of the application's protocol.
+   */
   updateApplication(
     request: UpdateApplicationRequest,
     context: CallContext & CallContextExt,
@@ -2352,7 +2539,10 @@ export interface ApplicationServiceClient<CallOptionsExt = {}> {
     request: DeepPartial<ListApplicationsRequest>,
     options?: CallOptions & CallOptionsExt,
   ): Promise<ListApplicationsResponse>;
-  /** Replace every setting; the client type never changes. */
+  /**
+   * Replace every setting. The protocol and the client type never change:
+   * the settings must be of the application's protocol.
+   */
   updateApplication(
     request: DeepPartial<UpdateApplicationRequest>,
     options?: CallOptions & CallOptionsExt,

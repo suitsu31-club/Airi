@@ -23,10 +23,16 @@
 //! takes bearer tokens from any origin likewise, exposing its
 //! `WWW-Authenticate` challenge; `/introspect` is for resource servers,
 //! server to server. Their answers are never cached.
+//!
+//! [`ForwardAuthHttp`] serves the forward-auth endpoints for reverse
+//! proxies on the same listener.
 
+mod forward_auth;
 mod logout;
 mod token;
 mod userinfo;
+
+pub use forward_auth::{ForwardAuthHttp, GRANT_COOKIE, STATE_COOKIE};
 
 use crate::services::authorization::{AuthorizationService, BeginAuthorization};
 use crate::services::logout::LogoutService;

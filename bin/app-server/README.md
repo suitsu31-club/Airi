@@ -84,6 +84,10 @@ proxy, so the browser sends it the `__Host-` cookies (the session, and the
 binding of an upstream sign-in to its browser). Paths are relative to the
 listener root; a proxy may strip a path prefix the issuer URL carries.
 
+The forward-auth endpoints for reverse proxies, `/forward-auth/verify`
+(Caddy, Traefik) and `/forward-auth/nginx` (nginx), are served here too; see
+[Forward-auth](../../docs/forward-auth.md).
+
 ## Health
 
 - `GET /livez` on `HEALTH_LISTEN`: 200 while the process answers.

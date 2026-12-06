@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { ApplicationServiceDefinition, ClientType } from 'app-protobuf/connection/api/application';
-import { applicationForm, formValues, refusedForm, sampleConfig } from '#lib/applications.js';
+import { applicationForm, formValues, protocolOf, refusedForm, sampleConfig } from '#lib/applications.js';
 import type { FormError } from '#lib/form-error.js';
 import { attempt, refused, required } from '#lib/server/admin.js';
 import { field } from '#lib/server/sign-in.js';
@@ -9,21 +9,27 @@ import type { Actions, PageServerLoad } from './$types';
 /** How long the old secret keeps working after a rotation, in seconds: at once, an hour, a day, a week. */
 const OVERLAPS = [0, 3600, 86400, 604800];
 
-/** An application, its client's unexpired secrets, and the settings of its relying party (without the secret). */
+/**
+ * An application, and what its relying party or reverse proxy is configured
+ * with: an OIDC client's unexpired secrets and settings (without the
+ * secret), or a proxy application's forward-auth endpoints.
+ */
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const applications = locals.grpc.api(ApplicationServiceDefinition);
 	const [application, provider] = await Promise.all([
 		required(applications.getApplication({ id: params.id })),
 		required(applications.getProviderInfo({}))
 	]);
+	const protocol = protocolOf(application);
 	const oidc = application.oidc;
 	const clientId = oidc?.clientId ?? application.id;
 	return {
 		application: {
 			id: application.id,
 			name: application.name,
+			protocol,
 			clientId,
-			confidential: oidc?.clientType !== ClientType.PUBLIC,
+			confidential: oidc !== undefined && oidc.clientType !== ClientType.PUBLIC,
 			values: formValues(application),
 			secrets: (oidc?.secrets ?? []).map(({ id, createdAt, expiresAt }) => ({
 				id,
@@ -34,19 +40,24 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			updatedAt: application.updatedAt ?? null
 		},
 		discoveryUrl: provider.discoveryUrl,
-		sample: sampleConfig({
-			issuer: provider.issuer,
-			discoveryUrl: provider.discoveryUrl,
-			clientId,
-			clientSecret: null,
-			redirectUri: oidc?.redirectUris[0] ?? '',
-			scopes: oidc?.allowedScopes ?? []
-		})
+		forwardAuthEndpoint: provider.forwardAuthEndpoint,
+		forwardAuthNginxEndpoint: provider.forwardAuthNginxEndpoint,
+		sample:
+			oidc === undefined
+				? null
+				: sampleConfig({
+						issuer: provider.issuer,
+						discoveryUrl: provider.discoveryUrl,
+						clientId,
+						clientSecret: null,
+						redirectUri: oidc.redirectUris[0] ?? '',
+						scopes: oidc.allowedScopes
+					})
 	};
 };
 
 export const actions = {
-	/** Replace every setting; the client type never changes. */
+	/** Replace every setting of the application's own protocol; the protocol and client type never change. */
 	update: async ({ locals, params, request }) => {
 		const form = applicationForm(await request.formData());
 		if (form === null) return fail(400, { error: 'invalid' } satisfies FormError);
@@ -56,7 +67,8 @@ export const actions = {
 				name: form.name,
 				iconUrl: form.iconUrl,
 				launchUrl: form.launchUrl,
-				oidc: form.oidc
+				oidc: form.oidc,
+				proxy: form.proxy
 			});
 			return { done: 'saved' as const };
 		} catch (e) {

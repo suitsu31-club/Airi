@@ -5,8 +5,9 @@
 //! ([`authorization`]) and its codes ([`authorization_code`]); the token,
 //! revocation, introspection and userinfo endpoints ([`token`]) and the
 //! claims about members they release ([`claims`]); RP-initiated logout
-//! ([`logout`]) and back-channel logout ([`backchannel`]); what a
-//! signed-in member sees of the applications ([`portal`]).
+//! ([`logout`]) and back-channel logout ([`backchannel`]); forward-auth
+//! for reverse proxies ([`forward_auth`]); what a signed-in member sees of
+//! the applications ([`portal`]).
 
 pub mod application;
 pub mod authorization;
@@ -14,6 +15,7 @@ pub mod authorization_code;
 pub mod backchannel;
 pub mod claims;
 pub mod client_secret;
+pub mod forward_auth;
 pub mod logout;
 pub mod oidc_metadata;
 pub mod portal;

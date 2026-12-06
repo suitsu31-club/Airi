@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import ApplicationFormFields from '#lib/components/application-form-fields.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
+	import ForwardAuthEndpoints from '#lib/components/forward-auth-endpoints.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -44,39 +45,59 @@
 		<Card.Root>
 			<Card.Header>
 				<Card.Title><h2>{m.application_created()}</h2></Card.Title>
-				<Card.Description>{m.application_created_description()}</Card.Description>
+				<Card.Description>
+					{created.protocol === 'proxy'
+						? m.application_created_proxy_description()
+						: m.application_created_description()}
+				</Card.Description>
 			</Card.Header>
 			<Card.Content>
 				<Field.FieldGroup>
-					<Field.Field>
-						<Field.FieldLabel for="created-client-id">{m.application_client_id()}</Field.FieldLabel>
-						<div class="flex w-full gap-2">
-							<Input id="created-client-id" value={created.clientId} readonly />
-							<CopyButton value={created.clientId} />
-						</div>
-					</Field.Field>
-					{#if created.clientSecret !== null}
+					{#if created.protocol === 'proxy'}
 						<Field.Field>
-							<Field.FieldLabel for="created-client-secret">{m.application_client_secret()}</Field.FieldLabel>
+							<Field.FieldLabel>{m.application_hosts()}</Field.FieldLabel>
+							<ul class="flex flex-col gap-1 font-mono text-sm">
+								{#each created.hosts as host (host)}
+									<li>{host}</li>
+								{/each}
+							</ul>
+						</Field.Field>
+						<ForwardAuthEndpoints
+							id="created"
+							endpoint={created.forwardAuthEndpoint}
+							nginxEndpoint={created.forwardAuthNginxEndpoint}
+						/>
+					{:else}
+						<Field.Field>
+							<Field.FieldLabel for="created-client-id">{m.application_client_id()}</Field.FieldLabel>
 							<div class="flex w-full gap-2">
-								<Input id="created-client-secret" value={created.clientSecret} readonly />
-								<CopyButton value={created.clientSecret} />
+								<Input id="created-client-id" value={created.clientId} readonly />
+								<CopyButton value={created.clientId} />
 							</div>
-							<Field.FieldDescription>{m.application_secret_once()}</Field.FieldDescription>
+						</Field.Field>
+						{#if created.clientSecret !== null}
+							<Field.Field>
+								<Field.FieldLabel for="created-client-secret">{m.application_client_secret()}</Field.FieldLabel>
+								<div class="flex w-full gap-2">
+									<Input id="created-client-secret" value={created.clientSecret} readonly />
+									<CopyButton value={created.clientSecret} />
+								</div>
+								<Field.FieldDescription>{m.application_secret_once()}</Field.FieldDescription>
+							</Field.Field>
+						{/if}
+						<Field.Field>
+							<Field.FieldLabel for="created-discovery-url">{m.application_discovery_url()}</Field.FieldLabel>
+							<div class="flex w-full gap-2">
+								<Input id="created-discovery-url" value={created.discoveryUrl} readonly />
+								<CopyButton value={created.discoveryUrl} />
+							</div>
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel>{m.application_sample()}</Field.FieldLabel>
+							<pre class="overflow-x-auto rounded-md bg-muted p-3 text-xs">{created.sample}</pre>
+							<div><CopyButton value={created.sample} /></div>
 						</Field.Field>
 					{/if}
-					<Field.Field>
-						<Field.FieldLabel for="created-discovery-url">{m.application_discovery_url()}</Field.FieldLabel>
-						<div class="flex w-full gap-2">
-							<Input id="created-discovery-url" value={created.discoveryUrl} readonly />
-							<CopyButton value={created.discoveryUrl} />
-						</div>
-					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel>{m.application_sample()}</Field.FieldLabel>
-						<pre class="overflow-x-auto rounded-md bg-muted p-3 text-xs">{created.sample}</pre>
-						<div><CopyButton value={created.sample} /></div>
-					</Field.Field>
 					<Alert.Root>
 						<Alert.Description>{m.application_created_access()}</Alert.Description>
 					</Alert.Root>

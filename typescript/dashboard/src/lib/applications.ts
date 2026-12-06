@@ -9,7 +9,8 @@ import {
 	ClientType,
 	ConsentPolicy,
 	type Application,
-	type OidcClientSettings
+	type OidcClientSettings,
+	type ProxySettings
 } from 'app-protobuf/connection/api/application';
 import { ClientError, Status } from 'grpc-client';
 import type { FormError } from '#lib/form-error.js';
@@ -23,12 +24,21 @@ export function refusedForm(e: unknown): ActionFailure<FormError> {
 	return refused(e);
 }
 
+export type ProtocolName = 'oidc' | 'proxy';
 export type ClientTypeName = 'confidential' | 'public';
 export type ConsentPolicyName = 'explicit' | 'first_party';
+
+/** How members sign in to `application`: OpenID Connect, or through a forward-auth proxy. */
+export function protocolOf(application: Application): ProtocolName {
+	return application.proxy === undefined ? 'oidc' : 'proxy';
+}
 
 /** An application as its form shows it. */
 export interface ApplicationFormValues {
 	name: string;
+	protocol: ProtocolName;
+	/** The hosts a proxy application protects; empty for an OIDC one. */
+	hosts: string[];
 	iconUrl: string;
 	launchUrl: string;
 	clientType: ClientTypeName;
@@ -51,6 +61,8 @@ export function formValues(application: Application): ApplicationFormValues {
 	const oidc = application.oidc;
 	return {
 		name: application.name,
+		protocol: protocolOf(application),
+		hosts: application.proxy?.hosts ?? [],
 		iconUrl: application.iconUrl ?? '',
 		launchUrl: application.launchUrl ?? '',
 		clientType: oidc?.clientType === ClientType.PUBLIC ? 'public' : 'confidential',
@@ -75,7 +87,9 @@ export interface ApplicationForm {
 	iconUrl: string | undefined;
 	launchUrl: string | undefined;
 	clientType: ClientType;
-	oidc: OidcClientSettings;
+	/** Exactly one of the two is set: the settings of the application's protocol. */
+	oidc: OidcClientSettings | undefined;
+	proxy: ProxySettings | undefined;
 }
 
 /** The lines of a textarea field, trimmed, without blank ones. */
@@ -94,8 +108,25 @@ function seconds(data: FormData, name: string): number | undefined | null {
 	return Number.isInteger(secs) && secs >= 1 ? secs : null;
 }
 
-/** The application form's values; `null` when a lifetime is not a whole number of seconds. */
+/**
+ * The application form's values, for the protocol its `protocol` field
+ * names; `null` when a lifetime is not a whole number of seconds.
+ */
 export function applicationForm(data: FormData): ApplicationForm | null {
+	const name = field(data, 'name').trim();
+	const iconUrl = optional(data, 'icon_url');
+	const launchUrl = optional(data, 'launch_url');
+	if (field(data, 'protocol') === 'proxy') {
+		return {
+			name,
+			iconUrl,
+			launchUrl,
+			clientType: ClientType.UNSPECIFIED,
+			oidc: undefined,
+			// Browsers send `Host` in lower case.
+			proxy: { hosts: lines(data, 'hosts').map((host) => host.toLowerCase()) }
+		};
+	}
 	const accessTokenLifetimeSecs = seconds(data, 'access_token_lifetime_secs');
 	const idTokenLifetimeSecs = seconds(data, 'id_token_lifetime_secs');
 	const refreshTokenLifetimeSecs = seconds(data, 'refresh_token_lifetime_secs');
@@ -104,9 +135,9 @@ export function applicationForm(data: FormData): ApplicationForm | null {
 	}
 	const scopes = data.getAll('scopes').filter((scope) => typeof scope === 'string');
 	return {
-		name: field(data, 'name').trim(),
-		iconUrl: optional(data, 'icon_url'),
-		launchUrl: optional(data, 'launch_url'),
+		name,
+		iconUrl,
+		launchUrl,
 		clientType: field(data, 'client_type') === 'public' ? ClientType.PUBLIC : ClientType.CONFIDENTIAL,
 		oidc: {
 			redirectUris: lines(data, 'redirect_uris'),
@@ -122,7 +153,8 @@ export function applicationForm(data: FormData): ApplicationForm | null {
 			groupFilter: lines(data, 'group_filter'),
 			profileInIdToken: data.get('profile_in_id_token') === 'true',
 			backchannelLogoutUri: optional(data, 'backchannel_logout_uri')
-		}
+		},
+		proxy: undefined
 	};
 }
 

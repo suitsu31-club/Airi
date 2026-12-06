@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package app.connection.edge;
+
+// The forward-auth page, for the web server only. When a browser opens a
+// host a reverse proxy protects without a valid cookie for it, the
+// forward-auth endpoint (on the public HTTP listener) sends it to
+// `/forward-auth?rd=<url>&state=<state>` on the web origin. That page calls
+// BeginForwardAuth and sends the browser to `ForwardAuthStep.location`.
+// The end user's session goes as `authorization: Bearer <session token>`;
+// a call without one is told to sign in.
+//
+// Pages, on the web origin:
+//   /forward-auth?rd=<url>&state=<state>  calls BeginForwardAuth
+//   /forward-auth/denied?host=<host>      the application does not admit
+//                                         the member
+//
+// INVALID_ARGUMENT: `rd` is not an `https` URL (`http` for a `localhost`
+// or loopback host) of a host an application protects, or `state` is not
+// a handshake state. Show an error; the link was not made by the endpoint.
+service ForwardAuthService {
+  // Go on with the handshake for the caller's session, if any.
+  rpc BeginForwardAuth(BeginForwardAuthRequest) returns (ForwardAuthStep);
+}
+
+enum ForwardAuthStepKind {
+  FORWARD_AUTH_STEP_KIND_UNSPECIFIED = 0;
+  // Back to the protected host, which sets its cookie and returns to `rd`.
+  FORWARD_AUTH_STEP_KIND_CALLBACK = 1;
+  // The sign-in page, which returns to this page.
+  FORWARD_AUTH_STEP_KIND_SIGN_IN = 2;
+  // /forward-auth/denied: the application's access rule does not admit the
+  // member.
+  FORWARD_AUTH_STEP_KIND_ACCESS_DENIED = 3;
+}
+
+message ForwardAuthStep {
+  ForwardAuthStepKind kind = 1;
+  // An absolute URL: on the protected host, or a page of the web origin.
+  string location = 2;
+}
+
+message BeginForwardAuthRequest {
+  // The URL the browser asked for, from the page's query.
+  string rd = 1;
+  // The handshake state, from the page's query.
+  string state = 2;
+}

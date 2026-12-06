@@ -43,6 +43,7 @@ use app_protobuf::connection::api::application_service_server::ApplicationServic
 use app_protobuf::connection::api::portal_service_server::PortalServiceServer;
 use app_protobuf::connection::api::signing_key_service_server::SigningKeyServiceServer;
 use app_protobuf::connection::edge::authorization_service_server::AuthorizationServiceServer;
+use app_protobuf::connection::edge::forward_auth_service_server::ForwardAuthServiceServer;
 use app_protobuf::connection::edge::logout_service_server::LogoutServiceServer;
 use app_protobuf::membership::api::access_rule_service_server::AccessRuleServiceServer;
 use app_protobuf::membership::api::group_service_server::GroupServiceServer;
@@ -81,10 +82,11 @@ use auth::services::upstream::provider::UpstreamProviderService;
 use base::rpc::edge::{EdgeAuth, SiteRpc};
 use base::services::config::ConfigLoader;
 use connection::rpc::api::{ApplicationRpc, PortalRpc, SigningKeyRpc};
-use connection::rpc::edge::{AuthorizationEdgeRpc, LogoutEdgeRpc};
+use connection::rpc::edge::{AuthorizationEdgeRpc, ForwardAuthEdgeRpc, LogoutEdgeRpc};
 use connection::services::application::ApplicationService;
 use connection::services::authorization::AuthorizationService;
 use connection::services::client_secret::ClientSecretService;
+use connection::services::forward_auth::ForwardAuthService;
 use connection::services::logout::LogoutService;
 use connection::services::portal::PortalService;
 use connection::services::signing_key::SigningKeyService;
@@ -380,6 +382,11 @@ fn edge_router(services: &Services, health: &HealthCheck, auth: EdgeAuth) -> Rou
         .compose_grpc_service(|s| {
             AuthorizationServiceServer::new(AuthorizationEdgeRpc::new(
                 s.provide::<AuthorizationService, _>().clone(),
+            ))
+        })
+        .compose_grpc_service(|s| {
+            ForwardAuthServiceServer::new(ForwardAuthEdgeRpc::new(
+                s.provide::<ForwardAuthService, _>().clone(),
             ))
         })
         .compose_grpc_service(|s| {

@@ -7,6 +7,7 @@ use crate::services::application::{
     ListApplications, ReadApplicationsGuard, UpdateApplication, WriteApplicationsGuard,
 };
 use crate::services::client_secret::{ClientSecretService, RotateClientSecret};
+use crate::services::spec::{ApplicationSpec, ProtocolSpec};
 use app_protobuf::connection::api as pb;
 use app_protobuf::connection::api::application_service_server::ApplicationService as ApplicationApi;
 use base::Error;
@@ -59,8 +60,21 @@ impl ApplicationApi for ApplicationRpc {
     ) -> Result<Response<pb::CreateApplicationResponse>, Status> {
         let caller = base::rpc::caller(&request)?;
         let req = request.into_inner();
-        let client_type = convert::client_type(req.client_type)?;
-        let spec = convert::spec(req.name, req.icon_url, req.launch_url, req.oidc)?;
+        let (client_type, protocol) = match req.settings.ok_or(Error::InvalidInput)? {
+            pb::create_application_request::Settings::Oidc(oidc) => (
+                Some(convert::client_type(req.client_type)?),
+                ProtocolSpec::Oidc(convert::oidc_spec(oidc)?),
+            ),
+            pb::create_application_request::Settings::Proxy(proxy) => {
+                (None, ProtocolSpec::Proxy(convert::proxy_spec(proxy)))
+            }
+        };
+        let spec = ApplicationSpec {
+            name: req.name,
+            icon_url: req.icon_url,
+            launch_url: req.launch_url,
+            protocol,
+        };
         let guard = self.write(caller).await?;
         let created = self
             .applications
@@ -126,7 +140,20 @@ impl ApplicationApi for ApplicationRpc {
         let caller = base::rpc::caller(&request)?;
         let req = request.into_inner();
         let id = convert::application_id(&req.id)?;
-        let spec = convert::spec(req.name, req.icon_url, req.launch_url, req.oidc)?;
+        let protocol = match req.settings.ok_or(Error::InvalidInput)? {
+            pb::update_application_request::Settings::Oidc(oidc) => {
+                ProtocolSpec::Oidc(convert::oidc_spec(oidc)?)
+            }
+            pb::update_application_request::Settings::Proxy(proxy) => {
+                ProtocolSpec::Proxy(convert::proxy_spec(proxy))
+            }
+        };
+        let spec = ApplicationSpec {
+            name: req.name,
+            icon_url: req.icon_url,
+            launch_url: req.launch_url,
+            protocol,
+        };
         let guard = self.write(caller).await?;
         let view = self
             .applications

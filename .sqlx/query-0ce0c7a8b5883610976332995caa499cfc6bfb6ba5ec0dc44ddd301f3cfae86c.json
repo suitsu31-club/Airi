@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"connection\".\"proxy_host\" WHERE \"application_id\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0ce0c7a8b5883610976332995caa499cfc6bfb6ba5ec0dc44ddd301f3cfae86c"
+}

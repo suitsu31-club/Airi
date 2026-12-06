@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"connection\".\"proxy_host\" (\"host\", \"application_id\") VALUES ($1, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "da18bc48440702580cd494b987df276a45f6c061c96ea14526c373ef5b7b1f6f"
+}

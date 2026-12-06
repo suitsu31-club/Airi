@@ -8,6 +8,7 @@
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
+	import ForwardAuthEndpoints from '#lib/components/forward-auth-endpoints.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -87,29 +88,41 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Title><h2>{m.application_connect()}</h2></Card.Title>
-			<Card.Description>{m.application_connect_description()}</Card.Description>
+			<Card.Description>
+				{application.protocol === 'proxy'
+					? m.application_connect_proxy_description()
+					: m.application_connect_description()}
+			</Card.Description>
 		</Card.Header>
 		<Card.Content>
 			<Field.FieldGroup>
-				<Field.Field>
-					<Field.FieldLabel for="client-id">{m.application_client_id()}</Field.FieldLabel>
-					<div class="flex w-full gap-2">
-						<Input id="client-id" value={application.clientId} readonly />
-						<CopyButton value={application.clientId} />
-					</div>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="discovery-url">{m.application_discovery_url()}</Field.FieldLabel>
-					<div class="flex w-full gap-2">
-						<Input id="discovery-url" value={data.discoveryUrl} readonly />
-						<CopyButton value={data.discoveryUrl} />
-					</div>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel>{m.application_sample()}</Field.FieldLabel>
-					<pre class="overflow-x-auto rounded-md bg-muted p-3 text-xs">{data.sample}</pre>
-					<div><CopyButton value={data.sample} /></div>
-				</Field.Field>
+				{#if application.protocol === 'proxy'}
+					<ForwardAuthEndpoints
+						id="application"
+						endpoint={data.forwardAuthEndpoint}
+						nginxEndpoint={data.forwardAuthNginxEndpoint}
+					/>
+				{:else if data.sample !== null}
+					<Field.Field>
+						<Field.FieldLabel for="client-id">{m.application_client_id()}</Field.FieldLabel>
+						<div class="flex w-full gap-2">
+							<Input id="client-id" value={application.clientId} readonly />
+							<CopyButton value={application.clientId} />
+						</div>
+					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel for="discovery-url">{m.application_discovery_url()}</Field.FieldLabel>
+						<div class="flex w-full gap-2">
+							<Input id="discovery-url" value={data.discoveryUrl} readonly />
+							<CopyButton value={data.discoveryUrl} />
+						</div>
+					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel>{m.application_sample()}</Field.FieldLabel>
+						<pre class="overflow-x-auto rounded-md bg-muted p-3 text-xs">{data.sample}</pre>
+						<div><CopyButton value={data.sample} /></div>
+					</Field.Field>
+				{/if}
 			</Field.FieldGroup>
 		</Card.Content>
 	</Card.Root>

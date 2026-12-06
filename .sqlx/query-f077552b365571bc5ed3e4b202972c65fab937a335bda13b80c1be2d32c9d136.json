@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            INSERT INTO \"connection\".\"application\"\n                (\"id\", \"name\", \"icon_url\", \"launch_url\", \"protocol\", \"created_at\", \"updated_at\")\n            VALUES ($1, $2, $3, $4, 'oidc', $5, $5)\n            RETURNING\n                \"id\" AS \"id: ApplicationId\", \"name\", \"icon_url\", \"launch_url\",\n                \"protocol\" AS \"protocol: Protocol\", \"created_at\", \"updated_at\"\n            ",
+  "query": "\n            INSERT INTO \"connection\".\"application\"\n                (\"id\", \"name\", \"icon_url\", \"launch_url\", \"protocol\", \"created_at\", \"updated_at\")\n            VALUES ($1, $2, $3, $4, $5, $6, $6)\n            RETURNING\n                \"id\" AS \"id: ApplicationId\", \"name\", \"icon_url\", \"launch_url\",\n                \"protocol\" AS \"protocol: Protocol\", \"created_at\", \"updated_at\"\n            ",
   "describe": {
     "columns": [
       {
@@ -87,6 +87,7 @@
         "Text",
         "Text",
         "Text",
+        "Text",
         "Timestamp"
       ]
     },
@@ -100,5 +101,5 @@
       false
     ]
   },
-  "hash": "362df8b4192da82fecd421db302ddb3c4fcf0e6e8cc0b7d379ab310715c65225"
+  "hash": "f077552b365571bc5ed3e4b202972c65fab937a335bda13b80c1be2d32c9d136"
 }

@@ -1,7 +1,9 @@
 //! The rules an application's settings follow, checked before they are
 //! stored: [`check_spec`].
 
+use crate::entities::db::application::Protocol;
 use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
+use crate::utils::proxy::is_canonical_host;
 use base::Error;
 use url::Url;
 use uuid::Uuid;
@@ -70,6 +72,8 @@ const MAX_GROUP_FILTER: usize = 100;
 const MAX_URL_LEN: usize = 2048;
 /// The most redirect URIs of each kind.
 const MAX_REDIRECT_URIS: usize = 20;
+/// The most hosts a proxy application lists.
+const MAX_PROXY_HOSTS: usize = 20;
 /// The shortest token lifetime, in seconds.
 const MIN_LIFETIME_SECS: u32 = 60;
 /// The longest refresh token lifetime, in seconds (365 days).
@@ -86,7 +90,24 @@ pub struct ApplicationSpec {
     pub name: String,
     pub icon_url: Option<String>,
     pub launch_url: Option<String>,
-    pub oidc: OidcClientSpec,
+    pub protocol: ProtocolSpec,
+}
+
+/// The settings of the protocol an application speaks.
+#[derive(Debug, Clone)]
+pub enum ProtocolSpec {
+    Oidc(OidcClientSpec),
+    Proxy(ProxySpec),
+}
+
+impl ProtocolSpec {
+    /// The protocol these settings are for.
+    pub const fn protocol(&self) -> Protocol {
+        match self {
+            Self::Oidc(_) => Protocol::Oidc,
+            Self::Proxy(_) => Protocol::Proxy,
+        }
+    }
 }
 
 /// An OIDC client's settings, as an administrator gives them. A lifetime
@@ -112,6 +133,13 @@ pub struct OidcClientSpec {
     pub backchannel_logout_uri: Option<String>,
 }
 
+/// The settings of an application a reverse proxy protects.
+#[derive(Debug, Clone)]
+pub struct ProxySpec {
+    /// As browsers send them in `Host`.
+    pub hosts: Vec<String>,
+}
+
 /// Settings that follow every rule, ready to store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedSpec {
@@ -119,6 +147,19 @@ pub struct CheckedSpec {
     pub name: String,
     pub icon_url: Option<String>,
     pub launch_url: Option<String>,
+    pub protocol: CheckedProtocol,
+}
+
+/// Protocol settings that follow every rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckedProtocol {
+    Oidc(CheckedOidcClient),
+    Proxy(CheckedProxy),
+}
+
+/// OIDC client settings that follow every rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedOidcClient {
     /// As given.
     pub redirect_uris: Vec<String>,
     /// As given.
@@ -137,29 +178,38 @@ pub struct CheckedSpec {
     pub backchannel_logout_uri: Option<String>,
 }
 
-/// Check `spec` for a client of `client_type`, whose access and ID tokens
-/// live at most `max_token_lifetime_secs`. Every broken rule is
-/// `InvalidInput`:
+/// Proxy settings that follow every rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedProxy {
+    /// Sorted, distinct.
+    pub hosts: Vec<String>,
+}
+
+/// Check `spec`. An OIDC client is of `client_type`, which it needs, and
+/// its access and ID tokens live at most `max_token_lifetime_secs`. Every
+/// broken rule is `InvalidInput`:
 ///
 /// - the name, trimmed, has 1–100 characters;
 /// - the icon and launch URLs are absolute `https` URLs (`http` on a
 ///   loopback host) of at most 2048 bytes;
-/// - there are 1–20 distinct redirect URIs and at most 20 distinct
+/// - OIDC: there are 1–20 distinct redirect URIs and at most 20 distinct
 ///   post-logout ones, each a URL of at most 2048 bytes without a fragment,
 ///   whose scheme is `https`, `http` on a loopback host, or, for a public
 ///   client only, a private-use scheme containing a `.` (RFC 8252 §7.1);
-/// - the allowed scopes include `openid` and are all supported;
-/// - access and ID token lifetimes are 60 s to `max_token_lifetime_secs`,
-///   refresh token lifetimes 60 s to 365 days;
-/// - the groups and roles claim names (default `groups` and `roles`) are
-///   1–255 printable ASCII bytes without `"` or `\`, not one of
+/// - OIDC: the allowed scopes include `openid` and are all supported;
+/// - OIDC: access and ID token lifetimes are 60 s to
+///   `max_token_lifetime_secs`, refresh token lifetimes 60 s to 365 days;
+/// - OIDC: the groups and roles claim names (default `groups` and `roles`)
+///   are 1–255 printable ASCII bytes without `"` or `\`, not one of
 ///   [`RESERVED_CLAIM_NAMES`], and differ;
-/// - the group filter, deduplicated, lists at most 100 groups;
-/// - the back-channel logout URI is an absolute URL of at most 2048 bytes
-///   without a fragment, `https` or `http` on a loopback host.
+/// - OIDC: the group filter, deduplicated, lists at most 100 groups;
+/// - OIDC: the back-channel logout URI is an absolute URL of at most 2048
+///   bytes without a fragment, `https` or `http` on a loopback host;
+/// - proxy: there are 1–20 distinct hosts, each as browsers send it in
+///   `Host` ([`is_canonical_host`]).
 pub fn check_spec(
     spec: ApplicationSpec,
-    client_type: ClientType,
+    client_type: Option<ClientType>,
     max_token_lifetime_secs: u32,
 ) -> Result<CheckedSpec, Error> {
     let name = spec.name.trim();
@@ -169,7 +219,28 @@ pub fn check_spec(
     for url in [&spec.icon_url, &spec.launch_url].into_iter().flatten() {
         check_web_url(url)?;
     }
-    let oidc = spec.oidc;
+    let protocol = match spec.protocol {
+        ProtocolSpec::Oidc(oidc) => CheckedProtocol::Oidc(check_oidc(
+            oidc,
+            client_type.ok_or(Error::InvalidInput)?,
+            max_token_lifetime_secs,
+        )?),
+        ProtocolSpec::Proxy(proxy) => CheckedProtocol::Proxy(check_proxy(proxy)?),
+    };
+    Ok(CheckedSpec {
+        name: name.to_owned(),
+        icon_url: spec.icon_url,
+        launch_url: spec.launch_url,
+        protocol,
+    })
+}
+
+/// The OIDC rules of [`check_spec`].
+fn check_oidc(
+    oidc: OidcClientSpec,
+    client_type: ClientType,
+    max_token_lifetime_secs: u32,
+) -> Result<CheckedOidcClient, Error> {
     check_redirect_uris(&oidc.redirect_uris, client_type, 1)?;
     check_redirect_uris(&oidc.post_logout_redirect_uris, client_type, 0)?;
     let allowed_scopes = normalize_scopes(oidc.allowed_scopes);
@@ -209,10 +280,7 @@ pub fn check_spec(
     if let Some(uri) = &oidc.backchannel_logout_uri {
         check_backchannel_logout_uri(uri)?;
     }
-    Ok(CheckedSpec {
-        name: name.to_owned(),
-        icon_url: spec.icon_url,
-        launch_url: spec.launch_url,
+    Ok(CheckedOidcClient {
         redirect_uris: oidc.redirect_uris,
         post_logout_redirect_uris: oidc.post_logout_redirect_uris,
         allowed_scopes,
@@ -226,6 +294,23 @@ pub fn check_spec(
         profile_in_id_token: oidc.profile_in_id_token,
         backchannel_logout_uri: oidc.backchannel_logout_uri,
     })
+}
+
+/// The proxy rules of [`check_spec`].
+fn check_proxy(proxy: ProxySpec) -> Result<CheckedProxy, Error> {
+    let mut hosts = proxy.hosts;
+    if !(1..=MAX_PROXY_HOSTS).contains(&hosts.len())
+        || !hosts.iter().all(|host| is_canonical_host(host))
+    {
+        return Err(Error::InvalidInput);
+    }
+    hosts.sort_unstable();
+    let count = hosts.len();
+    hosts.dedup();
+    if hosts.len() != count {
+        return Err(Error::InvalidInput);
+    }
+    Ok(CheckedProxy { hosts })
 }
 
 /// Deduplicated and sorted.
@@ -341,8 +426,16 @@ fn check_redirect_uri(text: &str, client_type: ClientType) -> Result<(), Error> 
 mod tests {
     use super::*;
 
-    fn spec() -> ApplicationSpec {
-        ApplicationSpec {
+    /// An OIDC application's settings, flat for the tests.
+    struct Oidc {
+        name: String,
+        icon_url: Option<String>,
+        launch_url: Option<String>,
+        oidc: OidcClientSpec,
+    }
+
+    fn spec() -> Oidc {
+        Oidc {
             name: "  Wiki ".to_owned(),
             icon_url: Some("https://wiki.example/icon.png".to_owned()),
             launch_url: Some("http://localhost:3000/".to_owned()),
@@ -363,14 +456,87 @@ mod tests {
         }
     }
 
-    fn with_redirect(uri: &str) -> ApplicationSpec {
+    fn with_redirect(uri: &str) -> Oidc {
         let mut spec = spec();
         spec.oidc.redirect_uris = vec![uri.to_owned()];
         spec
     }
 
-    fn check(spec: ApplicationSpec, client_type: ClientType) -> Result<CheckedSpec, Error> {
-        check_spec(spec, client_type, 86_400)
+    /// A checked OIDC application: its name, and its client's settings.
+    struct Checked {
+        name: String,
+        client: CheckedOidcClient,
+    }
+
+    impl std::ops::Deref for Checked {
+        type Target = CheckedOidcClient;
+
+        fn deref(&self) -> &CheckedOidcClient {
+            &self.client
+        }
+    }
+
+    fn check_with_max(spec: Oidc, client_type: ClientType, max: u32) -> Result<Checked, Error> {
+        let spec = ApplicationSpec {
+            name: spec.name,
+            icon_url: spec.icon_url,
+            launch_url: spec.launch_url,
+            protocol: ProtocolSpec::Oidc(spec.oidc),
+        };
+        let checked = check_spec(spec, Some(client_type), max)?;
+        let CheckedProtocol::Oidc(client) = checked.protocol else {
+            unreachable!("an OIDC spec checks as OIDC")
+        };
+        Ok(Checked {
+            name: checked.name,
+            client,
+        })
+    }
+
+    fn check(spec: Oidc, client_type: ClientType) -> Result<Checked, Error> {
+        check_with_max(spec, client_type, 86_400)
+    }
+
+    fn proxy(hosts: &[&str]) -> Result<Vec<String>, Error> {
+        let spec = ApplicationSpec {
+            name: "Grafana".to_owned(),
+            icon_url: None,
+            launch_url: None,
+            protocol: ProtocolSpec::Proxy(ProxySpec {
+                hosts: hosts.iter().map(|host| (*host).to_owned()).collect(),
+            }),
+        };
+        match check_spec(spec, None, 86_400)?.protocol {
+            CheckedProtocol::Proxy(proxy) => Ok(proxy.hosts),
+            CheckedProtocol::Oidc(_) => unreachable!("a proxy spec checks as proxy"),
+        }
+    }
+
+    #[test]
+    fn proxy_hosts_are_sorted_distinct_canonical_and_counted() {
+        assert_eq!(
+            proxy(&["b.example.com", "a.example.com:8443"]).unwrap(),
+            ["a.example.com:8443", "b.example.com"]
+        );
+        assert!(proxy(&[]).is_err());
+        assert!(proxy(&["a.example.com", "a.example.com"]).is_err());
+        assert!(proxy(&["A.example.com"]).is_err());
+        assert!(proxy(&["a.example.com:443"]).is_err());
+        let many: Vec<String> = (0..21).map(|i| format!("h{i}.example.com")).collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert!(proxy(&many).is_err());
+    }
+
+    #[test]
+    fn an_oidc_spec_needs_a_client_type() {
+        let spec = spec();
+        let spec = ApplicationSpec {
+            name: spec.name,
+            icon_url: spec.icon_url,
+            launch_url: spec.launch_url,
+            protocol: ProtocolSpec::Oidc(spec.oidc),
+        };
+        assert!(check_spec(spec, None, 86_400).is_err());
     }
 
     #[test]
@@ -479,7 +645,7 @@ mod tests {
         assert!(check(short, ClientType::Public).is_err());
         let mut lower_max = spec();
         lower_max.oidc.access_token_lifetime_secs = Some(3600);
-        assert!(check_spec(lower_max, ClientType::Public, 1800).is_err());
+        assert!(check_with_max(lower_max, ClientType::Public, 1800).is_err());
     }
 
     #[test]
