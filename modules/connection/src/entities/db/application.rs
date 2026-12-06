@@ -24,6 +24,9 @@ text_enum! {
     /// The protocol an application speaks.
     pub enum Protocol ("application protocol") {
         Oidc = "oidc",
+        /// A reverse proxy asks the forward-auth endpoint about each
+        /// request to the application's hosts.
+        Proxy = "proxy",
     }
 }
 
@@ -46,13 +49,14 @@ pub struct ApplicationEntity {
 
 impl Entity for ApplicationEntity {}
 
-/// Add an application created at `now`.
+/// Add an application speaking `protocol`, created at `now`.
 #[derive(Debug)]
 pub struct InsertApplication {
     pub id: ApplicationId,
     pub name: String,
     pub icon_url: Option<String>,
     pub launch_url: Option<String>,
+    pub protocol: Protocol,
     pub now: PrimitiveDateTime,
 }
 
@@ -71,7 +75,7 @@ impl Execute<PgSource> for InsertApplication {
             r#"
             INSERT INTO "connection"."application"
                 ("id", "name", "icon_url", "launch_url", "protocol", "created_at", "updated_at")
-            VALUES ($1, $2, $3, $4, 'oidc', $5, $5)
+            VALUES ($1, $2, $3, $4, $5, $6, $6)
             RETURNING
                 "id" AS "id: ApplicationId", "name", "icon_url", "launch_url",
                 "protocol" AS "protocol: Protocol", "created_at", "updated_at"
@@ -80,6 +84,7 @@ impl Execute<PgSource> for InsertApplication {
             self.name,
             self.icon_url,
             self.launch_url,
+            self.protocol as Protocol,
             self.now,
         )
         .fetch_one(conn)

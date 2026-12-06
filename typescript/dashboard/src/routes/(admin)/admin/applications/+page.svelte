@@ -42,8 +42,8 @@
 					<Table.Header>
 						<Table.Row>
 							<Table.Head>{m.application_name()}</Table.Head>
-							<Table.Head>{m.application_client_type()}</Table.Head>
-							<Table.Head>{m.application_redirect_uris()}</Table.Head>
+							<Table.Head>{m.application_protocol()}</Table.Head>
+							<Table.Head>{m.applications_details()}</Table.Head>
 							<Table.Head>{m.created_at()}</Table.Head>
 						</Table.Row>
 					</Table.Header>
@@ -59,13 +59,28 @@
 									</a>
 								</Table.Cell>
 								<Table.Cell>
-									<Badge variant="secondary">
-										{application.clientType === 'public'
-											? m.application_client_public()
-											: m.application_client_confidential()}
-									</Badge>
+									<div class="flex flex-wrap gap-1">
+										<Badge variant="secondary">
+											{application.protocol === 'proxy'
+												? m.application_protocol_proxy()
+												: m.application_protocol_oidc()}
+										</Badge>
+										{#if application.protocol === 'oidc'}
+											<Badge variant="outline">
+												{application.clientType === 'public'
+													? m.application_client_public()
+													: m.application_client_confidential()}
+											</Badge>
+										{/if}
+									</div>
 								</Table.Cell>
-								<Table.Cell class="text-muted-foreground">{application.redirectUris}</Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									{#if application.protocol === 'proxy'}
+										<span class="font-mono text-xs">{application.hosts.join(', ')}</span>
+									{:else}
+										{m.applications_redirect_uri_count({ count: application.redirectUris })}
+									{/if}
+								</Table.Cell>
 								<Table.Cell class="text-muted-foreground">
 									{application.createdAt ? formatDate(application.createdAt) : ''}
 								</Table.Cell>

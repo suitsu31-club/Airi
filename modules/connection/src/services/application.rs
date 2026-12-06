@@ -1,18 +1,20 @@
-//! `ApplicationService`: the registry of applications and their OIDC
-//! clients.
+//! `ApplicationService`: the registry of applications, with the settings of
+//! the protocol each speaks: an OIDC client, or the hosts a reverse proxy
+//! protects (forward-auth).
 //!
-//! An application is created with its OIDC client, its first client secret
-//! (confidential clients only) and its access rule in `membership`, which
-//! admits only the caller who created it until someone changes it. The
-//! rule is not in the application's transaction: it is created first and
-//! deleted again if the application can't be stored, and deleting an
-//! application deletes its rule first, so an application never exists
-//! without a rule that admits nobody.
+//! An application is created with its protocol settings, its first client
+//! secret (confidential OIDC clients only) and its access rule in
+//! `membership`, which admits only the caller who created it until someone
+//! changes it. The rule is not in the application's transaction: it is
+//! created first and deleted again if the application can't be stored, and
+//! deleting an application deletes its rule first, so an application never
+//! exists without a rule that admits nobody. An application's protocol
+//! never changes.
 
 use crate::config::ApplicationConnectionConfig;
 use crate::entities::db::application::{
     ApplicationEntity, ApplicationId, DeleteApplication as DeleteApplicationRow, FindApplication,
-    InsertApplication, ListApplications as ListApplicationRows,
+    InsertApplication, ListApplications as ListApplicationRows, Protocol,
     UpdateApplication as UpdateApplicationRow,
 };
 use crate::entities::db::client_secret::{
@@ -21,10 +23,15 @@ use crate::entities::db::client_secret::{
 use crate::entities::db::oidc_client::{
     ClientType, FindOidcClient, InsertOidcClient, OidcClientEntity, OidcClientsOf, UpdateOidcClient,
 };
+use crate::entities::db::proxy_host::{
+    DeleteProxyHostsOf, InsertProxyHost, ProxyHostEntity, ProxyHostsOf,
+};
 use crate::events::application::{ApplicationCreated, ApplicationDeleted, ApplicationUpdated};
 use crate::permissions::{ReadApplications, WriteApplications};
 use crate::services::oidc_metadata::{ProviderEndpoints, provider_endpoints};
-use crate::services::spec::{ApplicationSpec, CheckedSpec, check_spec};
+use crate::services::spec::{
+    ApplicationSpec, CheckedOidcClient, CheckedProtocol, CheckedSpec, check_spec,
+};
 use crate::services::{application_resource, bail, now_utc, try_run};
 use crate::utils::token::{self, CLIENT_SECRET_PREFIX, TokenHash};
 use base::Error;
@@ -75,29 +82,42 @@ impl ApplicationService {
     }
 }
 
-/// An application with its OIDC client.
+/// An application with the settings of its protocol.
 #[derive(Debug, Clone)]
 pub struct ApplicationView {
     pub application: ApplicationEntity,
-    pub client: OidcClientEntity,
-    /// The client's unexpired secrets, newest first; empty in lists.
-    pub secrets: Vec<ClientSecretEntity>,
+    pub settings: ProtocolView,
+}
+
+/// The settings of the protocol an application speaks.
+#[derive(Debug, Clone)]
+pub enum ProtocolView {
+    Oidc {
+        client: OidcClientEntity,
+        /// The client's unexpired secrets, newest first; empty in lists.
+        secrets: Vec<ClientSecretEntity>,
+    },
+    Proxy {
+        /// The hosts a reverse proxy protects for it, sorted.
+        hosts: Vec<String>,
+    },
 }
 
 /// An application just registered, and its first client secret
-/// (confidential clients only). The secret is shown only here.
+/// (confidential OIDC clients only). The secret is shown only here.
 #[derive(Debug)]
 pub struct CreatedApplication {
     pub application: ApplicationView,
     pub client_secret: Option<String>,
 }
 
-/// Register an application with an OIDC client of `client_type`, and an
-/// access rule admitting only the caller. `InvalidInput` if `spec` breaks a
-/// rule of [`check_spec`].
+/// Register an application, and an access rule admitting only the caller.
+/// `InvalidInput` if `spec` breaks a rule of [`check_spec`] (an OIDC client
+/// needs `client_type`), or lists a host another application protects.
 pub struct CreateApplication {
     pub guard: WriteApplicationsGuard,
-    pub client_type: ClientType,
+    /// The type of the OIDC client; ignored for other protocols.
+    pub client_type: Option<ClientType>,
     pub spec: ApplicationSpec,
 }
 
@@ -112,32 +132,67 @@ pub struct ListApplications {
     pub guard: ReadApplicationsGuard,
 }
 
-/// Where relying parties find this provider: its issuer and endpoints.
+/// Where relying parties and reverse proxies find this provider: its issuer
+/// and endpoints.
 pub struct GetProviderInfo {
     pub guard: ReadApplicationsGuard,
 }
 
-/// Replace an application's settings; its client type stays.
-/// `InvalidInput` if `spec` breaks a rule of [`check_spec`]; `NotFound` if
-/// it doesn't exist.
+/// Replace an application's settings; its protocol and client type stay.
+/// `InvalidInput` if `spec` is of another protocol, breaks a rule of
+/// [`check_spec`] or lists a host another application protects;
+/// `NotFound` if it doesn't exist.
 pub struct UpdateApplication {
     pub guard: WriteApplicationsGuard,
     pub id: ApplicationId,
     pub spec: ApplicationSpec,
 }
 
-/// Delete an application with its OIDC client, secrets and access rule.
-/// `NotFound` if it doesn't exist.
+/// Delete an application with its protocol settings, secrets and access
+/// rule. `NotFound` if it doesn't exist.
 pub struct DeleteApplication {
     pub guard: WriteApplicationsGuard,
     pub id: ApplicationId,
+}
+
+/// A host taken by another application is bad input.
+fn host_error(error: sqlx::Error) -> Error {
+    match &error {
+        sqlx::Error::Database(db) if db.is_unique_violation() => Error::InvalidInput,
+        _ => Error::Database(error),
+    }
+}
+
+/// The OIDC client row of application `application_id` with `checked`
+/// settings.
+fn oidc_client(
+    application_id: ApplicationId,
+    client_type: ClientType,
+    checked: CheckedOidcClient,
+) -> OidcClientEntity {
+    OidcClientEntity {
+        application_id,
+        client_type,
+        redirect_uris: checked.redirect_uris,
+        post_logout_redirect_uris: checked.post_logout_redirect_uris,
+        allowed_scopes: checked.allowed_scopes,
+        access_token_lifetime_secs: checked.access_token_lifetime_secs,
+        id_token_lifetime_secs: checked.id_token_lifetime_secs,
+        refresh_token_lifetime_secs: checked.refresh_token_lifetime_secs,
+        consent_policy: checked.consent_policy,
+        groups_claim: checked.groups_claim,
+        roles_claim: checked.roles_claim,
+        group_filter: checked.group_filter,
+        profile_in_id_token: checked.profile_in_id_token,
+        backchannel_logout_uri: checked.backchannel_logout_uri,
+    }
 }
 
 impl ApplicationService {
     async fn checked(
         &self,
         spec: ApplicationSpec,
-        client_type: ClientType,
+        client_type: Option<ClientType>,
     ) -> Result<CheckedSpec, Error> {
         let config = self
             .config
@@ -159,12 +214,25 @@ impl ApplicationService {
         secrets.retain(|secret| is_live(secret.expires_at, now));
         Ok(secrets)
     }
+
+    /// The hosts of application `id`, sorted.
+    async fn hosts(&self, id: ApplicationId) -> Result<Vec<String>, Error> {
+        Ok(self
+            .db
+            .process(ProxyHostsOf {
+                application_ids: vec![id.0],
+            })
+            .await?
+            .into_iter()
+            .map(|row| row.host)
+            .collect())
+    }
 }
 
 /// What a new application's transaction stores.
 struct NewApplication {
     id: ApplicationId,
-    client_type: ClientType,
+    client_type: Option<ClientType>,
     spec: CheckedSpec,
     secret_hash: Option<TokenHash>,
     now: PrimitiveDateTime,
@@ -180,6 +248,7 @@ tx_effect! {
         write ApplicationEntity,
         write OidcClientEntity,
         write ClientSecretEntity,
+        write ProxyHostEntity,
     }
 }
 
@@ -202,6 +271,10 @@ impl TxFlow for CreateApplicationFlow {
             end @ Self::End(_) => return tx.end(end).await,
         };
         let spec = new.spec;
+        let protocol = match &spec.protocol {
+            CheckedProtocol::Oidc(_) => Protocol::Oidc,
+            CheckedProtocol::Proxy(_) => Protocol::Proxy,
+        };
         let application = try_run!(
             tx,
             InsertApplication {
@@ -209,47 +282,57 @@ impl TxFlow for CreateApplicationFlow {
                 name: spec.name,
                 icon_url: spec.icon_url,
                 launch_url: spec.launch_url,
+                protocol,
                 now: new.now,
             }
         );
-        let client = try_run!(
-            tx,
-            InsertOidcClient {
-                client: OidcClientEntity {
-                    application_id: new.id,
-                    client_type: new.client_type,
-                    redirect_uris: spec.redirect_uris,
-                    post_logout_redirect_uris: spec.post_logout_redirect_uris,
-                    allowed_scopes: spec.allowed_scopes,
-                    access_token_lifetime_secs: spec.access_token_lifetime_secs,
-                    id_token_lifetime_secs: spec.id_token_lifetime_secs,
-                    refresh_token_lifetime_secs: spec.refresh_token_lifetime_secs,
-                    consent_policy: spec.consent_policy,
-                    groups_claim: spec.groups_claim,
-                    roles_claim: spec.roles_claim,
-                    group_filter: spec.group_filter,
-                    profile_in_id_token: spec.profile_in_id_token,
-                    backchannel_logout_uri: spec.backchannel_logout_uri,
-                },
-            }
-        );
-        let mut secrets = Vec::new();
-        if let Some(secret_hash) = new.secret_hash {
-            secrets.push(try_run!(
-                tx,
-                InsertClientSecret {
-                    id: Uuid::now_v7(),
-                    application_id: new.id,
-                    secret_hash,
-                    now: new.now,
+        let settings = match spec.protocol {
+            CheckedProtocol::Oidc(checked) => {
+                let Some(client_type) = new.client_type else {
+                    bail!(tx, Error::InvalidInput);
+                };
+                let client = try_run!(
+                    tx,
+                    InsertOidcClient {
+                        client: oidc_client(new.id, client_type, checked),
+                    }
+                );
+                let mut secrets = Vec::new();
+                if let Some(secret_hash) = new.secret_hash {
+                    secrets.push(try_run!(
+                        tx,
+                        InsertClientSecret {
+                            id: Uuid::now_v7(),
+                            application_id: new.id,
+                            secret_hash,
+                            now: new.now,
+                        }
+                    ));
                 }
-            ));
-        }
+                ProtocolView::Oidc { client, secrets }
+            }
+            CheckedProtocol::Proxy(checked) => {
+                for host in &checked.hosts {
+                    let (next, result) = tx
+                        .run(InsertProxyHost {
+                            host: host.clone(),
+                            application_id: new.id,
+                        })
+                        .await;
+                    tx = next;
+                    if let Err(error) = result {
+                        bail!(tx, host_error(error));
+                    }
+                }
+                ProtocolView::Proxy {
+                    hosts: checked.hosts,
+                }
+            }
+        };
         tx.end(Self::End(TxEnd::Commit {
             output: ApplicationView {
                 application,
-                client,
-                secrets,
+                settings,
             },
             report: (),
         }))
@@ -279,8 +362,9 @@ impl Processor<CreateApplication> for ApplicationService {
                 owner: Some(input.guard.subject().caller.subject()),
             })
             .await?;
-        let client_secret = (input.client_type == ClientType::Confidential)
-            .then(|| token::generate(CLIENT_SECRET_PREFIX));
+        let confidential = matches!(spec.protocol, CheckedProtocol::Oidc(_))
+            && input.client_type == Some(ClientType::Confidential);
+        let client_secret = confidential.then(|| token::generate(CLIENT_SECRET_PREFIX));
         let created = committed(
             self.db
                 .process(Transaction(CreateApplicationFlow::Start(NewApplication {
@@ -324,18 +408,25 @@ impl Processor<GetApplication> for ApplicationService {
             .process(FindApplication { id: input.id })
             .await?
             .ok_or(Error::NotFound)?;
-        let client = self
-            .db
-            .process(FindOidcClient {
-                application_id: input.id,
-            })
-            .await?
-            .ok_or(Error::NotFound)?;
-        let secrets = self.live_secrets(input.id, now_utc()?).await?;
+        let settings = match application.protocol {
+            Protocol::Oidc => {
+                let client = self
+                    .db
+                    .process(FindOidcClient {
+                        application_id: input.id,
+                    })
+                    .await?
+                    .ok_or(Error::NotFound)?;
+                let secrets = self.live_secrets(input.id, now_utc()?).await?;
+                ProtocolView::Oidc { client, secrets }
+            }
+            Protocol::Proxy => ProtocolView::Proxy {
+                hosts: self.hosts(input.id).await?,
+            },
+        };
         Ok(ApplicationView {
             application,
-            client,
-            secrets,
+            settings,
         })
     }
 }
@@ -347,23 +438,47 @@ impl Processor<ListApplications> for ApplicationService {
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, _: ListApplications) -> Result<Vec<ApplicationView>, Error> {
         let applications = self.db.process(ListApplicationRows).await?;
+        let ids_of = |protocol: Protocol| {
+            applications
+                .iter()
+                .filter(|app| app.protocol == protocol)
+                .map(|app| app.id.0)
+                .collect::<Vec<_>>()
+        };
         let mut clients: HashMap<ApplicationId, OidcClientEntity> = self
             .db
             .process(OidcClientsOf {
-                application_ids: applications.iter().map(|app| app.id.0).collect(),
+                application_ids: ids_of(Protocol::Oidc),
             })
             .await?
             .into_iter()
             .map(|client| (client.application_id, client))
             .collect();
+        let mut hosts: HashMap<ApplicationId, Vec<String>> = HashMap::new();
+        for row in self
+            .db
+            .process(ProxyHostsOf {
+                application_ids: ids_of(Protocol::Proxy),
+            })
+            .await?
+        {
+            hosts.entry(row.application_id).or_default().push(row.host);
+        }
         Ok(applications
             .into_iter()
             .filter_map(|application| {
-                let client = clients.remove(&application.id)?;
+                let settings = match application.protocol {
+                    Protocol::Oidc => ProtocolView::Oidc {
+                        client: clients.remove(&application.id)?,
+                        secrets: Vec::new(),
+                    },
+                    Protocol::Proxy => ProtocolView::Proxy {
+                        hosts: hosts.remove(&application.id).unwrap_or_default(),
+                    },
+                };
                 Some(ApplicationView {
                     application,
-                    client,
-                    secrets: Vec::new(),
+                    settings,
                 })
             })
             .collect())
@@ -397,7 +512,11 @@ enum UpdateApplicationFlow {
 }
 
 tx_effect! {
-    enum UpdateApplicationEffect { write ApplicationEntity, write OidcClientEntity }
+    enum UpdateApplicationEffect {
+        write ApplicationEntity,
+        write OidcClientEntity,
+        write ProxyHostEntity,
+    }
 }
 
 impl From<TxEnd<UpdateApplicationFlow>> for UpdateApplicationFlow {
@@ -409,7 +528,8 @@ impl From<TxEnd<UpdateApplicationFlow>> for UpdateApplicationFlow {
 impl TxFlow for UpdateApplicationFlow {
     type Capability = UpdateApplicationEffect;
     type Database = Postgres;
-    type Commit = (ApplicationEntity, OidcClientEntity);
+    /// The application, and its protocol settings without secrets.
+    type Commit = (ApplicationEntity, ProtocolView);
     type Abort = Error;
     type Report = ();
 
@@ -431,28 +551,59 @@ impl TxFlow for UpdateApplicationFlow {
         ) else {
             bail!(tx, Error::NotFound);
         };
-        let Some(client) = try_run!(
-            tx,
-            UpdateOidcClient {
-                application_id: changed.id,
-                redirect_uris: spec.redirect_uris,
-                post_logout_redirect_uris: spec.post_logout_redirect_uris,
-                allowed_scopes: spec.allowed_scopes,
-                access_token_lifetime_secs: spec.access_token_lifetime_secs,
-                id_token_lifetime_secs: spec.id_token_lifetime_secs,
-                refresh_token_lifetime_secs: spec.refresh_token_lifetime_secs,
-                consent_policy: spec.consent_policy,
-                groups_claim: spec.groups_claim,
-                roles_claim: spec.roles_claim,
-                group_filter: spec.group_filter,
-                profile_in_id_token: spec.profile_in_id_token,
-                backchannel_logout_uri: spec.backchannel_logout_uri,
+        let settings = match spec.protocol {
+            CheckedProtocol::Oidc(checked) => {
+                let Some(client) = try_run!(
+                    tx,
+                    UpdateOidcClient {
+                        application_id: changed.id,
+                        redirect_uris: checked.redirect_uris,
+                        post_logout_redirect_uris: checked.post_logout_redirect_uris,
+                        allowed_scopes: checked.allowed_scopes,
+                        access_token_lifetime_secs: checked.access_token_lifetime_secs,
+                        id_token_lifetime_secs: checked.id_token_lifetime_secs,
+                        refresh_token_lifetime_secs: checked.refresh_token_lifetime_secs,
+                        consent_policy: checked.consent_policy,
+                        groups_claim: checked.groups_claim,
+                        roles_claim: checked.roles_claim,
+                        group_filter: checked.group_filter,
+                        profile_in_id_token: checked.profile_in_id_token,
+                        backchannel_logout_uri: checked.backchannel_logout_uri,
+                    }
+                ) else {
+                    bail!(tx, Error::NotFound);
+                };
+                ProtocolView::Oidc {
+                    client,
+                    secrets: Vec::new(),
+                }
             }
-        ) else {
-            bail!(tx, Error::NotFound);
+            CheckedProtocol::Proxy(checked) => {
+                try_run!(
+                    tx,
+                    DeleteProxyHostsOf {
+                        application_id: changed.id,
+                    }
+                );
+                for host in &checked.hosts {
+                    let (next, result) = tx
+                        .run(InsertProxyHost {
+                            host: host.clone(),
+                            application_id: changed.id,
+                        })
+                        .await;
+                    tx = next;
+                    if let Err(error) = result {
+                        bail!(tx, host_error(error));
+                    }
+                }
+                ProtocolView::Proxy {
+                    hosts: checked.hosts,
+                }
+            }
         };
         tx.end(Self::End(TxEnd::Commit {
-            output: (application, client),
+            output: (application, settings),
             report: (),
         }))
         .await
@@ -472,18 +623,31 @@ impl Processor<UpdateApplication> for ApplicationService {
 
     #[tracing::instrument(skip_all, err)]
     async fn process(&self, input: UpdateApplication) -> Result<ApplicationView, Error> {
-        // The client type never changes, so it may be read outside the
-        // transaction.
+        // The protocol and the client type never change, so they may be
+        // read outside the transaction.
         let current = self
             .db
-            .process(FindOidcClient {
-                application_id: input.id,
-            })
+            .process(FindApplication { id: input.id })
             .await?
             .ok_or(Error::NotFound)?;
-        let spec = self.checked(input.spec, current.client_type).await?;
+        if current.protocol != input.spec.protocol.protocol() {
+            return Err(Error::InvalidInput);
+        }
+        let client_type = match current.protocol {
+            Protocol::Oidc => Some(
+                self.db
+                    .process(FindOidcClient {
+                        application_id: input.id,
+                    })
+                    .await?
+                    .ok_or(Error::NotFound)?
+                    .client_type,
+            ),
+            Protocol::Proxy => None,
+        };
+        let spec = self.checked(input.spec, client_type).await?;
         let now = now_utc()?;
-        let (application, client) = committed(
+        let (application, mut settings) = committed(
             self.db
                 .process(Transaction(UpdateApplicationFlow::Start(
                     ChangedApplication {
@@ -499,11 +663,12 @@ impl Processor<UpdateApplication> for ApplicationService {
                 application_id: input.id.0,
             })
             .await?;
-        let secrets = self.live_secrets(input.id, now).await?;
+        if let ProtocolView::Oidc { secrets, .. } = &mut settings {
+            *secrets = self.live_secrets(input.id, now).await?;
+        }
         Ok(ApplicationView {
             application,
-            client,
-            secrets,
+            settings,
         })
     }
 }

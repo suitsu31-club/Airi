@@ -45,6 +45,7 @@ use connection::services::authorization_code::AuthorizationCodeService;
 use connection::services::backchannel::{BackChannelClient, BackChannelLogoutService};
 use connection::services::claims::{ClaimsService, NoExtraClaims};
 use connection::services::client_secret::ClientSecretService;
+use connection::services::forward_auth::ForwardAuthService;
 use connection::services::logout::LogoutService;
 use connection::services::oidc_metadata::OidcMetadataService;
 use connection::services::portal::PortalService;
@@ -136,6 +137,7 @@ pub type Services = registry![
     InboxChannel,
     EmailChannel,
     // connection
+    ForwardAuthService,
     BackChannelLogoutService,
     LogoutService,
     TokenService,
@@ -524,6 +526,16 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<ConfigLoader, _>().clone(),
             s.provide::<SigningKeyService, _>().clone(),
             backchannel_client,
+        )
+    })
+    .compose_subservice(|s| {
+        ForwardAuthService::new(
+            s.provide::<Db<PgSource, ReadOnly>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<SessionService, _>().clone(),
+            s.provide::<ResourceAccessService, _>().clone(),
+            s.provide::<MembershipQueryService, _>().clone(),
         )
     })
     // notification

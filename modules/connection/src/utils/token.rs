@@ -1,6 +1,6 @@
 //! Opaque tokens: a client secret, an authorization request's ID, an
 //! authorization code, an access token, a refresh token, a logout
-//! request's ID.
+//! request's ID, and forward-auth's handshake state, code and grant.
 //!
 //! A token is its kind's prefix and 32 random bytes in unpadded base64url
 //! (43 characters). Only the [`TokenHash`] of the whole string is stored.
@@ -20,6 +20,12 @@ pub const ACCESS_TOKEN_PREFIX: &str = "act_";
 pub const REFRESH_TOKEN_PREFIX: &str = "rft_";
 /// The prefix of a logout request's ID.
 pub const LOGOUT_REQUEST_PREFIX: &str = "lgr_";
+/// The prefix of a forward-auth handshake state.
+pub const PROXY_STATE_PREFIX: &str = "fws_";
+/// The prefix of a forward-auth handshake code.
+pub const PROXY_CODE_PREFIX: &str = "fwc_";
+/// The prefix of a forward-auth grant, the cookie of a protected host.
+pub const PROXY_GRANT_PREFIX: &str = "fwd_";
 
 /// The longest text worth looking up as a token, in bytes; anything longer
 /// is refused without hashing it.
@@ -45,6 +51,17 @@ pub fn hash(token: &str) -> TokenHash {
     TokenHash(*blake3::hash(token.as_bytes()).as_bytes())
 }
 
+/// Whether `text` is shaped like a token of the kind `prefix` names: the
+/// prefix and 43 base64url characters.
+pub fn is_shaped(text: &str, prefix: &str) -> bool {
+    text.strip_prefix(prefix).is_some_and(|rest| {
+        rest.len() == 43
+            && rest
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,5 +75,16 @@ mod tests {
         assert!(a.len() <= MAX_TOKEN_LEN);
         assert_ne!(a, b);
         assert_ne!(hash(&a), hash(&b));
+    }
+
+    #[test]
+    fn only_a_token_of_the_kind_is_shaped_like_one() {
+        let state = generate(PROXY_STATE_PREFIX);
+        assert!(is_shaped(&state, PROXY_STATE_PREFIX));
+        assert!(!is_shaped(&state, PROXY_CODE_PREFIX));
+        assert!(!is_shaped(&state[..state.len() - 1], PROXY_STATE_PREFIX));
+        let mut odd = state.clone();
+        odd.replace_range(5..6, "/");
+        assert!(!is_shaped(&odd, PROXY_STATE_PREFIX));
     }
 }

@@ -24,6 +24,7 @@ const PROTOS: &[&str] = &[
     "../../proto/connection/api/signing_key.proto",
     "../../proto/connection/api/portal.proto",
     "../../proto/connection/edge/authorization.proto",
+    "../../proto/connection/edge/forward_auth.proto",
     "../../proto/connection/edge/logout.proto",
     "../../proto/membership/api/common.proto",
     "../../proto/membership/api/member.proto",
@@ -45,5 +46,11 @@ fn main() -> std::io::Result<()> {
     tonic_prost_build::configure()
         .build_server(true)
         .build_client(true)
+        // A wire type, built once per message: its OIDC variant's size
+        // costs nothing worth a box.
+        .enum_attribute(
+            ".app.connection.api.Application.protocol",
+            "#[allow(clippy::large_enum_variant)]",
+        )
         .compile_protos(PROTOS, &["../../proto"])
 }

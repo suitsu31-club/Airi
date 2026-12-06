@@ -9,11 +9,13 @@
 //! binding cookie once its callback has used it.
 //!
 //! - [`SESSION_COOKIE`]: the session token, set when a sign-in completes,
-//!   read by `connection`'s `/authorize` and forward-auth
-//!   ([`session_token`]);
+//!   read by `connection`'s `/authorize` ([`session_token`]);
 //! - [`UPSTREAM_BINDING_COOKIE`]: an upstream authorization's browser
 //!   binding, set when one begins (`Max-Age=600`), read by the callback
 //!   ([`upstream_binding`]).
+//!
+//! [`token_cookie`] reads a cookie of this shape; other modules use it for
+//! the token cookies they own.
 
 mod upstream;
 
@@ -53,7 +55,7 @@ const fn token_len(prefix: &str) -> usize {
 /// with `prefix`; `None` if there is none. Every `Cookie` header is read
 /// (HTTP/2 may split cookies over several); values that are not UTF-8 or
 /// not shaped like such a token are skipped.
-fn token_cookie<'a>(headers: &'a HeaderMap, name: &str, prefix: &str) -> Option<&'a str> {
+pub fn token_cookie<'a>(headers: &'a HeaderMap, name: &str, prefix: &str) -> Option<&'a str> {
     headers
         .get_all(COOKIE)
         .iter()

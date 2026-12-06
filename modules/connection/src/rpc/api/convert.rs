@@ -7,10 +7,10 @@ use crate::entities::db::client_secret::ClientSecretEntity;
 use crate::entities::db::consent::ConsentRow;
 use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
 use crate::entities::db::signing_key::SigningKeyState;
-use crate::services::application::ApplicationView;
+use crate::services::application::{ApplicationView, ProtocolView};
 use crate::services::oidc_metadata::ProviderEndpoints;
 use crate::services::signing_key::SigningKeyView;
-use crate::services::spec::{ApplicationSpec, OidcClientSpec};
+use crate::services::spec::{OidcClientSpec, ProxySpec};
 use crate::utils::signing_key::ALGORITHM;
 use app_protobuf::connection::api as pb;
 use base::Error;
@@ -55,38 +55,32 @@ const fn consent_policy_proto(value: ConsentPolicy) -> pb::ConsentPolicy {
     }
 }
 
-/// An application's settings; missing OIDC settings are `InvalidInput`.
-pub(super) fn spec(
-    name: String,
-    icon_url: Option<String>,
-    launch_url: Option<String>,
-    oidc: Option<pb::OidcClientSettings>,
-) -> Result<ApplicationSpec, Error> {
-    let oidc = oidc.ok_or(Error::InvalidInput)?;
+/// The settings of an OIDC client.
+pub(super) fn oidc_spec(oidc: pb::OidcClientSettings) -> Result<OidcClientSpec, Error> {
     let group_filter = oidc
         .group_filter
         .iter()
         .map(|id| base::rpc::convert::uuid(id))
         .collect::<Result<_, _>>()?;
-    Ok(ApplicationSpec {
-        name,
-        icon_url,
-        launch_url,
-        oidc: OidcClientSpec {
-            redirect_uris: oidc.redirect_uris,
-            post_logout_redirect_uris: oidc.post_logout_redirect_uris,
-            allowed_scopes: oidc.allowed_scopes,
-            access_token_lifetime_secs: oidc.access_token_lifetime_secs,
-            id_token_lifetime_secs: oidc.id_token_lifetime_secs,
-            refresh_token_lifetime_secs: oidc.refresh_token_lifetime_secs,
-            consent_policy: consent_policy(oidc.consent_policy)?,
-            groups_claim: oidc.groups_claim,
-            roles_claim: oidc.roles_claim,
-            group_filter,
-            profile_in_id_token: oidc.profile_in_id_token,
-            backchannel_logout_uri: oidc.backchannel_logout_uri,
-        },
+    Ok(OidcClientSpec {
+        redirect_uris: oidc.redirect_uris,
+        post_logout_redirect_uris: oidc.post_logout_redirect_uris,
+        allowed_scopes: oidc.allowed_scopes,
+        access_token_lifetime_secs: oidc.access_token_lifetime_secs,
+        id_token_lifetime_secs: oidc.id_token_lifetime_secs,
+        refresh_token_lifetime_secs: oidc.refresh_token_lifetime_secs,
+        consent_policy: consent_policy(oidc.consent_policy)?,
+        groups_claim: oidc.groups_claim,
+        roles_claim: oidc.roles_claim,
+        group_filter,
+        profile_in_id_token: oidc.profile_in_id_token,
+        backchannel_logout_uri: oidc.backchannel_logout_uri,
     })
+}
+
+/// The settings of a proxy application.
+pub(super) fn proxy_spec(proxy: pb::ProxySettings) -> ProxySpec {
+    ProxySpec { hosts: proxy.hosts }
 }
 
 /// A stored lifetime as the wire carries it; lifetimes are positive.
@@ -107,15 +101,10 @@ pub(super) fn client_secret(secret: ClientSecretEntity) -> pb::ClientSecret {
 pub(super) fn application(view: ApplicationView) -> pb::Application {
     let ApplicationView {
         application,
-        client,
-        secrets,
+        settings,
     } = view;
-    pb::Application {
-        id: application.id.0.to_string(),
-        name: application.name,
-        icon_url: application.icon_url,
-        launch_url: application.launch_url,
-        oidc: Some(pb::OidcClient {
+    let protocol = match settings {
+        ProtocolView::Oidc { client, secrets } => pb::application::Protocol::Oidc(pb::OidcClient {
             client_id: application.id.0.to_string(),
             client_type: client_type_proto(client.client_type).into(),
             redirect_uris: client.redirect_uris,
@@ -136,12 +125,23 @@ pub(super) fn application(view: ApplicationView) -> pb::Application {
             profile_in_id_token: client.profile_in_id_token,
             backchannel_logout_uri: client.backchannel_logout_uri,
         }),
+        ProtocolView::Proxy { hosts } => {
+            pb::application::Protocol::Proxy(pb::ProxySettings { hosts })
+        }
+    };
+    pb::Application {
+        id: application.id.0.to_string(),
+        name: application.name,
+        icon_url: application.icon_url,
+        launch_url: application.launch_url,
+        protocol: Some(protocol),
         created_at: Some(timestamp(application.created_at)),
         updated_at: Some(timestamp(application.updated_at)),
     }
 }
 
-/// The wire form of where relying parties find this provider.
+/// The wire form of where relying parties and reverse proxies find this
+/// provider.
 pub(super) fn provider_info(endpoints: ProviderEndpoints) -> pb::ProviderInfo {
     pb::ProviderInfo {
         issuer: endpoints.issuer,
@@ -151,6 +151,8 @@ pub(super) fn provider_info(endpoints: ProviderEndpoints) -> pb::ProviderInfo {
         scopes_supported: endpoints.scopes_supported,
         userinfo_endpoint: endpoints.userinfo_endpoint,
         end_session_endpoint: endpoints.end_session_endpoint,
+        forward_auth_endpoint: endpoints.forward_auth_endpoint,
+        forward_auth_nginx_endpoint: endpoints.forward_auth_nginx_endpoint,
     }
 }
 

@@ -1,5 +1,6 @@
 //! The application registry: creation with an access rule that admits only
-//! its creator, client secret rotation, and deletion with the rule.
+//! its creator, client secret rotation, deletion with the rule, and the
+//! hosts of proxy applications.
 //!
 //! Needs PostgreSQL (`DATABASE_URL`; each test gets a fresh database), Redis
 //! (`REDIS_URL`, default `redis://127.0.0.1:6379`) and Iggy (`IGGY_URL`,
@@ -14,14 +15,14 @@ use connection::entities::db::oidc_client::{ClientType, ConsentPolicy};
 use connection::permissions::WriteApplications;
 use connection::services::application::{
     ApplicationService, CreateApplication, CreatedApplication, DeleteApplication, GetApplication,
-    WriteApplicationsGuard,
+    ProtocolView, UpdateApplication, WriteApplicationsGuard,
 };
 use connection::services::application_resource;
 use connection::services::client_secret::{
     ClientSecretService, IssuedClientSecret, RotateClientSecret, VerifyClientSecret,
 };
 use connection::services::portal::{ListLaunchableApplications, PortalService};
-use connection::services::spec::{ApplicationSpec, OidcClientSpec};
+use connection::services::spec::{ApplicationSpec, OidcClientSpec, ProtocolSpec, ProxySpec};
 use kanau::processor::Processor;
 use membership::entities::db::member::MemberId;
 use membership::permissions::WriteAccessRules;
@@ -174,7 +175,7 @@ fn spec() -> ApplicationSpec {
         name: "Wiki".to_owned(),
         icon_url: None,
         launch_url: Some("https://wiki.example/".to_owned()),
-        oidc: OidcClientSpec {
+        protocol: ProtocolSpec::Oidc(OidcClientSpec {
             redirect_uris: vec!["https://wiki.example/cb".to_owned()],
             post_logout_redirect_uris: Vec::new(),
             allowed_scopes: vec!["openid".to_owned(), "profile".to_owned()],
@@ -187,7 +188,18 @@ fn spec() -> ApplicationSpec {
             group_filter: vec![],
             profile_in_id_token: false,
             backchannel_logout_uri: None,
-        },
+        }),
+    }
+}
+
+fn proxy_spec(hosts: &[&str]) -> ApplicationSpec {
+    ApplicationSpec {
+        name: "Grafana".to_owned(),
+        icon_url: None,
+        launch_url: None,
+        protocol: ProtocolSpec::Proxy(ProxySpec {
+            hosts: hosts.iter().map(|host| (*host).to_owned()).collect(),
+        }),
     }
 }
 
@@ -195,11 +207,29 @@ async fn create(env: &Env, client_type: ClientType) -> CreatedApplication {
     env.applications
         .process(CreateApplication {
             guard: write_guard(env).await,
-            client_type,
+            client_type: Some(client_type),
             spec: spec(),
         })
         .await
         .unwrap()
+}
+
+async fn create_proxy(env: &Env, hosts: &[&str]) -> Result<CreatedApplication, Error> {
+    env.applications
+        .process(CreateApplication {
+            guard: write_guard(env).await,
+            client_type: None,
+            spec: proxy_spec(hosts),
+        })
+        .await
+}
+
+/// The hosts of a proxy application's view.
+fn hosts(view: &ProtocolView) -> &[String] {
+    match view {
+        ProtocolView::Proxy { hosts } => hosts,
+        ProtocolView::Oidc { .. } => panic!("not a proxy application"),
+    }
 }
 
 async fn check(env: &Env, member: MemberId, id: ApplicationId) -> AccessDecision {
@@ -239,7 +269,10 @@ async fn a_new_application_admits_only_its_creator(pool: PgPool) {
     let id = created.application.application.id;
     let secret = created.client_secret.unwrap();
     assert!(secret.starts_with("cs_"));
-    assert_eq!(created.application.secrets.len(), 1);
+    let ProtocolView::Oidc { secrets, .. } = &created.application.settings else {
+        panic!("not an OIDC application");
+    };
+    assert_eq!(secrets.len(), 1);
     assert!(verifies(&env, id, &secret).await);
 
     let other = member(&env.pool, "other").await;
@@ -368,4 +401,61 @@ async fn a_member_launches_only_the_applications_that_admit_it(pool: PgPool) {
     let ids: Vec<ApplicationId> = launchable.iter().map(|app| app.id).collect();
     assert_eq!(ids, [open]);
     assert_ne!(open, closed);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_host_is_protected_for_one_application_at_a_time(pool: PgPool) {
+    let env = env(pool).await;
+    let first = create_proxy(&env, &["a.example.com"]).await.unwrap();
+    let first = first.application.application.id;
+    assert!(matches!(
+        create_proxy(&env, &["b.example.com", "a.example.com"]).await,
+        Err(Error::InvalidInput)
+    ));
+
+    // Moving the first application off the host frees it.
+    let updated = env
+        .applications
+        .process(UpdateApplication {
+            guard: write_guard(&env).await,
+            id: first,
+            spec: proxy_spec(&["c.example.com", "b.example.com"]),
+        })
+        .await
+        .unwrap();
+    assert_eq!(hosts(&updated.settings), ["b.example.com", "c.example.com"]);
+    assert!(matches!(
+        create_proxy(&env, &["b.example.com"]).await,
+        Err(Error::InvalidInput)
+    ));
+    let second = create_proxy(&env, &["a.example.com"]).await.unwrap();
+    assert_eq!(hosts(&second.application.settings), ["a.example.com"]);
+    assert_eq!(second.client_secret, None);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_application_keeps_its_protocol(pool: PgPool) {
+    let env = env(pool).await;
+    let proxy = create_proxy(&env, &["a.example.com"])
+        .await
+        .unwrap()
+        .application
+        .application
+        .id;
+    let oidc = create(&env, ClientType::Public)
+        .await
+        .application
+        .application
+        .id;
+    for (id, spec) in [(proxy, spec()), (oidc, proxy_spec(&["b.example.com"]))] {
+        let changed = env
+            .applications
+            .process(UpdateApplication {
+                guard: write_guard(&env).await,
+                id,
+                spec,
+            })
+            .await;
+        assert!(matches!(changed, Err(Error::InvalidInput)));
+    }
 }

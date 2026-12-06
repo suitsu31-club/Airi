@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT \"host\", \"application_id\" AS \"application_id: ApplicationId\"\n            FROM \"connection\".\"proxy_host\"\n            WHERE \"application_id\" = ANY($1)\n            ORDER BY \"host\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "host",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connection.proxy_host",
+            "name": "host"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "application_id: ApplicationId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connection.proxy_host",
+            "name": "application_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "68864fa2667b433759f3db603551040a65bfe5698e1640b8620f7bb7b5dd4011"
+}

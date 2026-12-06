@@ -1,11 +1,13 @@
 //! Redis entities: the authorization requests and codes
 //! ([`authorization`]), the logout requests ([`logout`]), the rendered OIDC
-//! documents ([`document`]) and the signing key rotation lock
-//! ([`signing_key`]). Keys a token names are written as the hex of its
+//! documents ([`document`]), the signing key rotation lock
+//! ([`signing_key`]) and forward-auth's codes, grants and decisions
+//! ([`forward_auth`]). Keys a token names are written as the hex of its
 //! [`TokenHash`].
 
 pub mod authorization;
 pub mod document;
+pub mod forward_auth;
 pub mod logout;
 pub mod signing_key;
 

@@ -1,0 +1,27 @@
+# Forward-auth playground: nginx protects `whoami`, which echoes the request
+# headers, so the identity headers Airi adds show in the page.
+#
+#   docker compose -f compose.dev.yaml up -d
+#   docker compose -f compose.dev.yaml down
+#
+# Run app-server (HTTP listener on 127.0.0.1:8000) and the dashboard on the
+# host, as in the README's quick start. In the admin console, create an
+# application with the "Forward auth (proxy)" protocol and host
+# `whoami.localhost:18080`, and give it an access rule that admits you. Then open
+# http://whoami.localhost:18080/. docs/forward-auth.md has the details.
+name: airi-dev
+
+services:
+  nginx:
+    image: nginx:alpine
+    # Host network, so nginx reaches app-server on the host's loopback.
+    network_mode: host
+    volumes:
+      - ./docker/forward-auth/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - whoami
+
+  whoami:
+    image: traefik/whoami
+    ports:
+      - 127.0.0.1:18081:80

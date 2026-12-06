@@ -81,9 +81,13 @@ pub const INTROSPECT_PATH: &str = "/introspect";
 pub const USERINFO_PATH: &str = "/userinfo";
 /// The end-session (RP-initiated logout) endpoint's path under the issuer.
 pub const END_SESSION_PATH: &str = "/end_session";
+/// The forward-auth endpoint's path for Caddy and Traefik.
+pub const FORWARD_AUTH_PATH: &str = "/forward-auth/verify";
+/// The forward-auth endpoint's path for nginx's `auth_request`.
+pub const FORWARD_AUTH_NGINX_PATH: &str = "/forward-auth/nginx";
 
-/// Where relying parties find this provider, as an administrator configures
-/// them.
+/// Where relying parties and reverse proxies find this provider, as an
+/// administrator configures them.
 #[derive(Debug, Clone)]
 pub struct ProviderEndpoints {
     pub issuer: String,
@@ -93,6 +97,8 @@ pub struct ProviderEndpoints {
     pub userinfo_endpoint: String,
     pub end_session_endpoint: String,
     pub scopes_supported: Vec<String>,
+    pub forward_auth_endpoint: String,
+    pub forward_auth_nginx_endpoint: String,
 }
 
 /// The endpoints of the provider whose issuer is `issuer`.
@@ -105,6 +111,8 @@ pub fn provider_endpoints(issuer: &Issuer) -> ProviderEndpoints {
         userinfo_endpoint: issuer.endpoint(USERINFO_PATH),
         end_session_endpoint: issuer.endpoint(END_SESSION_PATH),
         scopes_supported: SUPPORTED_SCOPES.iter().map(|s| (*s).to_owned()).collect(),
+        forward_auth_endpoint: issuer.endpoint(FORWARD_AUTH_PATH),
+        forward_auth_nginx_endpoint: issuer.endpoint(FORWARD_AUTH_NGINX_PATH),
     }
 }
 
