@@ -1,4 +1,5 @@
 import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
+import { SessionServiceDefinition } from 'app-protobuf/auth/api/session';
 import { MemberServiceDefinition, type Member } from 'app-protobuf/membership/api/member';
 import { ClientError, Status, type Backend, type Clients, type EndUser } from 'grpc-client';
 
@@ -20,6 +21,19 @@ export function setSessionCookie(cookies: Cookies, token: string, expires: Date 
 export function clearSessionCookie(cookies: Cookies) {
 	// `__Host-` needs `Secure` and `Path=/` on the removal too.
 	cookies.delete(SESSION_COOKIE, { path: '/', secure: true });
+}
+
+/**
+ * Sign out: end this browser's session in app-server and forget its
+ * cookie. Signed out already, only the second.
+ */
+export async function endSession(locals: App.Locals, cookies: Cookies): Promise<void> {
+	if (locals.member !== null) {
+		const sessions = locals.grpc.api(SessionServiceDefinition);
+		const current = (await sessions.listSessions({})).sessions.find((session) => session.current);
+		if (current !== undefined) await sessions.revokeSession({ sessionId: current.id });
+	}
+	clearSessionCookie(cookies);
 }
 
 /**

@@ -154,6 +154,30 @@
 		/>
 		<Field.FieldDescription>{m.application_saml_sp_certificate_hint()}</Field.FieldDescription>
 	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel for="application-slo-url">{m.application_saml_slo_url()}</Field.FieldLabel>
+		<Input
+			id="application-slo-url"
+			name="slo_url"
+			type="url"
+			value={saml?.sloUrl ?? ''}
+			placeholder="https://sp.example.com/slo"
+			{disabled}
+		/>
+		<Field.FieldDescription>{m.application_saml_slo_url_hint()}</Field.FieldDescription>
+	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel for="application-slo-binding">{m.application_saml_slo_binding()}</Field.FieldLabel>
+		<NativeSelect.Root
+			id="application-slo-binding"
+			name="slo_binding"
+			value={saml?.sloBinding ?? 'redirect'}
+			{disabled}
+		>
+			<NativeSelect.Option value="redirect">{m.application_saml_slo_binding_redirect()}</NativeSelect.Option>
+			<NativeSelect.Option value="post">{m.application_saml_slo_binding_post()}</NativeSelect.Option>
+		</NativeSelect.Root>
+	</Field.Field>
 {:else}
 	<Field.Field>
 		<Field.FieldLabel for="application-client-type">{m.application_client_type()}</Field.FieldLabel>

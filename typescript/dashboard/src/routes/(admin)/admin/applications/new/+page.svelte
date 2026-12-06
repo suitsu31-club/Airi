@@ -89,6 +89,7 @@
 							entityId={created.idpEntityId}
 							metadataUrl={created.idpMetadataUrl}
 							ssoUrl={created.idpSsoUrl}
+							sloUrl={created.idpSloUrl}
 						/>
 					{:else}
 						<Field.Field>

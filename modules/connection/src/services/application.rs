@@ -208,6 +208,8 @@ fn saml_rows(
         acs_urls: checked.acs_urls,
         name_id_format: checked.name_id_format,
         sp_certificate: checked.sp_certificate,
+        slo_url: checked.slo_url,
+        slo_binding: checked.slo_binding,
     };
     (provider, attributes)
 }
@@ -728,6 +730,8 @@ impl TxFlow for UpdateApplicationFlow {
                         acs_urls: provider.acs_urls,
                         name_id_format: provider.name_id_format,
                         sp_certificate: provider.sp_certificate,
+                        slo_url: provider.slo_url,
+                        slo_binding: provider.slo_binding,
                     })
                     .await;
                 tx = next;

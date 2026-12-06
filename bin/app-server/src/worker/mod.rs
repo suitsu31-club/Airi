@@ -51,6 +51,8 @@ use connection::services::oidc_metadata::OidcMetadataService;
 use connection::services::portal::PortalService;
 use connection::services::saml::SamlMetadataService;
 use connection::services::saml_certificate::SamlCertificateService;
+use connection::services::saml_slo::SamlLogoutService;
+use connection::services::saml_sso::SamlSsoService;
 use connection::services::signing_key::SigningKeyService;
 use connection::services::token::TokenService;
 use connection::services::webhook::WebhookService;
@@ -144,6 +146,8 @@ pub type Services = registry![
     WebhookService,
     ForwardAuthService,
     BackChannelLogoutService,
+    SamlLogoutService,
+    SamlSsoService,
     LogoutService,
     TokenService,
     ClaimsService,
@@ -538,6 +542,29 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<ConfigLoader, _>().clone(),
             s.provide::<SigningKeyService, _>().clone(),
             s.provide::<Authenticator, _>().clone(),
+            s.provide::<SessionService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        SamlSsoService::new(
+            s.provide::<Db<PgSource, ReadOnly>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<Authenticator, _>().clone(),
+            s.provide::<ResourceAccessService, _>().clone(),
+            s.provide::<SamlCertificateService, _>().clone(),
+            s.provide::<ClaimsService, _>().clone(),
+        )
+    })
+    .compose_subservice(|s| {
+        SamlLogoutService::new(
+            s.provide::<Db<PgSource, ReadOnly>, _>().clone(),
+            s.provide::<RedisDb<ReadWrite>, _>().clone(),
+            s.provide::<ConfigLoader, _>().clone(),
+            s.provide::<Authenticator, _>().clone(),
+            s.provide::<ResourceAccessService, _>().clone(),
+            s.provide::<SamlCertificateService, _>().clone(),
+            s.provide::<ClaimsService, _>().clone(),
             s.provide::<SessionService, _>().clone(),
         )
     })

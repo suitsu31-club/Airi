@@ -8,7 +8,9 @@ use crate::entities::db::consent::ConsentRow;
 use crate::entities::db::oidc_client::{ClientType, ConsentPolicy};
 use crate::entities::db::saml_attribute::{AttributeNameFormat, SamlAttributeEntity};
 use crate::entities::db::saml_certificate::SamlCertificateState;
-use crate::entities::db::saml_service_provider::{NameIdFormat, SamlServiceProviderEntity};
+use crate::entities::db::saml_service_provider::{
+    NameIdFormat, SamlServiceProviderEntity, SloBinding,
+};
 use crate::entities::db::signing_key::SigningKeyState;
 use crate::entities::db::webhook_delivery::{DeliveryStatus, WebhookDeliveryEntity};
 use crate::entities::db::webhook_endpoint::WebhookEndpointId;
@@ -141,6 +143,24 @@ const fn saml_name_id_format_proto(value: NameIdFormat) -> pb::SamlNameIdFormat 
     }
 }
 
+/// A single logout binding; unspecified reads as redirect.
+fn saml_slo_binding(value: i32) -> Result<SloBinding, Error> {
+    match pb::SamlSloBinding::try_from(value) {
+        Ok(pb::SamlSloBinding::Unspecified | pb::SamlSloBinding::Redirect) => {
+            Ok(SloBinding::Redirect)
+        }
+        Ok(pb::SamlSloBinding::Post) => Ok(SloBinding::Post),
+        Err(_) => Err(Error::InvalidInput),
+    }
+}
+
+const fn saml_slo_binding_proto(value: SloBinding) -> pb::SamlSloBinding {
+    match value {
+        SloBinding::Redirect => pb::SamlSloBinding::Redirect,
+        SloBinding::Post => pb::SamlSloBinding::Post,
+    }
+}
+
 /// An attribute name format.
 fn saml_attribute_name_format(value: i32) -> Result<AttributeNameFormat, Error> {
     match pb::SamlAttributeNameFormat::try_from(value) {
@@ -180,6 +200,8 @@ pub(super) fn saml_spec(saml: pb::SamlSettings) -> Result<SamlSpec, Error> {
         name_id_format: saml_name_id_format(saml.name_id_format)?,
         attributes,
         sp_certificate: saml.sp_certificate,
+        slo_url: saml.slo_url,
+        slo_binding: saml_slo_binding(saml.slo_binding)?,
     })
 }
 
@@ -201,6 +223,8 @@ fn saml_settings(
             })
             .collect(),
         sp_certificate: provider.sp_certificate.as_deref().map(certificate_pem),
+        slo_url: provider.slo_url,
+        slo_binding: saml_slo_binding_proto(provider.slo_binding).into(),
     }
 }
 
@@ -213,6 +237,8 @@ pub(super) fn imported_saml(imported: ImportedServiceProvider) -> pb::SamlSettin
         name_id_format: saml_name_id_format_proto(imported.name_id_format).into(),
         attributes: Vec::new(),
         sp_certificate: imported.sp_certificate.as_deref().map(certificate_pem),
+        slo_url: imported.slo_url,
+        slo_binding: saml_slo_binding_proto(imported.slo_binding).into(),
     }
 }
 
@@ -293,6 +319,7 @@ pub(super) fn provider_info(endpoints: ProviderEndpoints) -> pb::ProviderInfo {
         saml_entity_id: endpoints.saml_entity_id,
         saml_metadata_url: endpoints.saml_metadata_url,
         saml_sso_url: endpoints.saml_sso_url,
+        saml_slo_url: endpoints.saml_slo_url,
     }
 }
 

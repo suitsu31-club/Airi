@@ -185,6 +185,49 @@ export function samlAttributeNameFormatToJSON(object: SamlAttributeNameFormat): 
   }
 }
 
+/** The binding a service provider's single logout URL takes. */
+export enum SamlSloBinding {
+  /** UNSPECIFIED - Read as REDIRECT. */
+  UNSPECIFIED = 0,
+  /** REDIRECT - urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect */
+  REDIRECT = 1,
+  /** POST - urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST */
+  POST = 2,
+  UNRECOGNIZED = -1,
+}
+
+export function samlSloBindingFromJSON(object: any): SamlSloBinding {
+  switch (object) {
+    case 0:
+    case "SAML_SLO_BINDING_UNSPECIFIED":
+      return SamlSloBinding.UNSPECIFIED;
+    case 1:
+    case "SAML_SLO_BINDING_REDIRECT":
+      return SamlSloBinding.REDIRECT;
+    case 2:
+    case "SAML_SLO_BINDING_POST":
+      return SamlSloBinding.POST;
+    case -1:
+    case "UNRECOGNIZED":
+    default:
+      return SamlSloBinding.UNRECOGNIZED;
+  }
+}
+
+export function samlSloBindingToJSON(object: SamlSloBinding): string {
+  switch (object) {
+    case SamlSloBinding.UNSPECIFIED:
+      return "SAML_SLO_BINDING_UNSPECIFIED";
+    case SamlSloBinding.REDIRECT:
+      return "SAML_SLO_BINDING_REDIRECT";
+    case SamlSloBinding.POST:
+      return "SAML_SLO_BINDING_POST";
+    case SamlSloBinding.UNRECOGNIZED:
+    default:
+      return "UNRECOGNIZED";
+  }
+}
+
 /** The settings of an OIDC client an administrator gives. */
 export interface OidcClientSettings {
   /**
@@ -319,7 +362,19 @@ export interface SamlSettings {
   /** At most 32; sorted by name when read back. */
   attributes: SamlAttribute[];
   /** The SP's signing certificate: PEM or bare base64 DER. Read back as PEM. */
-  spCertificate?: string | undefined;
+  spCertificate?:
+    | string
+    | undefined;
+  /**
+   * The SP's SingleLogoutService URL, where logout responses go: https, or
+   * http on a loopback host; no fragment. Unset: the service provider can't
+   * sign members out here.
+   */
+  sloUrl?:
+    | string
+    | undefined;
+  /** The binding slo_url takes. */
+  sloBinding: SamlSloBinding;
 }
 
 export interface Application {
@@ -434,6 +489,11 @@ export interface ProviderInfo {
    * and HTTP-POST).
    */
   samlSsoUrl: string;
+  /**
+   * Where service providers send logout requests (HTTP-Redirect and
+   * HTTP-POST).
+   */
+  samlSloUrl: string;
 }
 
 function createBaseOidcClientSettings(): OidcClientSettings {
@@ -1346,7 +1406,15 @@ export const SamlAttribute: MessageFns<SamlAttribute> = {
 };
 
 function createBaseSamlSettings(): SamlSettings {
-  return { entityId: "", acsUrls: [], nameIdFormat: 0, attributes: [], spCertificate: undefined };
+  return {
+    entityId: "",
+    acsUrls: [],
+    nameIdFormat: 0,
+    attributes: [],
+    spCertificate: undefined,
+    sloUrl: undefined,
+    sloBinding: 0,
+  };
 }
 
 export const SamlSettings: MessageFns<SamlSettings> = {
@@ -1365,6 +1433,12 @@ export const SamlSettings: MessageFns<SamlSettings> = {
     }
     if (message.spCertificate !== undefined) {
       writer.uint32(42).string(message.spCertificate);
+    }
+    if (message.sloUrl !== undefined) {
+      writer.uint32(50).string(message.sloUrl);
+    }
+    if (message.sloBinding !== 0) {
+      writer.uint32(56).int32(message.sloBinding);
     }
     return writer;
   },
@@ -1416,6 +1490,22 @@ export const SamlSettings: MessageFns<SamlSettings> = {
           message.spCertificate = reader.string();
           continue;
         }
+        case 6: {
+          if (tag !== 50) {
+            break;
+          }
+
+          message.sloUrl = reader.string();
+          continue;
+        }
+        case 7: {
+          if (tag !== 56) {
+            break;
+          }
+
+          message.sloBinding = reader.int32() as any;
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1450,6 +1540,16 @@ export const SamlSettings: MessageFns<SamlSettings> = {
         : isSet(object.sp_certificate)
         ? globalThis.String(object.sp_certificate)
         : undefined,
+      sloUrl: isSet(object.sloUrl)
+        ? globalThis.String(object.sloUrl)
+        : isSet(object.slo_url)
+        ? globalThis.String(object.slo_url)
+        : undefined,
+      sloBinding: isSet(object.sloBinding)
+        ? samlSloBindingFromJSON(object.sloBinding)
+        : isSet(object.slo_binding)
+        ? samlSloBindingFromJSON(object.slo_binding)
+        : 0,
     };
   },
 
@@ -1470,6 +1570,12 @@ export const SamlSettings: MessageFns<SamlSettings> = {
     if (message.spCertificate !== undefined) {
       obj.spCertificate = message.spCertificate;
     }
+    if (message.sloUrl !== undefined) {
+      obj.sloUrl = message.sloUrl;
+    }
+    if (message.sloBinding !== 0) {
+      obj.sloBinding = samlSloBindingToJSON(message.sloBinding);
+    }
     return obj;
   },
 
@@ -1483,6 +1589,8 @@ export const SamlSettings: MessageFns<SamlSettings> = {
     message.nameIdFormat = object.nameIdFormat ?? 0;
     message.attributes = object.attributes?.map((e) => SamlAttribute.fromPartial(e)) || [];
     message.spCertificate = object.spCertificate ?? undefined;
+    message.sloUrl = object.sloUrl ?? undefined;
+    message.sloBinding = object.sloBinding ?? 0;
     return message;
   },
 };
@@ -2694,6 +2802,7 @@ function createBaseProviderInfo(): ProviderInfo {
     samlEntityId: "",
     samlMetadataUrl: "",
     samlSsoUrl: "",
+    samlSloUrl: "",
   };
 }
 
@@ -2734,6 +2843,9 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     }
     if (message.samlSsoUrl !== "") {
       writer.uint32(98).string(message.samlSsoUrl);
+    }
+    if (message.samlSloUrl !== "") {
+      writer.uint32(106).string(message.samlSloUrl);
     }
     return writer;
   },
@@ -2841,6 +2953,14 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
           message.samlSsoUrl = reader.string();
           continue;
         }
+        case 13: {
+          if (tag !== 106) {
+            break;
+          }
+
+          message.samlSloUrl = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2908,6 +3028,11 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
         : isSet(object.saml_sso_url)
         ? globalThis.String(object.saml_sso_url)
         : "",
+      samlSloUrl: isSet(object.samlSloUrl)
+        ? globalThis.String(object.samlSloUrl)
+        : isSet(object.saml_slo_url)
+        ? globalThis.String(object.saml_slo_url)
+        : "",
     };
   },
 
@@ -2949,6 +3074,9 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     if (message.samlSsoUrl !== "") {
       obj.samlSsoUrl = message.samlSsoUrl;
     }
+    if (message.samlSloUrl !== "") {
+      obj.samlSloUrl = message.samlSloUrl;
+    }
     return obj;
   },
 
@@ -2969,6 +3097,7 @@ export const ProviderInfo: MessageFns<ProviderInfo> = {
     message.samlEntityId = object.samlEntityId ?? "";
     message.samlMetadataUrl = object.samlMetadataUrl ?? "";
     message.samlSsoUrl = object.samlSsoUrl ?? "";
+    message.samlSloUrl = object.samlSloUrl ?? "";
     return message;
   },
 };

@@ -1,10 +1,11 @@
 //! SAML 2.0, built on saml-rs: the IdP metadata this provider publishes
 //! ([`idp_metadata`], [`RenderSamlMetadata`]) and the import of a service
 //! provider's metadata into settings to review ([`import_sp_metadata`]).
-//! Sign-on itself is #42.
+//! Sign-on is [`saml_sso`](crate::services::saml_sso), single logout
+//! [`saml_slo`](crate::services::saml_slo).
 
 use crate::config::{ApplicationConnectionConfig, Issuer};
-use crate::entities::db::saml_service_provider::NameIdFormat;
+use crate::entities::db::saml_service_provider::{NameIdFormat, SloBinding};
 use crate::entities::redis::document::SAML_METADATA_DOCUMENT;
 use crate::services::cached_document;
 use crate::services::saml_certificate::{PublishedSamlCertificates, SamlCertificateService};
@@ -22,8 +23,10 @@ use wakuwaku::entity::ReadWrite;
 /// The IdP metadata's path under the issuer; its URL is also the IdP's
 /// entity ID.
 pub const SAML_METADATA_PATH: &str = "/saml/metadata";
-/// The single sign-on endpoint's path under the issuer (served by #42).
+/// The single sign-on endpoint's path under the issuer.
 pub const SAML_SSO_PATH: &str = "/saml/sso";
+/// The single logout endpoint's path under the issuer.
+pub const SAML_SLO_PATH: &str = "/saml/slo";
 
 /// The largest SP metadata document imported, in bytes (256 KiB).
 pub const MAX_METADATA_BYTES: usize = 262_144;
@@ -66,6 +69,11 @@ pub struct ImportedServiceProvider {
     pub name_id_format: NameIdFormat,
     /// DER of the first signing certificate, if any.
     pub sp_certificate: Option<Vec<u8>>,
+    /// Where logout responses go: the HTTP-Redirect `SingleLogoutService`,
+    /// else the HTTP-POST one, if any.
+    pub slo_url: Option<String>,
+    /// The binding `slo_url` takes; redirect without one.
+    pub slo_binding: SloBinding,
 }
 
 /// Read an SP metadata document of one entity, at most
@@ -97,11 +105,24 @@ pub fn import_sp_metadata(xml: &str) -> Result<ImportedServiceProvider, Error> {
         .first()
         .map(|text| certificate_der(text))
         .transpose()?;
+    let (slo_url, slo_binding) = [
+        (Binding::Redirect, SloBinding::Redirect),
+        (Binding::Post, SloBinding::Post),
+    ]
+    .into_iter()
+    .find_map(|(binding, stored)| {
+        metadata
+            .get_single_logout_response_service(binding)
+            .map(|url| (Some(url), stored))
+    })
+    .unwrap_or((None, SloBinding::Redirect));
     Ok(ImportedServiceProvider {
         entity_id: provider.entity_id().as_str().to_owned(),
         acs_urls: vec![acs_url],
         name_id_format,
         sp_certificate,
+        slo_url,
+        slo_binding,
     })
 }
 
@@ -109,6 +130,7 @@ pub fn import_sp_metadata(xml: &str) -> Result<ImportedServiceProvider, Error> {
 /// for signing in the order given.
 pub fn idp_metadata(issuer: &Issuer, certificates: &[Vec<u8>]) -> Result<String, Error> {
     let sso = issuer.endpoint(SAML_SSO_PATH);
+    let slo = issuer.endpoint(SAML_SLO_PATH);
     generate_idp_metadata(&IdpMetadataConfig {
         entity_id: idp_entity_id(issuer),
         signing_certs: certificates
@@ -125,6 +147,10 @@ pub fn idp_metadata(issuer: &Issuer, certificates: &[Vec<u8>]) -> Result<String,
         single_sign_on_service: vec![
             Endpoint::new(Binding::Redirect, sso.clone()),
             Endpoint::new(Binding::Post, sso),
+        ],
+        single_logout_service: vec![
+            Endpoint::new(Binding::Redirect, slo.clone()),
+            Endpoint::new(Binding::Post, slo),
         ],
         want_authn_requests_signed: false,
         ..Default::default()
@@ -233,7 +259,37 @@ mod tests {
                 acs_urls: vec!["https://sp.example.com/acs".to_owned()],
                 name_id_format: NameIdFormat::EmailAddress,
                 sp_certificate: Some(der),
+                slo_url: None,
+                slo_binding: SloBinding::Redirect,
             }
+        );
+    }
+
+    const REDIRECT_SLO: &str = r#"<md:SingleLogoutService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://sp.example.com/slo/redirect"/>"#;
+    const POST_SLO: &str = r#"<md:SingleLogoutService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://sp.example.com/slo/post"/>"#;
+
+    #[test]
+    fn sp_metadata_imports_its_single_logout_service_preferring_redirect() {
+        let der = certificate();
+        let import = |endpoints: &str| {
+            let imported =
+                import_sp_metadata(&entity("https://sp.example.com/metadata", &der, endpoints))
+                    .unwrap();
+            (imported.slo_url, imported.slo_binding)
+        };
+        assert_eq!(
+            import(&format!("{POST_SLO}\n    {POST_ACS}")),
+            (
+                Some("https://sp.example.com/slo/post".to_owned()),
+                SloBinding::Post
+            )
+        );
+        assert_eq!(
+            import(&format!("{POST_SLO}\n    {REDIRECT_SLO}\n    {POST_ACS}")),
+            (
+                Some("https://sp.example.com/slo/redirect".to_owned()),
+                SloBinding::Redirect
+            )
         );
     }
 
@@ -278,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn idp_metadata_publishes_the_certificates_in_order_and_both_sso_bindings() {
+    fn idp_metadata_publishes_the_certificates_in_order_and_both_bindings_of_each_endpoint() {
         let issuer = Issuer::try_from("https://id.example.com".to_owned()).unwrap();
         let active = certificate();
         let pending = certificate();
@@ -290,11 +346,16 @@ mod tests {
         for binding in [Binding::Redirect, Binding::Post] {
             assert!(xml.contains(binding.urn()), "{}", binding.urn());
         }
-        assert_eq!(
-            xml.matches(r#"Location="https://id.example.com/saml/sso""#)
+        for endpoint in ["sso", "slo"] {
+            assert_eq!(
+                xml.matches(&format!(
+                    r#"Location="https://id.example.com/saml/{endpoint}""#
+                ))
                 .count(),
-            2
-        );
+                2,
+                "{endpoint}"
+            );
+        }
         IdpDescriptor::from_metadata_xml_for(
             EntityId::try_new("https://id.example.com/saml/metadata").unwrap(),
             &xml,
