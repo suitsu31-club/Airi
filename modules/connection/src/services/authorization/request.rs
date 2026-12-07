@@ -143,7 +143,8 @@ pub struct ValidRequest {
     pub scopes: Vec<String>,
     pub state: Option<String>,
     pub nonce: Option<String>,
-    pub code_challenge: String,
+    /// `None`: the client is exempt from PKCE and sent none.
+    pub code_challenge: Option<String>,
     pub prompt_none: bool,
     pub prompt_login: bool,
     pub prompt_consent: bool,
@@ -187,7 +188,8 @@ fn is_s256_challenge(challenge: &str) -> bool {
 /// 3. `response_type` is `code`;
 /// 4. `response_mode`, if any, is `query`;
 /// 5. `scope` includes `openid`, and only scopes the client may request;
-/// 6. PKCE with `S256` and a well-formed challenge;
+/// 6. PKCE with `S256` and a well-formed challenge, unless the client is
+///    exempt and sends neither parameter;
 /// 7. `prompt` holds known values, and `none` alone;
 /// 8. `max_age` is a whole number of seconds;
 /// 9. `state`, `nonce` and `login_hint` are not too long.
@@ -255,19 +257,28 @@ pub fn validate(params: &Params, client: &OidcClientEntity) -> Result<ValidReque
             "a scope is not allowed for this client",
         ));
     }
-    if params.single("code_challenge_method") != Some("S256") {
-        return Err(client_error(
-            "invalid_request",
-            "PKCE with S256 is required",
-        ));
-    }
-    let code_challenge = params
-        .single("code_challenge")
-        .filter(|challenge| is_s256_challenge(challenge))
-        .ok_or(client_error(
-            "invalid_request",
-            "code_challenge must be an S256 challenge",
-        ))?;
+    let code_challenge = match (
+        params.single("code_challenge"),
+        params.single("code_challenge_method"),
+    ) {
+        // Only a client exempt from PKCE may leave both out.
+        (None, None) if !client.require_pkce => None,
+        (Some(challenge), Some("S256")) if is_s256_challenge(challenge) => {
+            Some(challenge.to_owned())
+        }
+        (Some(_), Some("S256")) => {
+            return Err(client_error(
+                "invalid_request",
+                "code_challenge must be an S256 challenge",
+            ));
+        }
+        _ => {
+            return Err(client_error(
+                "invalid_request",
+                "PKCE with S256 is required",
+            ));
+        }
+    };
     let (mut prompt_none, mut prompt_login, mut prompt_consent) = (false, false, false);
     let prompts: Vec<&str> = params
         .single("prompt")
@@ -308,7 +319,7 @@ pub fn validate(params: &Params, client: &OidcClientEntity) -> Result<ValidReque
         scopes,
         state: state.map(str::to_owned),
         nonce: nonce.map(str::to_owned),
-        code_challenge: code_challenge.to_owned(),
+        code_challenge,
         prompt_none,
         prompt_login,
         prompt_consent,
@@ -381,6 +392,7 @@ mod tests {
             group_filter: Vec::new(),
             profile_in_id_token: false,
             backchannel_logout_uri: None,
+            require_pkce: true,
         }
     }
 
@@ -524,6 +536,39 @@ mod tests {
             error_of(&with("code_challenge", Some(&padded))),
             "invalid_request"
         );
+    }
+
+    #[test]
+    fn an_exempt_client_may_leave_pkce_out() {
+        let exempt = OidcClientEntity {
+            client_type: ClientType::Confidential,
+            require_pkce: false,
+            ..client()
+        };
+        let without: Vec<(&str, &str)> = base()
+            .into_iter()
+            .filter(|(name, _)| !name.starts_with("code_challenge"))
+            .collect();
+        let request = validate(&params(&without), &exempt).unwrap();
+        assert_eq!(request.code_challenge, None);
+        // The same request from a client that is not exempt.
+        assert_eq!(error_of(&params(&without)), "invalid_request");
+
+        // Half of PKCE, or `plain`, is still refused.
+        for request in [
+            with("code_challenge", None),
+            with("code_challenge_method", None),
+            with("code_challenge_method", Some("plain")),
+        ] {
+            assert_eq!(
+                validate(&request, &exempt).unwrap_err().error,
+                "invalid_request"
+            );
+        }
+
+        // A challenge it does send is kept, and so held to.
+        let request = validate(&params(&base()), &exempt).unwrap();
+        assert_eq!(request.code_challenge.as_deref(), Some(CHALLENGE));
     }
 
     #[test]

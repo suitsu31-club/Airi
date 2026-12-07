@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                \"application_id\" AS \"application_id: ApplicationId\",\n                \"client_type\" AS \"client_type: ClientType\", \"redirect_uris\",\n                \"post_logout_redirect_uris\", \"allowed_scopes\", \"access_token_lifetime_secs\",\n                \"id_token_lifetime_secs\", \"refresh_token_lifetime_secs\",\n                \"consent_policy\" AS \"consent_policy: ConsentPolicy\", \"groups_claim\",\n                \"roles_claim\", \"group_filter\", \"profile_in_id_token\", \"backchannel_logout_uri\"\n            FROM \"connection\".\"oidc_client\"\n            WHERE \"application_id\" = $1\n            FOR UPDATE\n            ",
+  "query": "\n            SELECT\n                \"application_id\" AS \"application_id: ApplicationId\",\n                \"client_type\" AS \"client_type: ClientType\", \"redirect_uris\",\n                \"post_logout_redirect_uris\", \"allowed_scopes\", \"access_token_lifetime_secs\",\n                \"id_token_lifetime_secs\", \"refresh_token_lifetime_secs\",\n                \"consent_policy\" AS \"consent_policy: ConsentPolicy\", \"groups_claim\",\n                \"roles_claim\", \"group_filter\", \"profile_in_id_token\", \"backchannel_logout_uri\",\n                \"require_pkce\"\n            FROM \"connection\".\"oidc_client\"\n            WHERE \"application_id\" = ANY($1)\n            ",
   "describe": {
     "columns": [
       {
@@ -156,11 +156,22 @@
             "name": "backchannel_logout_uri"
           }
         }
+      },
+      {
+        "ordinal": 14,
+        "name": "require_pkce",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "connection.oidc_client",
+            "name": "require_pkce"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -177,8 +188,9 @@
       false,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "91950ca35fee80a55c3e4939b404c8cf55be70307a4b38fe5fc3987377772726"
+  "hash": "98721a7dc4c486d387d4ddb541997e16f7851c88be9294afae75b5bea7481e29"
 }

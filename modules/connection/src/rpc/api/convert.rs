@@ -115,6 +115,7 @@ pub(super) fn oidc_spec(oidc: pb::OidcClientSettings) -> Result<OidcClientSpec, 
         group_filter,
         profile_in_id_token: oidc.profile_in_id_token,
         backchannel_logout_uri: oidc.backchannel_logout_uri,
+        require_pkce: oidc.require_pkce,
     })
 }
 
@@ -283,6 +284,7 @@ pub(super) fn application(view: ApplicationView) -> pb::Application {
                 .collect(),
             profile_in_id_token: client.profile_in_id_token,
             backchannel_logout_uri: client.backchannel_logout_uri,
+            require_pkce: client.require_pkce,
         }),
         ProtocolView::Proxy { hosts } => {
             pb::application::Protocol::Proxy(pb::ProxySettings { hosts })

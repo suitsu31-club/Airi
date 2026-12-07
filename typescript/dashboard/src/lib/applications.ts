@@ -39,6 +39,8 @@ export interface ApplicationFormValues {
 	iconUrl: string;
 	launchUrl: string;
 	clientType: ClientTypeName;
+	/** Whether the client must use PKCE; always true for a public client. */
+	requirePkce: boolean;
 	redirectUris: string[];
 	postLogoutRedirectUris: string[];
 	allowedScopes: string[];
@@ -65,6 +67,7 @@ export function formValues(application: Application): ApplicationFormValues {
 		iconUrl: application.iconUrl ?? '',
 		launchUrl: application.launchUrl ?? '',
 		clientType: oidc?.clientType === ClientType.PUBLIC ? 'public' : 'confidential',
+		requirePkce: oidc?.requirePkce ?? true,
 		redirectUris: oidc?.redirectUris ?? [],
 		postLogoutRedirectUris: oidc?.postLogoutRedirectUris ?? [],
 		allowedScopes: oidc?.allowedScopes ?? [],
@@ -248,6 +251,7 @@ export function applicationForm(data: FormData): ApplicationForm | null {
 			rolesClaim: optional(data, 'roles_claim'),
 			groupFilter: lines(data, 'group_filter'),
 			profileInIdToken: data.get('profile_in_id_token') === 'true',
+			requirePkce: data.get('require_pkce') === 'true',
 			backchannelLogoutUri: optional(data, 'backchannel_logout_uri')
 		},
 		proxy: undefined,

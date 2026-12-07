@@ -33,8 +33,9 @@ pub struct RequestState {
     pub scopes: Vec<String>,
     pub state: Option<String>,
     pub nonce: Option<String>,
-    /// The S256 PKCE challenge.
-    pub code_challenge: String,
+    /// The S256 PKCE challenge. `None`: the client is exempt from PKCE and
+    /// sent none.
+    pub code_challenge: Option<String>,
     /// `prompt=none`: never show a page; fail at the client instead.
     pub prompt_none: bool,
     /// `prompt=login` (or `select_account`): authenticate again.
@@ -51,8 +52,13 @@ pub struct RequestState {
 
 /// Each request by the hash of its ID (`azr_…`); it lives 10 minutes from
 /// when it was last written. Issuing a code or failing removes it.
-pub const REQUESTS: Cache<TokenHash, RequestState> =
-    Cache::new("connection_authorization_request", Duration::from_secs(600));
+///
+/// rkyv bodies have no schema evolution: bump the suffix whenever the layout
+/// changes, so entries written before an upgrade are not found.
+pub const REQUESTS: Cache<TokenHash, RequestState> = Cache::new(
+    "connection_authorization_request_v2",
+    Duration::from_secs(600),
+);
 
 /// What an authorization code grants, once redeemed with its verifier.
 #[derive(
@@ -72,8 +78,9 @@ pub struct CodeState {
     pub grant_id: Uuid,
     pub application_id: Uuid,
     pub redirect_uri: String,
-    /// The S256 PKCE challenge.
-    pub code_challenge: String,
+    /// The S256 PKCE challenge. `None`: the client is exempt from PKCE and
+    /// sent none.
+    pub code_challenge: Option<String>,
     pub scopes: Vec<String>,
     pub nonce: Option<String>,
     pub member_id: Uuid,
@@ -86,8 +93,9 @@ pub struct CodeState {
 }
 
 /// Each code by the hash of its value (`azc_…`); a code lives 60 seconds.
+/// As for [`REQUESTS`], bump the suffix whenever the layout changes.
 pub const CODES: Cache<TokenHash, CodeState> =
-    Cache::new("connection_authorization_code", Duration::from_secs(60));
+    Cache::new("connection_authorization_code_v2", Duration::from_secs(60));
 
 /// How long a spent code is remembered: longer than a code lives.
 const SPENT_CODE_TTL_MS: u64 = 600_000;

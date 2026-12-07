@@ -699,6 +699,8 @@
 	"application_client_confidential": "Confidential",
 	"application_client_public": "Public",
 	"application_client_type_hint": "Confidential clients run on a server and keep a client secret; public clients (native or browser apps) can't. It can't be changed later.",
+	"application_require_pkce": "Require PKCE",
+	"application_require_pkce_hint": "Turn this off only for an application that can't send PKCE. Public clients always need it.",
 	"application_redirect_uris": "Redirect URIs",
 	"application_redirect_uris_hint": "One per line, 1 to 20. They must match what the application sends exactly.",
 	"application_post_logout_redirect_uris": "Post-logout redirect URIs",

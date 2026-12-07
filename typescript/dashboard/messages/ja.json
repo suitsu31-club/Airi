@@ -699,6 +699,8 @@
 	"application_client_confidential": "コンフィデンシャル",
 	"application_client_public": "パブリック",
 	"application_client_type_hint": "コンフィデンシャルクライアントはサーバー上で動き、クライアントシークレットを保管できます。パブリッククライアント（ネイティブアプリやブラウザーアプリ）は保管できません。後から変更はできません。",
+	"application_require_pkce": "PKCE を必須にする",
+	"application_require_pkce_hint": "PKCE を送信できないアプリケーションに限りオフにしてください。パブリッククライアントでは常に必須です。",
 	"application_redirect_uris": "リダイレクト URI",
 	"application_redirect_uris_hint": "1 行に 1 つ、1〜20 個。アプリケーションが送るものと完全に一致する必要があります。",
 	"application_post_logout_redirect_uris": "ログアウト後のリダイレクト URI",

@@ -285,13 +285,25 @@ async fn code(
     session: Uuid,
     scopes: &[&str],
 ) -> String {
+    code_with(env, application, member, session, scopes, Some(CHALLENGE)).await
+}
+
+/// As [`code`], for a request that carried `challenge`.
+async fn code_with(
+    env: &Env,
+    application: ApplicationId,
+    member: MemberId,
+    session: Uuid,
+    scopes: &[&str],
+    challenge: Option<&str>,
+) -> String {
     env.codes
         .process(IssueCode {
             grant: CodeState {
                 grant_id: Uuid::now_v7(),
                 application_id: application.0,
                 redirect_uri: REDIRECT_URI.to_owned(),
-                code_challenge: CHALLENGE.to_owned(),
+                code_challenge: challenge.map(str::to_owned),
                 scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
                 nonce: Some("n-0S6_WzA2Mj".to_owned()),
                 member_id: member.0,
@@ -646,6 +658,47 @@ async fn clients_authenticate_as_their_type_requires(pool: PgPool) {
     )
     .await;
     assert_eq!(error_code(with_secret), "invalid_client");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_exempt_client_exchanges_without_a_verifier(pool: PgPool) {
+    let env = env(pool).await;
+    let (application, secret) = confidential(&env).await;
+    let alice = member(&env.pool, "alice").await;
+    let session = sign_in(&env, alice).await;
+    let scopes = ["openid"];
+    let without_verifier = async |code: &str| {
+        exchange(
+            &env,
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", code),
+                ("redirect_uri", REDIRECT_URI),
+            ],
+            basic(application, &secret),
+        )
+        .await
+    };
+
+    // Not exempt yet: the verifier is required.
+    let bare = code_with(&env, application, alice, session, &scopes, None).await;
+    assert_eq!(error_code(without_verifier(&bare).await), "invalid_request");
+
+    sqlx::query(
+        r#"UPDATE "connection"."oidc_client" SET "require_pkce" = false
+           WHERE "application_id" = $1"#,
+    )
+    .bind(application.0)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    // The refused request did not spend the code.
+    let issued = without_verifier(&bare).await.unwrap();
+    assert!(issued.id_token.is_some());
+
+    // A code issued with a challenge still needs its verifier.
+    let held = code(&env, application, alice, session, &scopes).await;
+    assert_eq!(error_code(without_verifier(&held).await), "invalid_grant");
 }
 
 /// A first-party client of `client_type` that admits every member.
