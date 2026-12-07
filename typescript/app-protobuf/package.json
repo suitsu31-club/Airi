@@ -9,7 +9,8 @@
     "./*": "./src/generated/*.ts"
   },
   "scripts": {
-    "generate:proto": "./generate-proto.sh"
+    "generate:proto": "./generate-proto.sh",
+    "check": "tsc"
   },
   "dependencies": {
     "@bufbuild/protobuf": "^2.12.0",
