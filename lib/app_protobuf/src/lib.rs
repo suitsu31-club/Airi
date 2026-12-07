@@ -33,6 +33,10 @@
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]
+#![allow(
+    clippy::doc_lazy_continuation,
+    reason = "prost-build reflows the list items of a proto comment with an indentation of its own"
+)]
 
 /// The `base` module: `proto/base/`.
 pub mod base {

@@ -7,7 +7,8 @@
     "typescript/*"
   ],
   "scripts": {
-    "generate:proto": "bun run --filter app-protobuf generate:proto"
+    "generate:proto": "bun run --filter app-protobuf generate:proto",
+    "check": "bun run --filter '*' check"
   },
   "trustedDependencies": [
     "grpc-tools",

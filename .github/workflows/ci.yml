@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  SQLX_OFFLINE: "true"
+  DATABASE_URL: postgres://airi:airi@127.0.0.1:15432/airi
+  REDIS_URL: redis://127.0.0.1:16379
+  IGGY_URL: iggy://iggy:iggy@127.0.0.1:18090
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install protoc
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install sqlx-cli
+        run: command -v cargo-sqlx || cargo install sqlx-cli --version 0.9.0 --locked --no-default-features --features postgres,rustls
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Start PostgreSQL, Redis and Iggy
+        run: docker compose -f compose.test.yaml up -d --wait
+      - name: Migrations apply from empty, and every down restores the schema
+        run: scripts/check-migrations.sh
+      - name: Build manage-tool
+        run: cargo build --locked -p manage-tool
+      - name: The sqlx offline data is current
+        env:
+          SQLX_OFFLINE: "false"
+        run: |
+          ./target/debug/manage-tool migrate up
+          cargo sqlx prepare --workspace --check -- --all-targets
+      - name: Test
+        run: |
+          ./target/debug/manage-tool iggy provision
+          cargo test --workspace --locked
+      - name: Service logs
+        if: failure()
+        run: docker compose -f compose.test.yaml logs --no-color
+
+  typescript:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - name: The generated protobuf code is current
+        run: |
+          bun run generate:proto
+          test -z "$(git status --porcelain -- typescript/app-protobuf/src/generated)" \
+            || { git status --short -- typescript/app-protobuf/src/generated; exit 1; }
+      - name: Type check every package
+        run: bun run check
