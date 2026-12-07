@@ -47,6 +47,7 @@ write a module.
 | `membership` | Directory, groups, roles and grants, access rules, invitations |
 | `auth` | Credentials, sessions, the login flow, upstream login, service accounts |
 | `connection` | Application registry, OIDC, SAML, forward-auth, webhooks |
+| `example` | A worked example of a module of your own: member numbers |
 
 ## Stack
 
@@ -151,6 +152,8 @@ and `GRPC_API_URL` at it.
 
 Read [`AGENTS.md`](AGENTS.md) before adding code. It describes the module
 layout, the layer rules, and how modules may use each other.
+[`docs/add-a-module.md`](docs/add-a-module.md) adds a module of your own step
+by step, after the example in `modules/example`.
 
 ## License
 

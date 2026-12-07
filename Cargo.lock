@@ -170,6 +170,7 @@ dependencies = [
  "base",
  "clap",
  "connection",
+ "example",
  "kanau",
  "mailer",
  "membership",
@@ -2056,6 +2057,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "example"
+version = "0.1.0-alpha"
+dependencies = [
+ "app_protobuf",
+ "askama",
+ "base",
+ "kanau",
+ "membership",
+ "notification",
+ "rebac",
+ "sqlx",
+ "time",
+ "tonic",
+ "tracing",
+ "uuid",
+ "wakuwaku",
+]
+
+[[package]]
 name = "fastbloom"
 version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3243,6 +3263,7 @@ dependencies = [
  "base",
  "clap",
  "connection",
+ "example",
  "kanau",
  "mailer",
  "membership",
