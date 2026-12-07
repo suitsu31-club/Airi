@@ -5,9 +5,10 @@
 //! Access tokens (`act_…`) and refresh tokens (`rft_…`) are opaque; only
 //! their hashes are stored, under a grant (`connection.token_grant`):
 //!
-//! - `authorization_code` (PKCE) redeems a code for an access token, an ID
-//!   token, and a refresh token when `offline_access` was granted. The
-//!   grant is bound to the member's session: ending the session deletes it
+//! - `authorization_code` (with the PKCE verifier, unless the client is
+//!   exempt and its code has no challenge) redeems a code for an access
+//!   token, an ID token, and a refresh token when `offline_access` was
+//!   granted. The grant is bound to the member's session: ending it deletes it
 //!   (`ON DELETE CASCADE`), and every exchange checks that the session is
 //!   live and the application still admits the member. A reused code
 //!   revokes the grant it issued (RFC 6749 §4.1.2).
@@ -489,22 +490,24 @@ impl TokenService {
         now: PrimitiveDateTime,
     ) -> Result<IssuedTokens, TokenError> {
         let client = self.application_client(creds).await?;
-        let (Some(code), Some(redirect_uri), Some(code_verifier)) = (
-            params.single("code"),
-            params.single("redirect_uri"),
-            params.single("code_verifier"),
-        ) else {
+        let (Some(code), Some(redirect_uri)) =
+            (params.single("code"), params.single("redirect_uri"))
+        else {
             return Err(TokenError::InvalidRequest(
-                "code, redirect_uri and code_verifier are required",
+                "code and redirect_uri are required",
             ));
         };
+        let code_verifier = params.single("code_verifier");
+        if client.require_pkce && code_verifier.is_none() {
+            return Err(TokenError::InvalidRequest("code_verifier is required"));
+        }
         let redeemed = self
             .codes
             .process(RedeemCode {
                 code: code.to_owned(),
                 client: client.application_id,
                 redirect_uri: redirect_uri.to_owned(),
-                code_verifier: code_verifier.to_owned(),
+                code_verifier: code_verifier.map(str::to_owned),
             })
             .await;
         let code = match redeemed {

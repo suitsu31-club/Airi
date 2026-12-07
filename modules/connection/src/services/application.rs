@@ -236,6 +236,7 @@ fn oidc_client(
         group_filter: checked.group_filter,
         profile_in_id_token: checked.profile_in_id_token,
         backchannel_logout_uri: checked.backchannel_logout_uri,
+        require_pkce: checked.require_pkce,
     }
 }
 
@@ -689,6 +690,7 @@ impl TxFlow for UpdateApplicationFlow {
                         group_filter: checked.group_filter,
                         profile_in_id_token: checked.profile_in_id_token,
                         backchannel_logout_uri: checked.backchannel_logout_uri,
+                        require_pkce: checked.require_pkce,
                     }
                 ) else {
                     bail!(tx, Error::NotFound);

@@ -39,12 +39,12 @@ pub struct IssueCode {
 }
 
 /// Redeem `code` for `client`, which must send the same `redirect_uri` and
-/// the PKCE verifier of the code's challenge.
+/// the PKCE verifier of the code's challenge; none if the code has none.
 pub struct RedeemCode {
     pub code: String,
     pub client: ApplicationId,
     pub redirect_uri: String,
-    pub code_verifier: String,
+    pub code_verifier: Option<String>,
 }
 
 /// Why a code was not redeemed.
@@ -121,9 +121,16 @@ impl Processor<RedeemCode> for AuthorizationCodeService {
             });
         }
         self.redis.process(CODES.remove(&hash)).await?;
+        let pkce_holds = match (&code.code_challenge, &input.code_verifier) {
+            (Some(challenge), Some(verifier)) => pkce_s256_matches(verifier, challenge),
+            (None, None) => true,
+            // A verifier for a code issued without a challenge (a
+            // downgrade), or none for one issued with it.
+            _ => false,
+        };
         if code.application_id == input.client.0
             && code.redirect_uri == input.redirect_uri
-            && pkce_s256_matches(&input.code_verifier, &code.code_challenge)
+            && pkce_holds
         {
             Ok(code)
         } else {

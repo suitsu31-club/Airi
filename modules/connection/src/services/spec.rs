@@ -142,6 +142,8 @@ pub struct OidcClientSpec {
     pub profile_in_id_token: bool,
     /// Where logout tokens are posted when a session ends.
     pub backchannel_logout_uri: Option<String>,
+    /// `None`: true. Only a confidential client may turn it off.
+    pub require_pkce: Option<bool>,
 }
 
 /// The settings of an application a reverse proxy protects.
@@ -216,6 +218,7 @@ pub struct CheckedOidcClient {
     pub group_filter: Vec<Uuid>,
     pub profile_in_id_token: bool,
     pub backchannel_logout_uri: Option<String>,
+    pub require_pkce: bool,
 }
 
 /// Proxy settings that follow every rule.
@@ -268,6 +271,7 @@ pub struct CheckedSamlAttribute {
 /// - OIDC: the group filter, deduplicated, lists at most 100 groups;
 /// - OIDC: the back-channel logout URI is an absolute URL of at most 2048
 ///   bytes without a fragment, `https` or `http` on a loopback host;
+/// - OIDC: only a confidential client may turn `require_pkce` off;
 /// - proxy: there are 1–20 distinct hosts, each as browsers send it in
 ///   `Host` ([`is_canonical_host`]);
 /// - SAML: the entity ID is an absolute URI of at most 1024 characters
@@ -358,6 +362,10 @@ fn check_oidc(
     if let Some(uri) = &oidc.backchannel_logout_uri {
         check_web_endpoint(uri)?;
     }
+    let require_pkce = oidc.require_pkce.unwrap_or(true);
+    if !require_pkce && client_type == ClientType::Public {
+        return Err(Error::InvalidInput);
+    }
     Ok(CheckedOidcClient {
         redirect_uris: oidc.redirect_uris,
         post_logout_redirect_uris: oidc.post_logout_redirect_uris,
@@ -371,6 +379,7 @@ fn check_oidc(
         group_filter,
         profile_in_id_token: oidc.profile_in_id_token,
         backchannel_logout_uri: oidc.backchannel_logout_uri,
+        require_pkce,
     })
 }
 
@@ -602,6 +611,7 @@ mod tests {
                 group_filter: Vec::new(),
                 profile_in_id_token: false,
                 backchannel_logout_uri: None,
+                require_pkce: None,
             },
         }
     }
@@ -900,6 +910,25 @@ mod tests {
         assert!(check(with_redirect(uri), ClientType::Confidential).is_err());
         // Without a `.`, it is not a reverse domain name.
         assert!(check(with_redirect("myapp:/cb"), ClientType::Public).is_err());
+    }
+
+    #[test]
+    fn only_a_confidential_client_may_skip_pkce() {
+        assert!(check(spec(), ClientType::Public).unwrap().require_pkce);
+        let mut required = spec();
+        required.oidc.require_pkce = Some(true);
+        assert!(check(required, ClientType::Public).unwrap().require_pkce);
+        let exempt = || {
+            let mut spec = spec();
+            spec.oidc.require_pkce = Some(false);
+            spec
+        };
+        assert!(
+            !check(exempt(), ClientType::Confidential)
+                .unwrap()
+                .require_pkce
+        );
+        assert!(check(exempt(), ClientType::Public).is_err());
     }
 
     #[test]

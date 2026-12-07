@@ -28,6 +28,13 @@
 	let chosen = $state<ProtocolName>('oidc');
 	const protocol = $derived(application?.protocol ?? chosen);
 
+	/** The client type a new OIDC application is created with. */
+	let clientType = $state<'confidential' | 'public'>('confidential');
+	/** Only a confidential client may be exempt from PKCE. */
+	const confidential = $derived(
+		application === undefined ? clientType === 'confidential' : application.clientType !== 'public'
+	);
+
 	// Imported SP metadata is for a SAML application.
 	$effect(() => {
 		if (imported !== null) chosen = 'saml';
@@ -182,7 +189,7 @@
 	<Field.Field>
 		<Field.FieldLabel for="application-client-type">{m.application_client_type()}</Field.FieldLabel>
 		{#if application === undefined}
-			<NativeSelect.Root id="application-client-type" name="client_type" value="confidential">
+			<NativeSelect.Root id="application-client-type" name="client_type" bind:value={clientType}>
 				<NativeSelect.Option value="confidential">{m.application_client_confidential()}</NativeSelect.Option>
 				<NativeSelect.Option value="public">{m.application_client_public()}</NativeSelect.Option>
 			</NativeSelect.Root>
@@ -195,6 +202,23 @@
 			</p>
 		{/if}
 	</Field.Field>
+	{#if confidential}
+		<Field.Field orientation="horizontal">
+			<Checkbox
+				id="application-require-pkce"
+				name="require_pkce"
+				value="true"
+				checked={application?.requirePkce ?? true}
+				{disabled}
+			/>
+			<Field.FieldContent>
+				<Field.FieldLabel for="application-require-pkce">{m.application_require_pkce()}</Field.FieldLabel>
+				<Field.FieldDescription>{m.application_require_pkce_hint()}</Field.FieldDescription>
+			</Field.FieldContent>
+		</Field.Field>
+	{:else}
+		<input type="hidden" name="require_pkce" value="true" />
+	{/if}
 	<Field.Field>
 		<Field.FieldLabel for="application-redirect-uris">{m.application_redirect_uris()}</Field.FieldLabel>
 		<Textarea

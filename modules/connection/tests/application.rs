@@ -192,6 +192,7 @@ fn spec() -> ApplicationSpec {
             group_filter: vec![],
             profile_in_id_token: false,
             backchannel_logout_uri: None,
+            require_pkce: None,
         }),
     }
 }

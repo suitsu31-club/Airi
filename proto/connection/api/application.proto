@@ -86,6 +86,10 @@ message OidcClientSettings {
   // the application ends: `https`, or `http` on a loopback host; no
   // fragment; at most 2048 bytes. Unset: no back-channel logout.
   optional string backchannel_logout_uri = 12;
+  // Whether an authorization request must carry a PKCE challenge. Unset:
+  // true. Only a confidential client may turn it off, for a relying party
+  // that cannot send PKCE.
+  optional bool require_pkce = 13;
 }
 
 // A client secret, without its value.
@@ -115,6 +119,8 @@ message OidcClient {
   repeated string group_filter = 13;
   bool profile_in_id_token = 14;
   optional string backchannel_logout_uri = 15;
+  // Whether an authorization request must carry a PKCE challenge.
+  bool require_pkce = 16;
 }
 
 // The settings of an application a reverse proxy protects (forward-auth).

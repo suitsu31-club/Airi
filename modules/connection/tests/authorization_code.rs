@@ -34,6 +34,14 @@ async fn codes() -> AuthorizationCodeService {
 
 /// A fresh code for a fresh client; its grant and its client.
 async fn issue(codes: &AuthorizationCodeService) -> (String, Uuid, ApplicationId) {
+    issue_with(codes, Some(CHALLENGE)).await
+}
+
+/// As [`issue`], for a request that carried `challenge`.
+async fn issue_with(
+    codes: &AuthorizationCodeService,
+    challenge: Option<&str>,
+) -> (String, Uuid, ApplicationId) {
     let grant = Uuid::now_v7();
     let client = ApplicationId(Uuid::now_v7());
     let code = codes
@@ -42,7 +50,7 @@ async fn issue(codes: &AuthorizationCodeService) -> (String, Uuid, ApplicationId
                 grant_id: grant,
                 application_id: client.0,
                 redirect_uri: REDIRECT_URI.to_owned(),
-                code_challenge: CHALLENGE.to_owned(),
+                code_challenge: challenge.map(str::to_owned),
                 scopes: vec!["openid".to_owned()],
                 nonce: None,
                 member_id: Uuid::now_v7(),
@@ -62,12 +70,21 @@ async fn redeem(
     client: ApplicationId,
     verifier: &str,
 ) -> Result<CodeState, RedeemError> {
+    redeem_with(codes, code, client, Some(verifier)).await
+}
+
+async fn redeem_with(
+    codes: &AuthorizationCodeService,
+    code: &str,
+    client: ApplicationId,
+    verifier: Option<&str>,
+) -> Result<CodeState, RedeemError> {
     codes
         .process(RedeemCode {
             code: code.to_owned(),
             client,
             redirect_uri: REDIRECT_URI.to_owned(),
-            code_verifier: verifier.to_owned(),
+            code_verifier: verifier.map(str::to_owned),
         })
         .await
 }
@@ -132,6 +149,28 @@ async fn an_unknown_code_is_invalid() {
     ));
     assert!(matches!(
         redeem(&codes, &"x".repeat(65), client, VERIFIER).await,
+        Err(RedeemError::Invalid)
+    ));
+}
+
+#[tokio::test]
+async fn a_code_without_a_challenge_takes_no_verifier() {
+    let codes = codes().await;
+    let (code, grant, client) = issue_with(&codes, None).await;
+    let redeemed = redeem_with(&codes, &code, client, None).await.unwrap();
+    assert_eq!(redeemed.grant_id, grant);
+
+    // A verifier for a code issued without a challenge is a downgrade.
+    let (code, _, client) = issue_with(&codes, None).await;
+    assert!(matches!(
+        redeem(&codes, &code, client, VERIFIER).await,
+        Err(RedeemError::Invalid)
+    ));
+
+    // A code issued with a challenge needs its verifier.
+    let (code, _, client) = issue(&codes).await;
+    assert!(matches!(
+        redeem_with(&codes, &code, client, None).await,
         Err(RedeemError::Invalid)
     ));
 }

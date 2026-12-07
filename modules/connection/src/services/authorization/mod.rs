@@ -1,5 +1,5 @@
 //! `AuthorizationService`: the OIDC authorization endpoint (code flow with
-//! S256 PKCE).
+//! S256 PKCE, which only a confidential client may be exempt from).
 //!
 //! `/authorize` checks the request ([`request`]), then [`advance`]s it as
 //! far as it goes without the member: sign-in, the application's access

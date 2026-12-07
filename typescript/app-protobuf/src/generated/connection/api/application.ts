@@ -284,7 +284,15 @@ export interface OidcClientSettings {
    * the application ends: `https`, or `http` on a loopback host; no
    * fragment; at most 2048 bytes. Unset: no back-channel logout.
    */
-  backchannelLogoutUri?: string | undefined;
+  backchannelLogoutUri?:
+    | string
+    | undefined;
+  /**
+   * Whether an authorization request must carry a PKCE challenge. Unset:
+   * true. Only a confidential client may turn it off, for a relying party
+   * that cannot send PKCE.
+   */
+  requirePkce?: boolean | undefined;
 }
 
 /** A client secret, without its value. */
@@ -317,7 +325,11 @@ export interface OidcClient {
   /** Group IDs, sorted; empty: every group. */
   groupFilter: string[];
   profileInIdToken: boolean;
-  backchannelLogoutUri?: string | undefined;
+  backchannelLogoutUri?:
+    | string
+    | undefined;
+  /** Whether an authorization request must carry a PKCE challenge. */
+  requirePkce: boolean;
 }
 
 /** The settings of an application a reverse proxy protects (forward-auth). */
@@ -510,6 +522,7 @@ function createBaseOidcClientSettings(): OidcClientSettings {
     groupFilter: [],
     profileInIdToken: false,
     backchannelLogoutUri: undefined,
+    requirePkce: undefined,
   };
 }
 
@@ -550,6 +563,9 @@ export const OidcClientSettings: MessageFns<OidcClientSettings> = {
     }
     if (message.backchannelLogoutUri !== undefined) {
       writer.uint32(98).string(message.backchannelLogoutUri);
+    }
+    if (message.requirePkce !== undefined) {
+      writer.uint32(104).bool(message.requirePkce);
     }
     return writer;
   },
@@ -657,6 +673,14 @@ export const OidcClientSettings: MessageFns<OidcClientSettings> = {
           message.backchannelLogoutUri = reader.string();
           continue;
         }
+        case 13: {
+          if (tag !== 104) {
+            break;
+          }
+
+          message.requirePkce = reader.bool();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -728,6 +752,11 @@ export const OidcClientSettings: MessageFns<OidcClientSettings> = {
         : isSet(object.backchannel_logout_uri)
         ? globalThis.String(object.backchannel_logout_uri)
         : undefined,
+      requirePkce: isSet(object.requirePkce)
+        ? globalThis.Boolean(object.requirePkce)
+        : isSet(object.require_pkce)
+        ? globalThis.Boolean(object.require_pkce)
+        : undefined,
     };
   },
 
@@ -769,6 +798,9 @@ export const OidcClientSettings: MessageFns<OidcClientSettings> = {
     if (message.backchannelLogoutUri !== undefined) {
       obj.backchannelLogoutUri = message.backchannelLogoutUri;
     }
+    if (message.requirePkce !== undefined) {
+      obj.requirePkce = message.requirePkce;
+    }
     return obj;
   },
 
@@ -789,6 +821,7 @@ export const OidcClientSettings: MessageFns<OidcClientSettings> = {
     message.groupFilter = object.groupFilter?.map((e) => e) || [];
     message.profileInIdToken = object.profileInIdToken ?? false;
     message.backchannelLogoutUri = object.backchannelLogoutUri ?? undefined;
+    message.requirePkce = object.requirePkce ?? undefined;
     return message;
   },
 };
@@ -910,6 +943,7 @@ function createBaseOidcClient(): OidcClient {
     groupFilter: [],
     profileInIdToken: false,
     backchannelLogoutUri: undefined,
+    requirePkce: false,
   };
 }
 
@@ -959,6 +993,9 @@ export const OidcClient: MessageFns<OidcClient> = {
     }
     if (message.backchannelLogoutUri !== undefined) {
       writer.uint32(122).string(message.backchannelLogoutUri);
+    }
+    if (message.requirePkce !== false) {
+      writer.uint32(128).bool(message.requirePkce);
     }
     return writer;
   },
@@ -1090,6 +1127,14 @@ export const OidcClient: MessageFns<OidcClient> = {
           message.backchannelLogoutUri = reader.string();
           continue;
         }
+        case 16: {
+          if (tag !== 128) {
+            break;
+          }
+
+          message.requirePkce = reader.bool();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1174,6 +1219,11 @@ export const OidcClient: MessageFns<OidcClient> = {
         : isSet(object.backchannel_logout_uri)
         ? globalThis.String(object.backchannel_logout_uri)
         : undefined,
+      requirePkce: isSet(object.requirePkce)
+        ? globalThis.Boolean(object.requirePkce)
+        : isSet(object.require_pkce)
+        ? globalThis.Boolean(object.require_pkce)
+        : false,
     };
   },
 
@@ -1224,6 +1274,9 @@ export const OidcClient: MessageFns<OidcClient> = {
     if (message.backchannelLogoutUri !== undefined) {
       obj.backchannelLogoutUri = message.backchannelLogoutUri;
     }
+    if (message.requirePkce !== false) {
+      obj.requirePkce = message.requirePkce;
+    }
     return obj;
   },
 
@@ -1247,6 +1300,7 @@ export const OidcClient: MessageFns<OidcClient> = {
     message.groupFilter = object.groupFilter?.map((e) => e) || [];
     message.profileInIdToken = object.profileInIdToken ?? false;
     message.backchannelLogoutUri = object.backchannelLogoutUri ?? undefined;
+    message.requirePkce = object.requirePkce ?? false;
     return message;
   },
 };

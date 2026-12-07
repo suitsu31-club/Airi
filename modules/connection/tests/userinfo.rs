@@ -342,7 +342,7 @@ async fn redeem(
                 grant_id: Uuid::now_v7(),
                 application_id: application.0,
                 redirect_uri: REDIRECT_URI.to_owned(),
-                code_challenge: CHALLENGE.to_owned(),
+                code_challenge: Some(CHALLENGE.to_owned()),
                 scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
                 nonce: None,
                 member_id: member.0,
