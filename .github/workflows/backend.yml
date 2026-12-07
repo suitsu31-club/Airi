@@ -1,9 +1,28 @@
-name: CI
+name: Backend
 
+# After a merge to main that changes the backend, and on every tag of a commit
+# on main: the Rust checks, then the app-server image, pushed to GHCR. The
+# paths are what docker/app-server.Dockerfile.dockerignore lets in, plus what
+# the checks read. Tag pushes ignore them.
 on:
-  pull_request:
   push:
     branches: [main]
+    tags: ["**"]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .sqlx/**
+      - bin/**
+      - lib/**
+      - modules/**
+      - proto/**
+      - migrations/**
+      - scripts/**
+      - compose.test.yaml
+      - docker/app-server.Dockerfile*
+      - .github/workflows/backend.yml
+      - .github/workflows/image.yml
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -22,7 +41,23 @@ env:
   IGGY_URL: iggy://iggy:iggy@127.0.0.1:18090
 
 jobs:
+  on-main:
+    name: The commit is on main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        if: github.ref_type == 'tag'
+        with:
+          fetch-depth: 0
+      - name: The tag points at a commit of main
+        if: github.ref_type == 'tag'
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+
   rust:
+    needs: on-main
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -58,23 +93,11 @@ jobs:
         if: failure()
         run: docker compose -f compose.test.yaml logs --no-color
 
-  typescript:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-      - run: bun install --frozen-lockfile
-      - name: The generated protobuf code is current
-        run: |
-          bun run generate:proto
-          test -z "$(git status --porcelain -- typescript/app-protobuf/src/generated)" \
-            || { git status --short -- typescript/app-protobuf/src/generated; exit 1; }
-      - name: Type check every package
-        run: bun run check
+  image:
+    needs: rust
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      image: app-server

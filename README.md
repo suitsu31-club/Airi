@@ -140,13 +140,17 @@ for each test.
 
 ### What CI runs
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs two jobs on
-every pull request:
+CI runs only after a merge to `main` and on tags; pull requests run nothing,
+so run the checks your change touches before pushing. Two workflows each
+check one half and push its [container image](#container-images) to GHCR:
 
-| Job | Checks |
-|---|---|
-| `rust` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, the migrations, the `.sqlx/` data, `cargo test --workspace` |
-| `typescript` | the generated protobuf code is current (`bun run generate:proto` changes nothing), `bun run check` in every package |
+| Workflow | Runs after a merge to `main` changing | Checks | Pushes |
+|---|---|---|---|
+| [`backend.yml`](.github/workflows/backend.yml) | the Cargo workspace, `proto/`, `migrations/`, `.sqlx/`, `scripts/`, `compose.test.yaml`, `docker/app-server.Dockerfile*` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, the migrations, the `.sqlx/` data, `cargo test --workspace` | the `app-server` image |
+| [`frontend.yml`](.github/workflows/frontend.yml) | `package.json`, `bun.lock`, `typescript/`, `proto/`, `docker/dashboard.Dockerfile*` | the generated protobuf code is current (`bun run generate:proto` changes nothing), `bun run check` in every package | the `dashboard` image |
+
+A tag runs both, whatever it changed, and fails unless it points at a commit
+on `main`. Both push through [`image.yml`](.github/workflows/image.yml).
 
 `scripts/check-migrations.sh` applies every migration from empty to a scratch
 database of `compose.test.yaml`, and checks that every `.down.sql` restores
@@ -202,6 +206,15 @@ docker build -f docker/dashboard.Dockerfile -t airi-dashboard .
 |---|---|---|
 | `airi-app-server` | `app-server`; `manage-tool` is beside it | 50051 gRPC `api`, 50052 gRPC `edge`, 8000 HTTP, 8080 health |
 | `airi-dashboard` | the SvelteKit web app on Bun | 3000 (`PORT`) |
+
+CI pushes both to `ghcr.io/<owner>/<repository>-app-server` and
+`ghcr.io/<owner>/<repository>-dashboard`, lowercased
+(`ghcr.io/suitsu31-club/airi-app-server` here):
+
+| Pushed by | Tags |
+|---|---|
+| a merge to `main` | `main`, `sha-<short commit>` |
+| a tag on `main` | the tag's name, `latest`; for `vX.Y.Z` also `X.Y.Z` and `X.Y` |
 
 Both are configured through the environment their binaries read:
 [`app-server`](bin/app-server/README.md#settings) and

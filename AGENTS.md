@@ -106,8 +106,9 @@ when you add or change a table and its entity.
 
 ## Checks
 
-CI (`.github/workflows/ci.yml`) runs these; run the ones your change touches
-before pushing. The README's "Testing" section has their environment.
+CI (`.github/workflows/backend.yml` and `frontend.yml`) runs these after a
+merge to `main`, not on pull requests; run the ones your change touches before
+pushing. The README's "Testing" section has their environment.
 
 ```sh
 cargo fmt --all --check

@@ -1,0 +1,72 @@
+name: Frontend
+
+# After a merge to main that changes the frontend, and on every tag of a commit
+# on main: the TypeScript checks, then the dashboard image, pushed to GHCR. The
+# paths are what docker/dashboard.Dockerfile.dockerignore lets in, plus proto/,
+# whose generated code the checks compare. Tag pushes ignore them.
+on:
+  push:
+    branches: [main]
+    tags: ["**"]
+    paths:
+      - package.json
+      - bun.lock
+      - typescript/**
+      - proto/**
+      - docker/dashboard.Dockerfile*
+      - .github/workflows/frontend.yml
+      - .github/workflows/image.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  on-main:
+    name: The commit is on main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        if: github.ref_type == 'tag'
+        with:
+          fetch-depth: 0
+      - name: The tag points at a commit of main
+        if: github.ref_type == 'tag'
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+
+  typescript:
+    needs: on-main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - name: The generated protobuf code is current
+        run: |
+          bun run generate:proto
+          test -z "$(git status --porcelain -- typescript/app-protobuf/src/generated)" \
+            || { git status --short -- typescript/app-protobuf/src/generated; exit 1; }
+      - name: Type check every package
+        run: bun run check
+
+  image:
+    needs: typescript
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      image: dashboard
