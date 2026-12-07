@@ -6,9 +6,11 @@
 //! A worker is a single run mode selected at startup (`APP_MODE`):
 //!
 //! - `grpc`: a **gRPC** server exposing each module's `rpc` services,
+//! - `http`: the public **HTTP** listener, for the endpoints an external
+//!   specification defines (OIDC, SAML, forward-auth),
 //! - `consumer`: an **Iggy consumer** driving each module's event `hooks`,
 //! - `cron`: a **cron executor** running each module's `CronJob`s,
-//! - `all` (default): all three in one process.
+//! - `all` (default): all four in one process.
 //!
 //! Shipping one binary that can run in several modes keeps deployment uniform
 //! while letting each responsibility scale independently.

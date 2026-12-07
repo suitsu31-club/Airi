@@ -16,7 +16,8 @@ pub(super) async fn userinfo_get(State(http): State<OidcHttp>, headers: HeaderMa
     userinfo(&http, &headers, Vec::new()).await
 }
 
-/// A POST may carry the token in the header only, with any body.
+/// A POST may carry the token in the header or, as `access_token`, in its
+/// form body (RFC 6750 §2.2), not both.
 pub(super) async fn userinfo_post(
     State(http): State<OidcHttp>,
     headers: HeaderMap,

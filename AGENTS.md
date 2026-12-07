@@ -21,15 +21,22 @@ docs at <https://www.wakuwaku.rs/en> cover the details.
 
 ```
 bin/              # Rust binaries: wiring only, no business logic
-  app-server/     # runs modules behind pluggable workers (gRPC, consumer, cron, ...)
+  app-server/     # runs modules behind pluggable workers (gRPC, HTTP, consumer, cron)
   manage-tool/    # CLI: migrations, config seeding, admin tasks
+conformance/      # the OpenID conformance suite against Airi, run by hand
+docs/             # guides: adding a module, the template workflow, operators
 lib/
   app_protobuf/   # generated gRPC/protobuf types + shared conversions (Rust)
 modules/          # business logic, one crate per feature; `base` is the template
+  example/        # a worked example of a module of your own
 proto/            # protobuf definitions, the single source of truth for the API
 migrations/       # SQLx migrations for every module
+scripts/          # checks CI runs (migrations)
 typescript/       # Bun workspace: all TypeScript packages
   app-protobuf/   # generated gRPC/protobuf TypeScript code (shared)
+  dashboard/      # the SvelteKit web app
+  grpc-client/    # the web server's gRPC connection to app-server
+  e2e/            # browser tests (Playwright) against a real stack
 ```
 
 - Binary crates live under `bin/`, never at the repository root.
@@ -61,6 +68,56 @@ Check the `write-wakuwaku-module` skill when you write or change code in a
 module, the `write-and-test-sql` skill when you need to do something with
 SQL (queries, migrations, or their tests), and the `add-postgre-entity` skill
 when you add or change a table and its entity.
+
+## Modules
+
+- The core modules are changed upstream only: `base` and `mailer` (common),
+  `notification`, `membership`, `auth` and `connection` (Airi). Code of your
+  own goes in new modules beside them, as `modules/example` does;
+  [`docs/add-a-module.md`](docs/add-a-module.md) has the steps, and
+  [`docs/template.md`](docs/template.md) the upstream merge.
+- Dependencies, each arrow reading "depends on":
+
+  ```text
+  connection   → auth → membership → base
+  connection   → membership
+  notification → connection, auth, membership, mailer
+  mailer       → base
+  ```
+
+  A module of your own may use any core module's `services` and `events`,
+  and sends its notices through `notification`'s `Deliver<K>`. Nothing a
+  module depends on depends back on it.
+- Extension seams, which a module of your own uses instead of editing a core
+  module:
+  - lifecycle events (`membership::events`, also `auth::events` and
+    `connection::events`), consumed in `hooks`;
+  - the permission proof: permissions of your own in `permissions.rs`,
+    proven in the handler with `base::rpc::guard`;
+  - notification kinds of your own, on the existing channels;
+  - tables of your own keyed by member ID, with a foreign key to
+    `membership.member`;
+  - dashboard pages in the route groups `(account)`, `(admin)` and
+    `(sign-in)`.
+- Migrations: one `migrations/` directory, four-digit versions. Upstream
+  uses `0001`–`4999`, your own modules `5001`–`8999`, the example `9001`
+  onwards. Up is lossless, down may be lossy; a merged migration is never
+  edited.
+
+## Checks
+
+CI (`.github/workflows/ci.yml`) runs these; run the ones your change touches
+before pushing. The README's "Testing" section has their environment.
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+scripts/check-migrations.sh
+cargo sqlx prepare --workspace --check -- --all-targets
+bun run check
+(cd typescript/e2e && bun run test)
+```
 
 ## Test guideline
 

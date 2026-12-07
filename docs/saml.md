@@ -139,7 +139,7 @@ is not looked at: the session that ends is the browser's.
 NameID and the attributes it was given.
 
 1. Start `app-server` and the dashboard as in the
-   [quick start](../README.md#quick-start), then the service provider, which
+   [quick start](../README.md#run-it-as-a-service), then the service provider, which
    reads the IdP metadata when it starts:
 
    ```sh

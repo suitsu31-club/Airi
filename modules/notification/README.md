@@ -5,9 +5,19 @@ publish their own events, as they do for every state change, and
 `notification`'s hooks decide which events become notices, for whom, and on
 which channels. Two channels ship: email and the in-app inbox.
 
-`notification` is an Airi module, not a common one: it depends on `base`,
-`mailer` and `membership`, and on every module whose events it turns into
-notices. Nothing it depends on calls back into it.
+## Depends on / used by
+
+`notification` is an Airi module, not a common one. It depends on `base`,
+on `mailer` (the email channel sends through it), on `membership` (to look
+up recipients), and on every module whose events it turns into notices:
+`membership`, `auth` and `connection`. Nothing it depends on calls back
+into it. A module of your own, such as [`modules/example`](../example),
+depends on `notification` to deliver its own kinds through `Deliver<K>`.
+
+```
+notification → connection, auth, membership, mailer
+example (a module of your own) → notification
+```
 
 ## How a notice flows
 

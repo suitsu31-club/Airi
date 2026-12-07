@@ -5,6 +5,49 @@ the protocols they speak: OpenID Connect, SAML 2.0 and forward-auth for
 reverse proxies, plus outbound lifecycle webhooks. Who may use an
 application is its access rule in `membership`.
 
+## Depends on / used by
+
+`connection` depends on `auth` (the browser's session and its
+authentication), on `membership` (the access rule of each application, the
+claims of a member, permission checks) and on `base`. `notification`
+depends on it, to tell administrators when a webhook endpoint is disabled.
+`connection` also consumes `auth`'s `SessionRevoked`, for back-channel
+logout, and `membership`'s member, group and grant events, for webhooks.
+
+```
+connection → auth → membership → base
+connection → membership
+notification → connection
+```
+
+## OpenID Connect
+
+`app-server`'s `http` worker serves the provider's endpoints
+([`rpc/http/mod.rs`](src/rpc/http/mod.rs)). Paths are relative to the
+listener root; the discovery document lists the URLs under the issuer
+(`@connection/application_connection` `issuer`).
+
+| Method       | Path                                | Serves                     |
+| ------------ | ----------------------------------- | -------------------------- |
+| `GET`        | `/.well-known/openid-configuration` | the discovery document     |
+| `GET`        | `/jwks`                             | the JWKS document          |
+| `GET`/`POST` | `/authorize`                        | the authorization endpoint |
+| `POST`       | `/token`                            | the token endpoint         |
+| `GET`/`POST` | `/userinfo`                         | the userinfo endpoint      |
+| `POST`       | `/revoke`                           | the revocation endpoint    |
+| `POST`       | `/introspect`                       | the introspection endpoint |
+| `GET`/`POST` | `/end_session`                      | the end-session endpoint   |
+
+An OIDC client has a per-application setting `require_pkce`, `true` by
+default: an authorization request must carry a PKCE challenge with `S256`.
+Only a confidential client may turn it off, for a relying party that cannot
+send PKCE; a public client always needs PKCE. A client that is exempt but
+sends a challenge is still held to it.
+
+The OpenID conformance suite is run against the provider from
+[`conformance/`](../../conformance/README.md): its Config OP and Basic OP
+plans. The run is started by hand with `conformance/run.sh`.
+
 ## SAML 2.0
 
 [`docs/saml.md`](../../docs/saml.md) is the operator's guide: what a sign-on

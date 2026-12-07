@@ -4,8 +4,8 @@ Shared crate holding the generated gRPC/protobuf types for the whole workspace.
 
 ## What it does
 
-- Holds a `build.rs` (add one here) that compiles the `.proto` files in the
-  workspace [`proto/`](../../proto) directory with `tonic-prost-build`.
+- Holds the `build.rs` that compiles the `.proto` files in the workspace
+  [`proto/`](../../proto) directory with `tonic-prost-build`.
 - Re-exports each generated package as a Rust module via
   `tonic::include_proto!`.
 - Hosts conversions between protobuf types and domain types (`sqlx`, `time`,
@@ -20,8 +20,8 @@ under [`modules/`](../../modules) depend on this crate.
    `proto/base/api/example.proto`, with a package name like `app.base.api`.
    The class is `api` (any authenticated caller) or `edge` (the web server
    only).
-2. Register it in `build.rs` and compile with `tonic-prost-build`
-   (`build_server(true)` / `build_client(true)`).
+2. List the file in `PROTOS` in `build.rs`, which compiles the server and
+   the client with `tonic-prost-build`.
 3. Re-export the generated package in `src/lib.rs`:
 
    ```rust,ignore

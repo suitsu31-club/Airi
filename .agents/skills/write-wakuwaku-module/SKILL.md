@@ -156,11 +156,16 @@ src/
 
 ## Adding a new module
 
+`docs/add-a-module.md` walks through these steps with `modules/example`, a
+module of your own to copy; a module outside the core ones follows it.
+
 1. Copy the `modules/base` layout into `modules/<name>`.
 2. Add the crate to the workspace `members` in the root `Cargo.toml`.
 3. Define tables in `migrations/` and the API in `proto/` (register it in
-   `app_protobuf`).
+   `app_protobuf`). Migrations of a module that is not a core one are
+   numbered from `5001`.
 4. Implement from the inside out: `entities` → `services` → `rpc`/`hooks`.
 5. Wire the new services/hooks into `bin/app-server`'s workers.
-6. Add the module's `config::CONFIGS` and `events::TOPICS` to
-   `bin/manage-tool/src/modules.rs` (one line each).
+6. Add the module's `config::CONFIGS`, `events::TOPICS` and
+   `permissions::PERMISSIONS` to `bin/manage-tool/src/modules.rs` (one line
+   each).

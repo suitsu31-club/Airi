@@ -174,9 +174,12 @@ One commit. Nothing else in the tree depends on the example.
 4. `cargo check` (it updates `Cargo.lock`), regenerate `.sqlx/` (step 12
    above), and run `manage-tool permissions sync`, which deletes the
    permission no module declares any more.
-5. Check that nothing is left; this prints nothing:
+5. Check that no code names it any more; this prints nothing. The guides
+   and module READMEs still name the example's files as the place each seam
+   is used; those links now lead nowhere in your clone, so read them
+   upstream or drop the sentences:
 
    ```sh
    git grep -n -E 'example::|modules/example|proto/example|member[-_]number|MemberNumber' \
-     -- bin lib Cargo.toml proto typescript
+     -- bin lib Cargo.toml proto typescript ':!*.md'
    ```

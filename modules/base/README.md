@@ -62,7 +62,19 @@ gRPC request ──► rpc ──► services ──► entities ──► Postg
 - `rpc` depends on `services` (and `app_protobuf`).
 - `services` depend on `entities`, `events`, and `config`.
 - `entities`, `events`, `config`, and `utils` have no intra-module upward deps.
-- Feature modules depend on `base`; `base` never depends on a feature module.
+- Modules depend on each other in one direction only:
+
+  ```
+  connection → auth → membership → base
+  connection → membership
+  notification → connection, auth, membership, mailer
+  mailer → base
+  example (a module of your own) → notification, membership, base
+  ```
+
+  A module of your own may use any core module's `services` and `events`,
+  and sends its notices through `notification`'s `Deliver<K>`; nothing a
+  module depends on depends back on it.
 
 See the module-level doc comments (`cargo doc --open -p base`) for copy-pasteable
 examples in each layer, and `AGENTS.md` at the workspace root for the full

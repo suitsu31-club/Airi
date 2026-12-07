@@ -109,7 +109,7 @@ The SAML endpoints, `/saml/metadata`, `/saml/sso`, `/saml/slo` and
   (`src/dependencies.rs`).
 - Register them and each module's services in a `wakuwaku::ServiceBuilder`
   (`worker::services`), and build each worker's gRPC servers
-  (`grpc_service`), event handlers (`iggy_consumer`) and cron jobs
+  (`compose_grpc_service`), event handlers (`iggy_consumer`) and cron jobs
   (`cron_job`) from it, one file per worker under `src/worker/`; a missing
   dependency fails to compile.
 - Run the selected workers until SIGTERM or Ctrl-C, then stop the gRPC and
@@ -123,11 +123,15 @@ The SAML endpoints, `/saml/metadata`, `/saml/sso`, `/saml/slo` and
 1. Register its services in `worker::services` and mirror them in the
    `Services` type, both in `src/worker/mod.rs`.
 2. Add one registration call per component to the worker that runs it:
-   `.grpc_service::<XxxServer<_>, Impl, _>(XxxServer::new)` in `grpc.rs`, in
-   `api_router` or `edge_router` by the service's class,
-   an `iggy_consumer` chain per topic in `consumer.rs`, `.cron_job` /
-   `.compose_cron_job` in `cron.rs`.
+   `.compose_grpc_service(|s| XxxServer::new(XxxRpc::new(s.provide::<XxxService, _>().clone(), …)))`
+   in `grpc.rs`, in `api_router` or `edge_router` by the service's class,
+   an `iggy_consumer` chain per topic in `consumer.rs` (one consumer per
+   topic: a second handler of an event joins the first through
+   `base::hooks::Both`), `.cron_job` / `.compose_cron_job` in `cron.rs`.
    Public HTTP endpoints go into `router` in `http.rs`.
+
+[`docs/add-a-module.md`](../../docs/add-a-module.md) shows each registration
+for `modules/example`.
 
 ## What does *not* belong here
 

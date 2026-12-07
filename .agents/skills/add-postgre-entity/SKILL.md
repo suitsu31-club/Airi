@@ -39,7 +39,9 @@ Editing in place has two consequences:
 ### Files
 
 - Write the pair `migrations/NNNN_<name>.up.sql` and `.down.sql`, numbered
-  in logical order, zero-padded. Use the root `migrations/` only.
+  in logical order, four digits. Use the root `migrations/` only. A core
+  module's migration takes the next number below `5000`; a module of your
+  own numbers from `5001` (`9001` onwards is `modules/example`).
 - **Up is lossless.** It keeps existing data, unless its purpose is deleting
   data that has been deprecated. Add a nullable column or one with a default,
   backfill before tightening a constraint, and copy data before dropping its
