@@ -163,11 +163,13 @@ no site-wide settings: every row belongs to one recipient.
 
 ## Adding a kind in a downstream module
 
-A module `notification` doesn't depend on (e.g. `modules/example`) does the
-same in its own crate. It depends on `notification` and on
-`askama = { workspace = true }`, keeps its templates in its own `templates/`
-directory, uses its own module name in `KEY`, and calls `Deliver` from its own
-hook. Nothing in `notification` changes.
+A module `notification` doesn't depend on does the same in its own crate;
+[`modules/example`](../example) is that module. It depends on `notification`
+and on `askama = { workspace = true }`, keeps its templates in its own
+`templates/` directory, uses its own module name in `KEY`, and calls `Deliver`
+from its own hook. An `askama.toml` beside its `Cargo.toml` that lists
+`../notification/templates` after its own directory lets its email extend the
+shared `layout/email.html`. Nothing in `notification` changes.
 
 ## Adding a channel
 

@@ -1,0 +1,28 @@
+syntax = "proto3";
+package app.example.api;
+
+import "google/protobuf/timestamp.proto";
+
+// The number each member is given when its account becomes active. Part of
+// the example module: docs/add-a-module.md.
+service MemberNumberService {
+  // The number of a member: the caller's own, or, with
+  // `example.member_numbers.read`, any member's.
+  rpc GetMemberNumber(GetMemberNumberRequest) returns (GetMemberNumberResponse);
+}
+
+message GetMemberNumberRequest {
+  // Unset: the calling member.
+  optional string member_id = 1;
+}
+
+message GetMemberNumberResponse {
+  // Unset: the member has no number.
+  optional MemberNumber member_number = 1;
+}
+
+message MemberNumber {
+  string member_id = 1;
+  int64 number = 2;
+  google.protobuf.Timestamp issued_at = 3;
+}

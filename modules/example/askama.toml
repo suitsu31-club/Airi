@@ -1,0 +1,3 @@
+[general]
+# This module's templates, then `notification`'s for the email layout.
+dirs = ["templates", "../notification/templates"]

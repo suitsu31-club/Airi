@@ -28,6 +28,7 @@ const TOPICS: &[&[TopicSpec]] = &[
 const PERMISSIONS: &[&[PermissionSpec]] = &[
     auth::permissions::PERMISSIONS,
     connection::permissions::PERMISSIONS,
+    example::permissions::PERMISSIONS,
     membership::permissions::PERMISSIONS,
     notification::permissions::PERMISSIONS,
 ];

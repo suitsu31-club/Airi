@@ -1,0 +1,1 @@
+Your member number is {{ kind.number }}

@@ -10,6 +10,7 @@
 		IconDevices,
 		IconHierarchy2,
 		IconHistory,
+		IconId,
 		IconKey,
 		IconListSearch,
 		IconLogin,
@@ -60,7 +61,8 @@
 			icon: IconBell,
 			badge: unread
 		},
-		{ href: resolve('/(account)/account/activity'), label: m.activity_title(), icon: IconHistory }
+		{ href: resolve('/(account)/account/activity'), label: m.activity_title(), icon: IconHistory },
+		{ href: resolve('/(account)/account/member-number'), label: m.member_number_title(), icon: IconId }
 	]);
 
 	const sections: (Link & { section: AdminSection })[] = $derived([

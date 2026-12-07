@@ -24,6 +24,8 @@ use connection::events::webhook::WebhookEndpointDisabled;
 use connection::hooks::logout::BackChannelLogoutHook;
 use connection::hooks::webhook::WebhookFanOut;
 use connection::services::webhook::WebhookService;
+use example::hooks::member_number::IssueNumberWhenActive;
+use example::services::member_number::MemberNumberService;
 use mailer::hooks::delivery::DeliverQueuedMail;
 use membership::events::grant::{GrantAdded, GrantChanged, GrantExpiring, GrantRemoved};
 use membership::events::group::{
@@ -86,7 +88,8 @@ pub async fn start(
     // membership_member: `auth` ends a member's sessions when it is suspended
     // or deleted, and `connection` queues every event for the webhook
     // endpoints subscribed to it. The `auth` hook runs first, so a failed
-    // webhook queueing only ends the sessions again.
+    // webhook queueing only ends the sessions again. `example` gives a member
+    // its number once its account is active.
     if let Some(config) = topics.config::<MemberSuspended>().await? {
         let (_, runtime) = services
             .clone()
@@ -102,8 +105,24 @@ pub async fn start(
                     WebhookFanOut::create_service(s.provide::<WebhookService, _>().clone()),
                 ))
             })
-            .iggy_consumer::<WebhookFanOut, MemberCreated, _>()
-            .iggy_consumer::<WebhookFanOut, MemberActivated, _>()
+            .compose_iggy_consumer::<_, MemberCreated>(|s| {
+                Arc::new(Both(
+                    IssueNumberWhenActive::new(
+                        s.provide::<MemberNumberService, _>().clone(),
+                        s.provide::<NotificationService<Channels>, _>().clone(),
+                    ),
+                    WebhookFanOut::create_service(s.provide::<WebhookService, _>().clone()),
+                ))
+            })
+            .compose_iggy_consumer::<_, MemberActivated>(|s| {
+                Arc::new(Both(
+                    IssueNumberWhenActive::new(
+                        s.provide::<MemberNumberService, _>().clone(),
+                        s.provide::<NotificationService<Channels>, _>().clone(),
+                    ),
+                    WebhookFanOut::create_service(s.provide::<WebhookService, _>().clone()),
+                ))
+            })
             .iggy_consumer::<WebhookFanOut, MemberUpdated, _>()
             .iggy_consumer::<WebhookFanOut, MemberReinstated, _>()
             .iggy_consumer::<WebhookFanOut, MemberRestored, _>()

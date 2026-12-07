@@ -10,6 +10,7 @@ license.workspace = true
 auth = { path = "../../modules/auth" }
 base = { path = "../../modules/base" }
 connection = { path = "../../modules/connection" }
+example = { path = "../../modules/example" }
 mailer = { path = "../../modules/mailer", features = ["delivery"] }
 membership = { path = "../../modules/membership" }
 notification = { path = "../../modules/notification" }

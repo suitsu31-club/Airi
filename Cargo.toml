@@ -10,6 +10,7 @@ members = [
     "modules/auth",
     "modules/base",
     "modules/connection",
+    "modules/example",
     "modules/mailer",
     "modules/membership",
     "modules/notification"
