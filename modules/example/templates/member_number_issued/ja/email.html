@@ -1,0 +1,5 @@
+{% extends "layout/email.html" %}
+{% block content %}
+<p>{% if let Some(name) = cx.recipient_name %}{{ name }} 様{% else %}こんにちは。{% endif %}</p>
+<p>アカウントが有効になりました。あなたの会員番号は <strong>{{ kind.number }}</strong> です。</p>
+{% endblock %}

@@ -1,0 +1,1 @@
+You were given member number {{ kind.number }} when your account became active.

@@ -47,6 +47,7 @@ use app_protobuf::connection::api::webhook_service_server::WebhookServiceServer;
 use app_protobuf::connection::edge::authorization_service_server::AuthorizationServiceServer;
 use app_protobuf::connection::edge::forward_auth_service_server::ForwardAuthServiceServer;
 use app_protobuf::connection::edge::logout_service_server::LogoutServiceServer;
+use app_protobuf::example::api::member_number_service_server::MemberNumberServiceServer;
 use app_protobuf::membership::api::access_rule_service_server::AccessRuleServiceServer;
 use app_protobuf::membership::api::group_service_server::GroupServiceServer;
 use app_protobuf::membership::api::invitation_service_server::InvitationServiceServer;
@@ -97,6 +98,8 @@ use connection::services::saml_certificate::SamlCertificateService;
 use connection::services::saml_sso::SamlSsoService;
 use connection::services::signing_key::SigningKeyService;
 use connection::services::webhook::WebhookService;
+use example::rpc::api::MemberNumberRpc;
+use example::services::member_number::MemberNumberService;
 use membership::rpc::api::{
     AccessRuleRpc, GroupRpc, InvitationRpc, JoinRequestRpc, MemberRpc, RoleRpc, ServiceAccountRpc,
     SiteSettingsRpc,
@@ -340,6 +343,13 @@ fn api_router(services: &Services, health: &HealthCheck) -> Router<ApiLayers> {
         .compose_grpc_service(|s| {
             InboxServiceServer::new(InboxRpc::new(
                 s.provide::<InboxService, _>().clone(),
+                s.provide::<PermissionResolver, _>().clone(),
+            ))
+        })
+        // example
+        .compose_grpc_service(|s| {
+            MemberNumberServiceServer::new(MemberNumberRpc::new(
+                s.provide::<MemberNumberService, _>().clone(),
                 s.provide::<PermissionResolver, _>().clone(),
             ))
         })

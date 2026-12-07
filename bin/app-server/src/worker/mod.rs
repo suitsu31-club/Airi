@@ -57,6 +57,7 @@ use connection::services::signing_key::SigningKeyService;
 use connection::services::token::TokenService;
 use connection::services::webhook::WebhookService;
 use connection::services::webhook::client::WebhookClient;
+use example::services::member_number::MemberNumberService;
 use mailer::services::delivery::MailDeliveryService;
 use mailer::services::mailer::MailerService;
 use mailer::services::manage::MailerManageService;
@@ -135,6 +136,8 @@ pub type Channels = (EmailChannel, InboxChannel);
 /// What [`services`] registers, most recent first. Keep it in step with the
 /// chain there; the compiler rejects any difference.
 pub type Services = registry![
+    // example
+    MemberNumberService,
     // notification
     MailAdminService,
     InboxService,
@@ -629,6 +632,10 @@ pub fn services(deps: &Dependencies) -> anyhow::Result<Services> {
             s.provide::<ConfigLoader, _>().clone(),
             s.provide::<ConfigUpdater, _>().clone(),
         )
+    })
+    // example
+    .compose_subservice(|s| {
+        MemberNumberService::new(s.provide::<Db<PgSource, ReadWrite>, _>().clone())
     });
     Ok(services)
 }
