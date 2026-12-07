@@ -1,0 +1,17 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+
+# One origin for the provider, as a deployment has: the OIDC endpoints go
+# to app-server's HTTP listener, everything else to the dashboard.
+https://airi.test:9443 {
+	tls internal
+	@oidc path /.well-known/openid-configuration /jwks /authorize /token /revoke /introspect /userinfo /end_session
+	handle @oidc {
+		reverse_proxy app-server:8000
+	}
+	handle {
+		reverse_proxy dashboard:3000
+	}
+}
