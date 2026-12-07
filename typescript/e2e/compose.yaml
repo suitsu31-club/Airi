@@ -1,0 +1,21 @@
+# The relying party of the browser test: Gitea, signing members in through
+# Airi. Host network, so it reaches app-server on the host's loopback under
+# the name the browser uses.
+name: airi-e2e
+
+services:
+  gitea:
+    image: gitea/gitea:28.4.0-rootless
+    network_mode: host
+    environment:
+      GITEA__server__HTTP_ADDR: 127.0.0.1
+      GITEA__server__HTTP_PORT: "13000"
+      GITEA__server__ROOT_URL: http://localhost:13000/
+      GITEA__server__START_SSH_SERVER: "false"
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__service__ALLOW_ONLY_EXTERNAL_REGISTRATION: "true"
+      GITEA__oauth2_client__ENABLE_AUTO_REGISTRATION: "true"
+      GITEA__oauth2_client__USERNAME: preferred_username
+      GITEA__oauth2_client__ACCOUNT_LINKING: disabled
