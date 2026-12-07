@@ -1,7 +1,8 @@
 import { fail } from '@sveltejs/kit';
 import { ApplicationServiceDefinition } from 'app-protobuf/connection/api/application';
-import { applicationForm, refusedForm, sampleConfig, samlFormValues } from '#lib/applications.js';
+import { applicationForm, sampleConfig, samlFormValues } from '#lib/applications.js';
 import type { FormError } from '#lib/form-error.js';
+import { refusedForm } from '#lib/server/admin.js';
 import { field } from '#lib/server/sign-in.js';
 import type { Actions } from './$types';
 

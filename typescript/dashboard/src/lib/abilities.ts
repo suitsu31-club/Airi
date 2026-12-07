@@ -58,6 +58,7 @@ export const ADMIN_SECTIONS = [
 	'sign-in',
 	'site',
 	'mail',
+	'webhooks',
 	'signing-keys',
 	'service-accounts',
 	'audit'
@@ -91,6 +92,8 @@ export function canOpen(abilities: Abilities, section: AdminSection): boolean {
 			return can(abilities, 'membership.site.read');
 		case 'mail':
 			return can(abilities, 'notification.mail.read');
+		case 'webhooks':
+			return can(abilities, 'connection.webhooks.read');
 		case 'signing-keys':
 			return can(abilities, 'connection.signing_keys.read');
 		case 'service-accounts':

@@ -1,4 +1,4 @@
-import { fail, type ActionFailure } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { SignInSettingsServiceDefinition } from 'app-protobuf/auth/api/sign_in_settings';
 import {
 	UpstreamProviderKind,
@@ -6,7 +6,7 @@ import {
 } from 'app-protobuf/auth/api/upstream_provider';
 import { ClientError, Status } from 'grpc-client';
 import type { FormError } from '#lib/form-error.js';
-import { allowed, optional, refused, required } from '#lib/server/admin.js';
+import { allowed, optional, refused, refusedForm, required } from '#lib/server/admin.js';
 import { field } from '#lib/server/sign-in.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -22,12 +22,6 @@ const KINDS: Record<KindName, UpstreamProviderKind> = {
 function kindName(kind: UpstreamProviderKind): KindName | null {
 	const found = Object.entries(KINDS).find(([, value]) => value === kind);
 	return found === undefined ? null : (found[0] as KindName);
-}
-
-/** The failure of a provider form app-server refused: INVALID_ARGUMENT is a bad value. */
-function refusedForm(e: unknown): ActionFailure<FormError> {
-	if (e instanceof ClientError && e.code === Status.INVALID_ARGUMENT) return fail(400, { error: 'invalid' });
-	return refused(e);
 }
 
 /**

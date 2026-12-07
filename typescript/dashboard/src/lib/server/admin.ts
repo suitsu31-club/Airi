@@ -86,6 +86,12 @@ export async function attempt<T>(call: () => Promise<T>): Promise<T | ActionFail
 	}
 }
 
+/** The failure of a form app-server refused, where INVALID_ARGUMENT is a bad value. */
+export function refusedForm(e: unknown): ActionFailure<FormError> {
+	if (e instanceof ClientError && e.code === Status.INVALID_ARGUMENT) return fail(400, { error: 'invalid' });
+	return refused(e);
+}
+
 /**
  * The failure of removing a way to sign in: FAILED_PRECONDITION (other than
  * a missing step-up) means it is the member's last one.

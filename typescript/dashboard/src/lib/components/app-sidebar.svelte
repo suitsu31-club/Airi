@@ -23,6 +23,7 @@
 		IconUserQuestion,
 		IconUsers,
 		IconUsersGroup,
+		IconWebhook,
 		IconWorld
 	} from '@tabler/icons-svelte';
 	import { canOpen, type Abilities, type AdminSection } from '#lib/abilities.js';
@@ -89,6 +90,7 @@
 		{ section: 'sign-in', href: resolve('/(admin)/admin/sign-in'), label: m.admin_sign_in(), icon: IconLogin },
 		{ section: 'site', href: resolve('/(admin)/admin/site'), label: m.admin_site(), icon: IconWorld },
 		{ section: 'mail', href: resolve('/(admin)/admin/mail'), label: m.admin_mail(), icon: IconMail },
+		{ section: 'webhooks', href: resolve('/(admin)/admin/webhooks'), label: m.admin_webhooks(), icon: IconWebhook },
 		{
 			section: 'signing-keys',
 			href: resolve('/(admin)/admin/signing-keys'),

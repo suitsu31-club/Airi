@@ -4,7 +4,6 @@
  * Imported by `+page.server.ts` files only (it reads forms with the server's
  * helpers).
  */
-import { fail, type ActionFailure } from '@sveltejs/kit';
 import {
 	ClientType,
 	ConsentPolicy,
@@ -17,17 +16,9 @@ import {
 	type SamlAttribute,
 	type SamlSettings
 } from 'app-protobuf/connection/api/application';
-import { ClientError, Status } from 'grpc-client';
-import type { FormError } from '#lib/form-error.js';
 import { m } from '#lib/paraglide/messages.js';
-import { optional, refused } from '#lib/server/admin.js';
+import { optional } from '#lib/server/admin.js';
 import { field } from '#lib/server/sign-in.js';
-
-/** The failure of an application form app-server refused: INVALID_ARGUMENT is a bad value. */
-export function refusedForm(e: unknown): ActionFailure<FormError> {
-	if (e instanceof ClientError && e.code === Status.INVALID_ARGUMENT) return fail(400, { error: 'invalid' });
-	return refused(e);
-}
 
 export type ProtocolName = 'oidc' | 'proxy' | 'saml';
 export type ClientTypeName = 'confidential' | 'public';
