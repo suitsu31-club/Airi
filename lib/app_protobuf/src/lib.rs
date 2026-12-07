@@ -2,12 +2,12 @@
 //!
 //! Generated gRPC/protobuf types shared across the workspace.
 //!
-//! Protobuf definitions live in the workspace `proto/` directory. Add a
-//! `build.rs` to this crate that compiles them with `tonic-prost-build` (already
-//! declared as a build dependency in `Cargo.toml`), then re-export each
-//! generated package as a module via `tonic::include_proto!`. Both the
-//! `app-server` binary and the business modules under `modules/` depend on this
-//! crate for their request/reply types and service traits.
+//! Protobuf definitions live in the workspace `proto/` directory. `build.rs`
+//! compiles the files listed in its `PROTOS` with `tonic-prost-build`, and
+//! this file re-exports each generated package as a module via
+//! `tonic::include_proto!`. Both the `app-server` binary and the business
+//! modules under `modules/` depend on this crate for their request/reply
+//! types and service traits.
 //!
 //! ## Adding a service
 //!
@@ -15,8 +15,8 @@
 //!    `proto/base/api/example.proto`) with a package name such as
 //!    `app.base.api`. The class is `api` or `edge`; `base::rpc` describes
 //!    them.
-//! 2. List them in `build.rs` and compile them with `tonic-prost-build`,
-//!    building both the server and client.
+//! 2. List each file in `PROTOS` in `build.rs`, which builds both the server
+//!    and the client.
 //! 3. Re-export the generated package here:
 //!
 //! ```ignore

@@ -11,13 +11,13 @@ Airi works two ways:
 
 - **As a service.** An unmodified clone runs as the IdP for one organization:
   a member directory, groups and roles, sign-in, and single sign-on to your
-  other applications.
+  other applications. See [Run it as a service](#run-it-as-a-service).
 - **As a template.** Write your own modules beside the core ones. They key
   their data by member ID, react to membership events, and check permissions
-  with the same proof the core modules use.
+  with the same proof the core modules use. See
+  [Build on it as a template](#build-on-it-as-a-template).
 
-> **Status:** pre-release. Milestone 0.1 is tracked in
-> [#1](https://github.com/suitsu31-club/Airi/issues/1).
+> **Status:** 0.1. Milestone [#1](https://github.com/suitsu31-club/Airi/issues/1) is complete; interfaces may still change before 1.0.
 
 ## Features (0.1)
 
@@ -55,16 +55,19 @@ Rust on [wakuwaku](https://www.wakuwaku.rs/en) (gRPC, PostgreSQL, Redis,
 Apache Iggy), with a SvelteKit web front end that calls the backend over gRPC.
 
 ```
-bin/          app-server (gRPC, consumer and cron workers), manage-tool (CLI)
-docs/         operator guides (forward-auth, SAML)
+bin/          app-server (gRPC, HTTP, consumer and cron workers), manage-tool (CLI)
+conformance/  the OpenID conformance suite against Airi
+docs/         guides: adding a module, the template workflow, forward-auth, SAML
 lib/          app_protobuf: generated Rust gRPC types
 modules/      one crate per module
 proto/        the API definitions
 migrations/   SQL migrations for every module, in order (0001, 0002, ...)
-typescript/   Bun workspace: web app and the generated TypeScript client
+scripts/      checks CI runs
+typescript/   Bun workspace: the web app, its gRPC client, the generated
+              TypeScript code, and the browser tests (e2e)
 ```
 
-## Quick start
+## Run it as a service
 
 Everything on one machine, on the throwaway services of
 [`compose.test.yaml`](compose.test.yaml) (nothing persists). Needs Docker,
@@ -97,6 +100,22 @@ dashboard's dev server). Open it, enrol a passkey or a password, and you are
 signed in as the administrator; the admin console is at `/admin`. See
 [`manage-tool`](bin/manage-tool/README.md) for each command.
 
+## Build on it as a template
+
+The core modules, `base`, `mailer`, `notification`, `membership`, `auth` and
+`connection`, are changed upstream only. Code of your own goes in new modules
+beside them, so that merging a newer Airi stays a matter of a few
+registration lines.
+
+- [`docs/add-a-module.md`](docs/add-a-module.md) adds a module step by step,
+  after the worked example in [`modules/example`](modules/example), and says
+  how to remove the example.
+- [`docs/template.md`](docs/template.md) covers working from a clone: where
+  your lines go, merging upstream, migration numbers, and the seams a module
+  builds on.
+- [`AGENTS.md`](AGENTS.md) has the module layout, the layer rules, and how
+  modules may use each other. Read it before adding code.
+
 ## Testing
 
 Integration tests need PostgreSQL, Redis and Iggy. [`compose.test.yaml`](compose.test.yaml)
@@ -118,6 +137,56 @@ docker compose -f compose.test.yaml down     # discards every database and topic
 `SQLX_OFFLINE=true` keeps the `query!` macros on the committed `.sqlx/` data:
 the test database starts empty, and `#[sqlx::test]` migrates a fresh database
 for each test.
+
+### What CI runs
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs three jobs on
+every pull request:
+
+| Job | Checks |
+|---|---|
+| `rust` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, the migrations, the `.sqlx/` data, `cargo test --workspace` |
+| `typescript` | the generated protobuf code is current (`bun run generate:proto` changes nothing), `bun run check` in every package |
+| `e2e` | the browser test below |
+
+`scripts/check-migrations.sh` applies every migration from empty to a scratch
+database of `compose.test.yaml`, and checks that every `.down.sql` restores
+the schema its `.up.sql` changed. It needs
+`cargo install sqlx-cli --version 0.9.0`.
+
+After adding or changing a query or a migration, regenerate `.sqlx/` from a
+freshly migrated database and commit it:
+
+```sh
+docker compose -f compose.test.yaml exec -T postgres psql -U airi -d airi \
+  -c 'DROP DATABASE IF EXISTS airi_sqlx WITH (FORCE)' -c 'CREATE DATABASE airi_sqlx'
+DATABASE_URL=postgres://airi:airi@127.0.0.1:15432/airi_sqlx \
+  cargo sqlx migrate run --source migrations --no-dotenv
+SQLX_OFFLINE=false DATABASE_URL=postgres://airi:airi@127.0.0.1:15432/airi_sqlx \
+  cargo sqlx prepare --workspace --no-dotenv -- --all-targets
+```
+
+### Browser test
+
+[`typescript/e2e`](typescript/e2e/README.md) drives Chromium through a real
+`app-server`, the built dashboard and Gitea as a relying party: an invited
+member enrols a passkey and signs in to Gitea, and its access follows its
+group membership. It needs the services above, both binaries and the
+dashboard's build; its setup names whichever is missing.
+
+```sh
+SQLX_OFFLINE=true cargo build -p app-server -p manage-tool
+(cd typescript/dashboard && bun --bun run build)
+cd typescript/e2e && bun run test
+```
+
+Set `E2E_CHROMIUM` to a system Chromium where Playwright's own cannot run.
+
+### OpenID conformance
+
+[`conformance/`](conformance/README.md) runs the OpenID Foundation
+conformance suite's Config OP and Basic OP plans against the provider. It is
+started by hand: `conformance/run.sh`, or the `Conformance` workflow.
 
 ## Container images
 
@@ -147,13 +216,6 @@ The `edge` listener binds to loopback by default. When the dashboard runs in
 another container, set `GRPC_EDGE_LISTEN=0.0.0.0:50052` on `app-server`, keep
 that port off the public network, and point the dashboard's `GRPC_EDGE_URL`
 and `GRPC_API_URL` at it.
-
-## Extending
-
-Read [`AGENTS.md`](AGENTS.md) before adding code. It describes the module
-layout, the layer rules, and how modules may use each other.
-[`docs/add-a-module.md`](docs/add-a-module.md) adds a module of your own step
-by step, after the example in `modules/example`.
 
 ## License
 

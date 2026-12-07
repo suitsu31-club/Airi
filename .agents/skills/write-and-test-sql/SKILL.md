@@ -36,12 +36,30 @@ Anything else is **non-simple**.
 
 - Every schema change, for every module, is a `.up.sql` / `.down.sql` pair in
   the root `migrations/` directory (no per-module migration directories).
-- Files are versioned by logical order with a zero-padded number:
-  `0001_<name>.up.sql`, `0002_<name>.up.sql`, …
+- Files are versioned by logical order with a zero-padded, four-digit
+  number: `0001_<name>.up.sql`, `0002_<name>.up.sql`, … The core modules use
+  `0001`–`4999`, a module of your own `5001`–`8999`, and `modules/example`
+  `9001` onwards (`docs/template.md`).
 - An up migration is lossless: it keeps existing data, unless its purpose is
   dropping old data. A down migration may lose data.
 - A migration that is not on `main` yet may be edited in place; once merged,
   change the schema with a new pair (see the `add-postgre-entity` skill).
+- `scripts/check-migrations.sh` checks, against `compose.test.yaml`'s
+  PostgreSQL, that every migration applies from empty and that every down
+  migration restores the schema. CI runs it.
+- After adding or changing a migration or a query, regenerate the offline
+  query data in `.sqlx/` from a freshly migrated database, and commit it;
+  CI fails when it is out of date:
+
+  ```sh
+  docker compose -f compose.test.yaml up -d --wait
+  docker compose -f compose.test.yaml exec -T postgres psql -U airi -d airi \
+    -c 'DROP DATABASE IF EXISTS airi_sqlx WITH (FORCE)' -c 'CREATE DATABASE airi_sqlx'
+  DATABASE_URL=postgres://airi:airi@127.0.0.1:15432/airi_sqlx \
+    cargo sqlx migrate run --source migrations --no-dotenv
+  SQLX_OFFLINE=false DATABASE_URL=postgres://airi:airi@127.0.0.1:15432/airi_sqlx \
+    cargo sqlx prepare --workspace --no-dotenv -- --all-targets
+  ```
 
 ## Testing SQL
 

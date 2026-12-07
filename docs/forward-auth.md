@@ -323,7 +323,7 @@ the request headers, so the identity headers show:
 | whoami | `127.0.0.1:18081` |
 
 1. Run `app-server` and the dashboard on the host, as in the
-   [quick start](../README.md#quick-start); the HTTP listener is on `:8000`.
+   [quick start](../README.md#run-it-as-a-service); the HTTP listener is on `:8000`.
 2. `docker compose -f compose.dev.yaml up -d`
 3. In the admin console, create a Forward-auth application with the host
    `whoami.localhost:18080`. Its rule admits you already.
