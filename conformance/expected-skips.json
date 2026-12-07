@@ -1,0 +1,26 @@
+[
+  {
+    "test-name": "oidcc-scope-address",
+    "variant": "*",
+    "configuration-filename": "config.json",
+    "comment": "Airi has no `address` scope, and discovery does not list it."
+  },
+  {
+    "test-name": "oidcc-scope-phone",
+    "variant": "*",
+    "configuration-filename": "config.json",
+    "comment": "Airi has no `phone` scope, and discovery does not list it."
+  },
+  {
+    "test-name": "oidcc-scope-all",
+    "variant": "*",
+    "configuration-filename": "config.json",
+    "comment": "Asks for `address` and `phone` with `profile` and `email`; Airi has neither of the first two."
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": "*",
+    "configuration-filename": "config.json",
+    "comment": "Airi takes no request objects: discovery says `request_parameter_supported: false`."
+  }
+]
