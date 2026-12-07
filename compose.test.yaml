@@ -4,7 +4,7 @@
 #   docker compose -f compose.test.yaml up -d --wait
 #   docker compose -f compose.test.yaml down
 #
-# The README's "Testing" section lists the environment the tests need.
+# docs/build-and-test.md lists the environment the tests need.
 name: airi-test
 
 services:

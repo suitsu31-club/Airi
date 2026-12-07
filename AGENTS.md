@@ -24,7 +24,7 @@ bin/              # Rust binaries: wiring only, no business logic
   app-server/     # runs modules behind pluggable workers (gRPC, HTTP, consumer, cron)
   manage-tool/    # CLI: migrations, config seeding, admin tasks
 conformance/      # the OpenID conformance suite against Airi, run by hand
-docs/             # guides: adding a module, the template workflow, operators
+docs/             # the book (mdBook): running, building on, and developing Airi
 lib/
   app_protobuf/   # generated gRPC/protobuf types + shared conversions (Rust)
 modules/          # business logic, one crate per feature; `base` is the template
@@ -106,25 +106,10 @@ when you add or change a table and its entity.
 
 ## Checks
 
-CI (`.github/workflows/backend.yml` and `frontend.yml`) runs these after a
-merge to `main`, not on pull requests; run the ones your change touches before
-pushing. The README's "Testing" section has their environment.
-
-```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-scripts/check-migrations.sh
-cargo sqlx prepare --workspace --check -- --all-targets
-bun run check
-```
-
-CI does not run the browser test; run it by hand when your change touches
-what it drives (sign-in, passkeys, the Gitea relying party):
-
-```sh
-(cd typescript/e2e && bun run test)
-```
+The build and test flow is in the book: the checks to run before pushing
+and their environment in [`docs/build-and-test.md`](docs/build-and-test.md),
+what CI runs in [`docs/ci.md`](docs/ci.md), and what goes in the book in
+[`docs/documentation.md`](docs/documentation.md).
 
 ## Test guideline
 

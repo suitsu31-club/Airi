@@ -1,9 +1,11 @@
-# Add your own module
+# Adding a module
 
 Code of your own goes in a new crate under `modules/`, beside Airi's core
-modules and never inside them. [`modules/example`](../modules/example) is such
-a module, kept small on purpose: copy it file by file, then
-[remove it](#removing-the-example).
+modules and never inside them. `modules/example` is such a module, kept
+small on purpose: copy it piece by piece, then
+[remove it](#removing-the-example). Its
+[README](https://github.com/suitsu31-club/Airi/blob/main/modules/example/README.md)
+lists its files.
 
 ## What the example does
 
@@ -12,116 +14,86 @@ member by email and in the inbox, and lets the member read it on a page of
 the dashboard. An administrator holding `example.member_numbers.read` may
 read anyone's.
 
-| File | What it is |
-|---|---|
-| `migrations/9001_create_example_member_number.{up,down}.sql` | its table, keyed by member ID |
-| `modules/example/src/entities/db/member_number.rs` | the row and its two queries |
-| `modules/example/src/permissions.rs` | its permission |
-| `modules/example/src/services/member_number.rs` | the service, and the guard its read takes |
-| `modules/example/src/services/member_number_issued.rs` | its notification kind |
-| `modules/example/templates/member_number_issued/` | the kind's email and inbox templates, per locale |
-| `modules/example/askama.toml` | lets the email extend `notification`'s layout |
-| `modules/example/src/hooks/member_number.rs` | the handler of the member lifecycle events |
-| `proto/example/api/member_number.proto` | its API |
-| `modules/example/src/rpc/api/member_number.rs` | the gRPC handler |
-| `modules/example/tests/member_number.rs` | its database test |
-| `typescript/dashboard/src/routes/(account)/account/member-number/` | its page |
+For that it has one of each piece a module usually has: a table keyed by
+member ID, a permission, a service operation behind a permission guard, a
+notification kind with its templates, a hook on the member lifecycle events,
+an `api` gRPC service, a database test, and a page of the dashboard.
 
 ## Steps
 
-Each step names the example's file to copy. `<name>` is your module's name.
+`<name>` is your module's name. Each step copies the example's piece of the
+same kind and renames it.
 
-1. **Crate.** Copy `modules/example/Cargo.toml` and `src/lib.rs` to
-   `modules/<name>`, and add `"modules/<name>"` to `members` in the root
-   `Cargo.toml`. Keep the crate lints of `lib.rs`.
-2. **Migration.** Add a pair to `migrations/`, numbered from `5001`: the
-   versions `0001`–`4999` are Airi's, `5001`–`8999` are yours, and `9001`
-   onwards are the example's. Copy `9001_create_example_member_number.up.sql`:
-   a schema named after the module, and a foreign key to
-   `"membership"."member"` with `ON DELETE CASCADE` for a member's personal
-   data (`SET NULL` for something the member only produced). Check it with
+1. **Crate.** Copy the example's crate to `modules/<name>` and add it to the
+   workspace members. Keep its crate-level lints.
+2. **Migration.** Add an up and a down migration to `migrations/`, numbered
+   from `5001` ([Migrations](template.md#migrations)). Put the tables in a
+   PostgreSQL schema named after the module. A member's personal data
+   references the member with `ON DELETE CASCADE`; something the member only
+   produced, with `ON DELETE SET NULL`. Check the pair with
    `scripts/check-migrations.sh`.
-3. **Entity and queries.** Copy `src/entities/db/member_number.rs`: the row
-   struct, and one `Query` + `Execute<PgSource>` per statement. A member
-   column is `membership::entities::db::member::MemberId`.
-4. **Permission.** Copy `src/permissions.rs`: one `permission!` per
-   permission, each listed in `PERMISSIONS`. Names start with the module's
-   name.
-5. **Service and its guard.** Copy `src/services/member_number.rs`. An
-   operation someone may be refused takes a guard
-   (`Guard<Object, Predicate>`), and reads who it is about from the guard,
-   never from a second argument. The rule shapes are in
-   `membership::services::access`: `Allowed` (holds the permission),
-   `SelfOr` (is the member, or holds it), `OrgOrGroup`, `OwnerOr`.
-6. **Notification kind and templates.** Copy
-   `src/services/member_number_issued.rs` and
-   `templates/member_number_issued/`: one directory per locale with
-   `email_subject.txt`, `email.html`, `inbox_title.txt` and `inbox_body.txt`.
-   `KEY` starts with the module's name. Copy `askama.toml` as it is, so
-   `email.html` can extend `layout/email.html` from `notification`.
-7. **Hook.** Copy `src/hooks/member_number.rs`. Events are delivered at
-   least once, so a handler does only things that are harmless to repeat.
-   The member lifecycle events are in `membership::events::member`; the
-   other topics are in `membership::events`, `auth::events` and
-   `connection::events`.
-8. **Proto and rpc.** Copy `proto/example/api/member_number.proto` to
-   `proto/<name>/api/`, list it in `PROTOS` in `lib/app_protobuf/build.rs`,
-   add its `pub mod <name>` block to `lib/app_protobuf/src/lib.rs`, and run
-   `bun run generate:proto`. Then copy `src/rpc/api/member_number.rs`: read
-   the caller, prove the guard, call the service.
-9. **Register it in `app-server`**, under a `// <name>` comment, after the
-   lines that are there:
-   - `bin/app-server/Cargo.toml`: the dependency;
-   - `src/worker/mod.rs`: the service at the top of `Services` and at the
-     end of the chain in `services()`;
-   - `src/worker/grpc.rs`: the gRPC service at the end of `api_router`;
-   - `src/worker/consumer.rs`: the hook, in the chain of its event's topic.
-     A topic has one consumer and one handler per event, so a second
-     handler of an event joins the first through `Both`, as
-     `IssueNumberWhenActive` joins `WebhookFanOut`. Put first the handler
-     whose rerun is harmless.
-10. **Register it in `manage-tool`**: the dependency in
-    `bin/manage-tool/Cargo.toml`, and one line per list the module has in
-    `src/modules.rs` (`PERMISSIONS`; `CONFIGS` and `TOPICS` when it has
-    settings or publishes events).
-11. **Dashboard page.** Copy
-    `typescript/dashboard/src/routes/(account)/account/member-number/`, add
-    its link to `account` in `src/lib/components/app-sidebar.svelte`, and its
-    texts to `messages/en.json` and `messages/ja.json`.
-12. **Offline query data.** Regenerate `.sqlx/` and commit it:
-
-    ```sh
-    docker compose -f compose.test.yaml up -d --wait
-    docker compose -f compose.test.yaml exec -T postgres psql -U airi -d airi \
-      -c 'DROP DATABASE IF EXISTS airi_sqlx WITH (FORCE)' -c 'CREATE DATABASE airi_sqlx'
-    DATABASE_URL=postgres://airi:airi@127.0.0.1:15432/airi_sqlx \
-      cargo sqlx migrate run --source migrations --no-dotenv
-    SQLX_OFFLINE=false DATABASE_URL=postgres://airi:airi@127.0.0.1:15432/airi_sqlx \
-      cargo sqlx prepare --workspace --no-dotenv -- --all-targets
-    ```
-
-13. **On each database:** `manage-tool migrate up`, then
+3. **Entities.** One row type per table and one query per statement. A
+   column that references a member uses `membership`'s member ID type.
+4. **Permissions.** Declare each permission the module checks, and list it
+   with the module's other permissions. Names start with the module's name.
+5. **Services.** An operation someone may be refused takes a guard, and
+   reads who it is about from the guard, never from a second argument.
+   `membership` offers the rules a guard proves: the caller holds a
+   permission; is the member or holds it; holds it across the organization
+   or in the group; owns the object or holds it.
+6. **Notification kind.** A kind whose key starts with the module's name,
+   with email and inbox templates for every locale. Copy the example's
+   template configuration as it is: it lets your email extend
+   `notification`'s layout.
+7. **Hook.** Events are delivered at least once, so a handler does only what
+   is harmless to repeat. `membership`, `auth` and `connection` publish the
+   lifecycle events; their READMEs list them.
+8. **API.** Write its proto under `proto/<name>/api/`, register it with the
+   Rust protobuf crate as the example's is, and run
+   `bun run generate:proto`. The gRPC handler reads the caller, proves the
+   guard, and calls the service.
+9. **Registration.** Name the module in `app-server` and `manage-tool`
+   wherever the example is named ([below](#finding-the-registrations)). A
+   module with settings or event topics of its own lists them in
+   `manage-tool` beside its permissions. A topic has one consumer, so a
+   hook on an event that already has a handler joins that handler; put
+   first the one whose rerun is harmless, as the example does.
+10. **Dashboard page.** A page in the `(account)`, `(admin)` or `(sign-in)`
+    route group, its link in the sidebar, and its texts in every locale.
+11. **Offline query data.** Regenerate `.sqlx/`
+    ([Build and test](build-and-test.md#offline-query-data)) and commit it.
+12. **On each database:** `manage-tool migrate up`, then
     `manage-tool permissions sync`, which stores the new permission and
     gives it to its default role.
-14. **Label.** `gh label create "M:<name>" --color 4cb782 --description "<Project> Module"`.
+13. **Label.** `gh label create "M:<name>" --color 4cb782 --description "<Project> Module"`.
 
-## What a module of your own may import
+### Finding the registrations
 
-From the workspace: `app_protobuf`, `base`, `rebac`, and the core modules it
-builds on. From a core module it names only:
+Every place outside the example's own crate that names it is a place your
+module is named too:
 
-- `services::*`: the operations, the guards and their rule shapes;
-- `events::*`: the events to react to;
-- the macros `notification::email_templates!` and
-  `notification::inbox_templates!`;
-- the key newtypes of the rows it references, such as
-  `membership::entities::db::member::MemberId`.
+```sh
+git grep -n -E 'example::|modules/example|proto/example|member[-_]number|MemberNumber|// example' \
+  -- Cargo.toml bin lib typescript/dashboard ':!*.md'
+```
 
-Never a core module's `entities` queries, `hooks`, `rpc`, `config` or
-`utils`, and never edit a core module to make room: those change upstream,
-and every local edit is a merge conflict later
-([`template.md`](template.md)). The example depends on `membership` and
-`notification` only.
+Add your lines after the example's, under a `// <name>` comment where the
+file has such comments ([Core code and your code](template.md#core-code-and-your-code)).
+
+## What a module of your own may use
+
+From the workspace: the protobuf crate, `base`, the permission library, and
+the core modules it builds on. Of a core module it uses only:
+
+- its services: the operations, the guards and the rules they prove;
+- its events, to react to;
+- `notification`'s template declarations, to give a kind its templates;
+- the key types of the rows it references, such as the member ID.
+
+Never a core module's queries, hooks, gRPC handlers, settings or utilities,
+and never edit a core module to make room: those change upstream, and every
+local edit is a merge conflict later ([Working from the template](template.md)).
+The example uses `membership` and `notification` only.
 
 ## Removing the example
 
@@ -134,52 +106,22 @@ One commit. Nothing else in the tree depends on the example.
    manage-tool migrate down --to 9000
    ```
 
-2. Delete its files:
+2. Delete its crate, its proto and its migration:
 
    ```sh
-   git rm -r modules/example proto/example \
-     typescript/app-protobuf/src/generated/example \
-     'typescript/dashboard/src/routes/(account)/account/member-number' \
-     migrations/9001_create_example_member_number.up.sql \
-     migrations/9001_create_example_member_number.down.sql
+   git rm -r modules/example proto/example migrations/9001_*
    ```
 
-3. Undo each registration:
-   - root `Cargo.toml`: the `"modules/example"` member;
-   - `bin/app-server/Cargo.toml` and `bin/manage-tool/Cargo.toml`: the
-     `example` dependency;
-   - `bin/manage-tool/src/modules.rs`: the `example::permissions::PERMISSIONS`
-     line;
-   - `bin/app-server/src/worker/mod.rs`: the import, the `// example` entry
-     of `Services`, and the `// example` call at the end of `services()`;
-   - `bin/app-server/src/worker/grpc.rs`: the three imports and the
-     `// example` call in `api_router`;
-   - `bin/app-server/src/worker/consumer.rs`: the two imports, the sentence
-     about `example` in the `membership_member` comment, and the two
-     `compose_iggy_consumer` calls that name `IssueNumberWhenActive`, which
-     go back to
-
-     ```rust
-     .iggy_consumer::<WebhookFanOut, MemberCreated, _>()
-     .iggy_consumer::<WebhookFanOut, MemberActivated, _>()
-     ```
-
-   - `lib/app_protobuf/build.rs`: the `example/api/member_number.proto`
-     line; `lib/app_protobuf/src/lib.rs`: the `pub mod example` block;
-   - `typescript/dashboard/src/lib/components/app-sidebar.svelte`: the
-     `member-number` link and the `IconId` import;
-   - `typescript/dashboard/messages/en.json` and `ja.json`: the three
-     `member_number_*` keys;
-   - `README.md`: the `example` row of the Modules table.
-4. `cargo check` (it updates `Cargo.lock`), regenerate `.sqlx/` (step 12
-   above), and run `manage-tool permissions sync`, which deletes the
-   permission no module declares any more.
-5. Check that no code names it any more; this prints nothing. The guides
-   and module READMEs still name the example's files as the place each seam
-   is used; those links now lead nowhere in your clone, so read them
-   upstream or drop the sentences:
-
-   ```sh
-   git grep -n -E 'example::|modules/example|proto/example|member[-_]number|MemberNumber' \
-     -- bin lib Cargo.toml proto typescript ':!*.md'
-   ```
+3. Remove what [the search](#finding-the-registrations) lists: each line
+   that names the example, and its dashboard page. Where the example's hook
+   was joined to another handler of the same event, leave that handler
+   alone in its place. Drop the `example` row of the module table in the
+   [introduction](introduction.md#modules).
+4. Run `bun run generate:proto` (it drops the example's generated code),
+   `cargo check` (it updates `Cargo.lock`), regenerate `.sqlx/`
+   ([Build and test](build-and-test.md#offline-query-data)), and run
+   `manage-tool permissions sync`, which deletes the permission no module
+   declares any more.
+5. The search prints nothing now. Guides and module READMEs still point to
+   the example as the place each seam is used; read those upstream, or drop
+   the sentences.

@@ -1,0 +1,13 @@
+[book]
+title = "Airi"
+description = "An identity provider for clubs and small teams, and a template for building your internal services on top of it."
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/book"
+
+[output.html]
+git-repository-url = "https://github.com/suitsu31-club/Airi"
+edit-url-template = "https://github.com/suitsu31-club/Airi/edit/main/{path}"
+additional-js = ["docs/mermaid-init.js"]

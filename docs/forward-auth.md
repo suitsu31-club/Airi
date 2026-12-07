@@ -8,7 +8,7 @@ Traefik and nginx are supported.
 ## How it works
 
 Airi serves two endpoints on `app-server`'s
-[HTTP listener](../bin/app-server/README.md#http-listener). `{issuer}` below is
+[HTTP listener](https://github.com/suitsu31-club/Airi/blob/main/bin/app-server/README.md#http-listener). `{issuer}` below is
 Airi's issuer URL, the listener's public URL.
 
 | Endpoint | For |
@@ -55,7 +55,7 @@ sequenceDiagram
     A-->>P: 302 {web_origin}/forward-auth?rd=…&state=…<br/>Set-Cookie: __Host-airi_proxy_state
     P-->>B: 302 (headers passed on)
     B->>W: GET /forward-auth?rd=…&state=…
-    Note over B,W: signs in first if needed;<br/>no access ends on /forward-auth/denied
+    Note over B,W: signs in first if needed,<br/>no access ends on /forward-auth/denied
     W-->>B: 303 https://app.example.com/.airi/callback?code=…
     B->>P: GET /.airi/callback?code=…
     P->>A: verify (X-Forwarded-Uri: /.airi/callback?code=…)
@@ -312,8 +312,9 @@ from the subrequest, such as a `400` for a missing header, becomes a `500`.
 
 ## Development
 
-[`compose.dev.yaml`](../compose.dev.yaml) runs nginx with this configuration
-([`docker/forward-auth/nginx.conf`](../docker/forward-auth/nginx.conf)) in
+[`compose.dev.yaml`](https://github.com/suitsu31-club/Airi/blob/main/compose.dev.yaml)
+runs nginx with this configuration
+([`docker/forward-auth/nginx.conf`](https://github.com/suitsu31-club/Airi/blob/main/docker/forward-auth/nginx.conf)) in
 front of [`traefik/whoami`](https://github.com/traefik/whoami), which echoes
 the request headers, so the identity headers show:
 
@@ -323,7 +324,7 @@ the request headers, so the identity headers show:
 | whoami | `127.0.0.1:18081` |
 
 1. Run `app-server` and the dashboard on the host, as in the
-   [quick start](../README.md#run-it-as-a-service); the HTTP listener is on `:8000`.
+   [quick start](quick-start.md); the HTTP listener is on `:8000`.
 2. `docker compose -f compose.dev.yaml up -d`
 3. In the admin console, create a Forward-auth application with the host
    `whoami.localhost:18080`. Its rule admits you already.

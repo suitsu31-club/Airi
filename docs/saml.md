@@ -7,7 +7,7 @@ access rule decides who may sign in, as for an OIDC application.
 ## How it works
 
 Airi serves these endpoints on `app-server`'s
-[HTTP listener](../bin/app-server/README.md#http-listener). `{issuer}` below is
+[HTTP listener](https://github.com/suitsu31-club/Airi/blob/main/bin/app-server/README.md#http-listener). `{issuer}` below is
 Airi's issuer URL, the listener's public URL.
 
 | Endpoint | For |
@@ -29,7 +29,7 @@ sequenceDiagram
     B->>S: open the application
     S-->>B: redirect or form: AuthnRequest
     B->>A: /saml/sso
-    Note over B,W: signed out: the sign-in page;<br/>not admitted: the "no access" page
+    Note over B,W: signed out: the sign-in page,<br/>not admitted: the "no access" page
     A-->>B: a page that posts the Response
     B->>S: POST the assertion consumer service
     S-->>B: the application, signed in
@@ -64,7 +64,7 @@ that is not registered.
 
 - It goes over HTTP-POST. The `Response` and the `Assertion` are both signed
   with RSA-SHA256, by the active
-  [signing certificate](../modules/connection/README.md#rotating-the-signing-certificate).
+  [signing certificate](https://github.com/suitsu31-club/Airi/blob/main/modules/connection/README.md#rotating-the-signing-certificate).
 - The assertion is valid for 5 minutes and names the service provider's
   entity ID as its audience.
 - `RelayState` comes back unchanged.
@@ -124,22 +124,22 @@ is not looked at: the session that ends is the browser's.
 
 - **The HTTP listener is on the web origin's host**, so the browser sends it
   the session cookie; see the
-  [HTTP listener](../bin/app-server/README.md#http-listener).
+  [HTTP listener](https://github.com/suitsu31-club/Airi/blob/main/bin/app-server/README.md#http-listener).
 - **A request posted from another site arrives without the session cookie**
   (`SameSite=Lax`). The member is then sent through the web origin, which
   sees the cookie, and goes on without signing in again.
 - **Service providers pin the certificate.** After a
-  [rotation](../modules/connection/README.md#rotating-the-signing-certificate),
+  [rotation](https://github.com/suitsu31-club/Airi/blob/main/modules/connection/README.md#rotating-the-signing-certificate),
   have them read the IdP metadata again.
 
 ## Trying it
 
-[`compose.dev.yaml`](../compose.dev.yaml) has a test service provider,
+[`compose.dev.yaml`](https://github.com/suitsu31-club/Airi/blob/main/compose.dev.yaml) has a test service provider,
 [`saml-test-sp`](https://github.com/BeryJu/saml-test-sp), that shows the
 NameID and the attributes it was given.
 
 1. Start `app-server` and the dashboard as in the
-   [quick start](../README.md#run-it-as-a-service), then the service provider, which
+   [quick start](quick-start.md), then the service provider, which
    reads the IdP metadata when it starts:
 
    ```sh
