@@ -140,14 +140,13 @@ for each test.
 
 ### What CI runs
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs three jobs on
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs two jobs on
 every pull request:
 
 | Job | Checks |
 |---|---|
 | `rust` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, the migrations, the `.sqlx/` data, `cargo test --workspace` |
 | `typescript` | the generated protobuf code is current (`bun run generate:proto` changes nothing), `bun run check` in every package |
-| `e2e` | the browser test below |
 
 `scripts/check-migrations.sh` applies every migration from empty to a scratch
 database of `compose.test.yaml`, and checks that every `.down.sql` restores
@@ -172,7 +171,8 @@ SQLX_OFFLINE=false DATABASE_URL=postgres://airi:airi@127.0.0.1:15432/airi_sqlx \
 `app-server`, the built dashboard and Gitea as a relying party: an invited
 member enrols a passkey and signs in to Gitea, and its access follows its
 group membership. It needs the services above, both binaries and the
-dashboard's build; its setup names whichever is missing.
+dashboard's build; its setup names whichever is missing. CI does not run it:
+run it by hand after a change to the sign-in, passkey or Gitea flows.
 
 ```sh
 SQLX_OFFLINE=true cargo build -p app-server -p manage-tool

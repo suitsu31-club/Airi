@@ -10,7 +10,7 @@ container images and takes the suite's scripted browser through every
 module. Run it before a release and after a change to
 `modules/connection`'s OIDC endpoints, locally or with the `Conformance`
 workflow (`gh workflow run conformance.yml`). The browser test in
-[`typescript/e2e`](../typescript/e2e/README.md) runs on every pull request.
+[`typescript/e2e`](../typescript/e2e/README.md) is run by hand as well.
 
 ## Running it
 

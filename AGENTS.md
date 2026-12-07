@@ -116,6 +116,12 @@ cargo test --workspace
 scripts/check-migrations.sh
 cargo sqlx prepare --workspace --check -- --all-targets
 bun run check
+```
+
+CI does not run the browser test; run it by hand when your change touches
+what it drives (sign-in, passkeys, the Gitea relying party):
+
+```sh
 (cd typescript/e2e && bun run test)
 ```
 
