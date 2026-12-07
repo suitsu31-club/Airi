@@ -63,6 +63,13 @@ services:
     # The server runs on io_uring, which Docker's default seccomp profile blocks.
     security_opt:
       - seccomp=unconfined
+    # Each partition keeps files open, and every stream has all the topics:
+    # the default soft limit of 1024 runs out after three streams, and the
+    # browser test (typescript/e2e) creates one per run.
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     tmpfs:
       - /app/local_data
     ports:

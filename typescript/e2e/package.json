@@ -1,0 +1,17 @@
+{
+  "name": "e2e",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests against a real app-server, the built dashboard and a relying party.",
+  "scripts": {
+    "check": "tsc",
+    "test": "playwright test",
+    "conformance:seed": "playwright test --config conformance.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.3"
+  }
+}
