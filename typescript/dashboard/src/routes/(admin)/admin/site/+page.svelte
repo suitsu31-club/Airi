@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { can } from '#lib/abilities.js';
+	import FormSelect from '#lib/components/form-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -46,16 +46,17 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="register-mode">{m.site_register_mode()}</Field.FieldLabel>
-				<NativeSelect.Root
+				<FormSelect
 					id="register-mode"
 					name="register_mode"
 					value={settings.registerMode ?? 'only_invited'}
 					disabled={!mayWrite}
-				>
-					<NativeSelect.Option value="public_available">{m.site_register_public_available()}</NativeSelect.Option>
-					<NativeSelect.Option value="only_invited">{m.site_register_only_invited()}</NativeSelect.Option>
-					<NativeSelect.Option value="close">{m.site_register_close()}</NativeSelect.Option>
-				</NativeSelect.Root>
+					items={[
+						{ value: 'public_available', label: m.site_register_public_available() },
+						{ value: 'only_invited', label: m.site_register_only_invited() },
+						{ value: 'close', label: m.site_register_close() }
+					]}
+				/>
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="default-locale">{m.site_default_locale()}</Field.FieldLabel>

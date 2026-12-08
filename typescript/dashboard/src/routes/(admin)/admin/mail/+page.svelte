@@ -5,6 +5,7 @@
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
 	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
+	import FormSelect from '#lib/components/form-select.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -13,7 +14,6 @@
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formAction } from '#lib/form-action.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -69,11 +69,16 @@
 	</div>
 	<Field.Field>
 		<Field.FieldLabel for="{id}-tls">{m.mail_sender_tls()}</Field.FieldLabel>
-		<NativeSelect.Root id="{id}-tls" name="tls_mode" value={sender?.tlsMode ?? 'starttls'}>
-			<NativeSelect.Option value="starttls">{m.mail_tls_starttls()}</NativeSelect.Option>
-			<NativeSelect.Option value="implicit_tls">{m.mail_tls_implicit()}</NativeSelect.Option>
-			<NativeSelect.Option value="plaintext">{m.mail_tls_plaintext()}</NativeSelect.Option>
-		</NativeSelect.Root>
+		<FormSelect
+			id="{id}-tls"
+			name="tls_mode"
+			value={sender?.tlsMode ?? 'starttls'}
+			items={[
+				{ value: 'starttls', label: m.mail_tls_starttls() },
+				{ value: 'implicit_tls', label: m.mail_tls_implicit() },
+				{ value: 'plaintext', label: m.mail_tls_plaintext() }
+			]}
+		/>
 	</Field.Field>
 	<Field.Field>
 		<Field.FieldLabel for="{id}-remark">{m.mail_sender_remark()}</Field.FieldLabel>
@@ -122,25 +127,32 @@
 						<Field.FieldGroup>
 							<Field.Field>
 								<Field.FieldLabel for="mode">{m.mail_mode()}</Field.FieldLabel>
-								<NativeSelect.Root id="mode" name="mode" value={data.settings.mode ?? ''} disabled={!mayWrite}>
-									<NativeSelect.Option value="mocked">{m.mail_mode_mocked()}</NativeSelect.Option>
-									<NativeSelect.Option value="smtp">{m.mail_mode_smtp()}</NativeSelect.Option>
-								</NativeSelect.Root>
+								<FormSelect
+									id="mode"
+									name="mode"
+									value={data.settings.mode ?? ''}
+									disabled={!mayWrite}
+									items={[
+										{ value: 'mocked', label: m.mail_mode_mocked() },
+										{ value: 'smtp', label: m.mail_mode_smtp() }
+									]}
+								/>
 								<Field.FieldDescription>{m.mail_mode_hint()}</Field.FieldDescription>
 							</Field.Field>
 							<Field.Field>
 								<Field.FieldLabel for="notice_sender">{m.mail_notice_sender()}</Field.FieldLabel>
-								<NativeSelect.Root
+								<FormSelect
 									id="notice_sender"
 									name="notice_sender"
 									value={data.settings.noticeSender ?? ''}
 									disabled={!mayWrite}
-								>
-									<NativeSelect.Option value="">{m.mail_notice_sender_none()}</NativeSelect.Option>
-									{#each senders.filter(({ enabled }) => enabled) as sender (sender.id)}
-										<NativeSelect.Option value={sender.name}>{sender.name}</NativeSelect.Option>
-									{/each}
-								</NativeSelect.Root>
+									items={[
+										{ value: '', label: m.mail_notice_sender_none() },
+										...senders
+											.filter(({ enabled }) => enabled)
+											.map((sender) => ({ value: sender.name, label: sender.name }))
+									]}
+								/>
 								<Field.FieldDescription>{m.mail_notice_sender_hint()}</Field.FieldDescription>
 							</Field.Field>
 							{#if mayWrite}

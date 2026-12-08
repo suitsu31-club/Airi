@@ -16,7 +16,7 @@ const CATEGORY_OF = new Map(
 	Object.entries(CATEGORIES).map(([category, name]): [string, Category] => [name, Number(category)])
 );
 
-/** A preference as its `<select>` holds it: unset is each kind's default. */
+/** A preference as its select holds it: unset is each kind's default. */
 type Setting = 'default' | 'on' | 'off';
 
 function settingOf(enabled: boolean | undefined): Setting {

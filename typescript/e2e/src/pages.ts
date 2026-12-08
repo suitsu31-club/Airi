@@ -89,7 +89,8 @@ export async function createOidcApplication(
 	await page.locator('#application-name').fill(application.name);
 	await page.locator('#application-redirect-uris').fill(application.redirectUri);
 	for (const scope of application.scopes) await page.locator(`#application-scope-${scope}`).check();
-	await page.locator('#application-consent-policy').selectOption(application.consentPolicy);
+	await page.locator('#application-consent-policy').click();
+	await page.locator(`[role="option"][data-value="${application.consentPolicy}"]`).click();
 	await page.locator('#application-require-pkce').setChecked(application.requirePkce);
 	await page.getByRole('button', { name: 'Create application' }).click();
 	const clientId = await page.locator('#created-client-id').inputValue();

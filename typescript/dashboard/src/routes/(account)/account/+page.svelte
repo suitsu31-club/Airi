@@ -4,6 +4,7 @@
 	import { formatDate } from '#lib/admin.js';
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
+	import FormSelect from '#lib/components/form-select.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -11,7 +12,6 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toastResults } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
@@ -79,12 +79,13 @@
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="locale">{m.account_locale()}</Field.FieldLabel>
-							<NativeSelect.Root id="locale" name="locale" value={data.profile.locale} class="w-full">
-								<NativeSelect.Option value="">{m.account_locale_default()}</NativeSelect.Option>
-								{#each locales as locale (locale.value)}
-									<NativeSelect.Option value={locale.value}>{locale.label}</NativeSelect.Option>
-								{/each}
-							</NativeSelect.Root>
+							<FormSelect
+								id="locale"
+								name="locale"
+								value={data.profile.locale}
+								class="w-full"
+								items={[{ value: '', label: m.account_locale_default() }, ...locales]}
+							/>
 							<Field.FieldDescription>{m.account_locale_hint()}</Field.FieldDescription>
 						</Field.Field>
 						<Button type="submit" class="self-start">{m.save()}</Button>

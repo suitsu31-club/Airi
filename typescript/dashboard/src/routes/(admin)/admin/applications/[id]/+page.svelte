@@ -9,6 +9,7 @@
 	import ConfirmForm from '#lib/components/confirm-form.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
+	import FormSelect from '#lib/components/form-select.svelte';
 	import ForwardAuthEndpoints from '#lib/components/forward-auth-endpoints.svelte';
 	import SamlIdpEndpoints from '#lib/components/saml-idp-endpoints.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -18,7 +19,6 @@
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formAction } from '#lib/form-action.js';
@@ -163,12 +163,17 @@
 						>
 							<Field.Field>
 								<Field.FieldLabel for="overlap-secs">{m.application_overlap()}</Field.FieldLabel>
-								<NativeSelect.Root id="overlap-secs" name="overlap_secs" value="86400">
-									<NativeSelect.Option value="0">{m.application_overlap_none()}</NativeSelect.Option>
-									<NativeSelect.Option value="3600">{m.application_overlap_hour()}</NativeSelect.Option>
-									<NativeSelect.Option value="86400">{m.application_overlap_day()}</NativeSelect.Option>
-									<NativeSelect.Option value="604800">{m.application_overlap_week()}</NativeSelect.Option>
-								</NativeSelect.Root>
+								<FormSelect
+									id="overlap-secs"
+									name="overlap_secs"
+									value="86400"
+									items={[
+										{ value: '0', label: m.application_overlap_none() },
+										{ value: '3600', label: m.application_overlap_hour() },
+										{ value: '86400', label: m.application_overlap_day() },
+										{ value: '604800', label: m.application_overlap_week() }
+									]}
+								/>
 							</Field.Field>
 						</FormDialog>
 					</Card.Action>

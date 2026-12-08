@@ -3,12 +3,12 @@
 	import { IconBell } from '@tabler/icons-svelte';
 	import { formatDate } from '#lib/admin.js';
 	import Deferred from '#lib/components/deferred.svelte';
+	import FormSelect from '#lib/components/form-select.svelte';
 	import Pager from '#lib/components/pager.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formAction } from '#lib/form-action.js';
@@ -138,11 +138,16 @@
 										channel: channelLabel(preference.channel)
 									})}
 								</label>
-								<NativeSelect.Root {id} name="setting" value={preference.setting}>
-									<NativeSelect.Option value="default">{m.notifications_default()}</NativeSelect.Option>
-									<NativeSelect.Option value="on">{m.notifications_on()}</NativeSelect.Option>
-									<NativeSelect.Option value="off">{m.notifications_off()}</NativeSelect.Option>
-								</NativeSelect.Root>
+								<FormSelect
+									{id}
+									name="setting"
+									value={preference.setting}
+									items={[
+										{ value: 'default', label: m.notifications_default() },
+										{ value: 'on', label: m.notifications_on() },
+										{ value: 'off', label: m.notifications_off() }
+									]}
+								/>
 								<Button type="submit" variant="outline" size="sm">{m.notifications_save()}</Button>
 							</form>
 						</Table.Cell>

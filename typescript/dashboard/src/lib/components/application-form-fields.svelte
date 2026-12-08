@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { ApplicationFormValues, ProtocolName, SamlFormValues } from '#lib/applications.js';
+	import FormSelect from '#lib/components/form-select.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -59,11 +59,16 @@
 <Field.Field>
 	<Field.FieldLabel for="application-protocol">{m.application_protocol()}</Field.FieldLabel>
 	{#if application === undefined}
-		<NativeSelect.Root id="application-protocol" name="protocol" bind:value={chosen}>
-			<NativeSelect.Option value="oidc">{m.application_protocol_oidc()}</NativeSelect.Option>
-			<NativeSelect.Option value="proxy">{m.application_protocol_proxy()}</NativeSelect.Option>
-			<NativeSelect.Option value="saml">{m.application_protocol_saml()}</NativeSelect.Option>
-		</NativeSelect.Root>
+		<FormSelect
+			id="application-protocol"
+			name="protocol"
+			bind:value={chosen}
+			items={[
+				{ value: 'oidc', label: m.application_protocol_oidc() },
+				{ value: 'proxy', label: m.application_protocol_proxy() },
+				{ value: 'saml', label: m.application_protocol_saml() }
+			]}
+		/>
 		<Field.FieldDescription>{m.application_protocol_hint()}</Field.FieldDescription>
 	{:else}
 		<input type="hidden" name="protocol" value={application.protocol} />
@@ -127,16 +132,17 @@
 	</Field.Field>
 	<Field.Field>
 		<Field.FieldLabel for="application-name-id-format">{m.application_saml_name_id_format()}</Field.FieldLabel>
-		<NativeSelect.Root
+		<FormSelect
 			id="application-name-id-format"
 			name="name_id_format"
 			value={saml?.nameIdFormat ?? 'persistent'}
 			{disabled}
-		>
-			<NativeSelect.Option value="persistent">{m.application_saml_name_id_persistent()}</NativeSelect.Option>
-			<NativeSelect.Option value="email_address">{m.application_saml_name_id_email()}</NativeSelect.Option>
-			<NativeSelect.Option value="transient">{m.application_saml_name_id_transient()}</NativeSelect.Option>
-		</NativeSelect.Root>
+			items={[
+				{ value: 'persistent', label: m.application_saml_name_id_persistent() },
+				{ value: 'email_address', label: m.application_saml_name_id_email() },
+				{ value: 'transient', label: m.application_saml_name_id_transient() }
+			]}
+		/>
 	</Field.Field>
 	<Field.Field>
 		<Field.FieldLabel for="application-attributes">{m.application_saml_attributes()}</Field.FieldLabel>
@@ -175,24 +181,30 @@
 	</Field.Field>
 	<Field.Field>
 		<Field.FieldLabel for="application-slo-binding">{m.application_saml_slo_binding()}</Field.FieldLabel>
-		<NativeSelect.Root
+		<FormSelect
 			id="application-slo-binding"
 			name="slo_binding"
 			value={saml?.sloBinding ?? 'redirect'}
 			{disabled}
-		>
-			<NativeSelect.Option value="redirect">{m.application_saml_slo_binding_redirect()}</NativeSelect.Option>
-			<NativeSelect.Option value="post">{m.application_saml_slo_binding_post()}</NativeSelect.Option>
-		</NativeSelect.Root>
+			items={[
+				{ value: 'redirect', label: m.application_saml_slo_binding_redirect() },
+				{ value: 'post', label: m.application_saml_slo_binding_post() }
+			]}
+		/>
 	</Field.Field>
 {:else}
 	<Field.Field>
 		<Field.FieldLabel for="application-client-type">{m.application_client_type()}</Field.FieldLabel>
 		{#if application === undefined}
-			<NativeSelect.Root id="application-client-type" name="client_type" bind:value={clientType}>
-				<NativeSelect.Option value="confidential">{m.application_client_confidential()}</NativeSelect.Option>
-				<NativeSelect.Option value="public">{m.application_client_public()}</NativeSelect.Option>
-			</NativeSelect.Root>
+			<FormSelect
+				id="application-client-type"
+				name="client_type"
+				bind:value={clientType}
+				items={[
+					{ value: 'confidential', label: m.application_client_confidential() },
+					{ value: 'public', label: m.application_client_public() }
+				]}
+			/>
 			<Field.FieldDescription>{m.application_client_type_hint()}</Field.FieldDescription>
 		{:else}
 			<p id="application-client-type">
@@ -318,15 +330,16 @@
 	</Field.FieldSet>
 	<Field.Field>
 		<Field.FieldLabel for="application-consent-policy">{m.application_consent_policy()}</Field.FieldLabel>
-		<NativeSelect.Root
+		<FormSelect
 			id="application-consent-policy"
 			name="consent_policy"
 			value={application?.consentPolicy ?? 'explicit'}
 			{disabled}
-		>
-			<NativeSelect.Option value="explicit">{m.application_consent_explicit()}</NativeSelect.Option>
-			<NativeSelect.Option value="first_party">{m.application_consent_first_party()}</NativeSelect.Option>
-		</NativeSelect.Root>
+			items={[
+				{ value: 'explicit', label: m.application_consent_explicit() },
+				{ value: 'first_party', label: m.application_consent_first_party() }
+			]}
+		/>
 	</Field.Field>
 	<Field.FieldSet>
 		<Field.FieldLegend variant="label">{m.application_lifetimes()}</Field.FieldLegend>

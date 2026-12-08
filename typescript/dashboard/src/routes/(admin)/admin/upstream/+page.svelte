@@ -6,13 +6,13 @@
 	import CopyButton from '#lib/components/copy-button.svelte';
 	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
+	import FormSelect from '#lib/components/form-select.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -117,12 +117,17 @@
 				>
 					<Field.Field>
 						<Field.FieldLabel for="create-kind">{m.upstream_kind()}</Field.FieldLabel>
-						<NativeSelect.Root id="create-kind" name="kind" value="oidc">
-							<NativeSelect.Option value="oidc">{m.upstream_kind_oidc()}</NativeSelect.Option>
-							<NativeSelect.Option value="google">Google</NativeSelect.Option>
-							<NativeSelect.Option value="github">GitHub</NativeSelect.Option>
-							<NativeSelect.Option value="discord">Discord</NativeSelect.Option>
-						</NativeSelect.Root>
+						<FormSelect
+							id="create-kind"
+							name="kind"
+							value="oidc"
+							items={[
+								{ value: 'oidc', label: m.upstream_kind_oidc() },
+								{ value: 'google', label: 'Google' },
+								{ value: 'github', label: 'GitHub' },
+								{ value: 'discord', label: 'Discord' }
+							]}
+						/>
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="create-issuer">{m.upstream_issuer()}</Field.FieldLabel>

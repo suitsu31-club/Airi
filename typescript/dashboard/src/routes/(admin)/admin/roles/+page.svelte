@@ -4,10 +4,10 @@
 	import { can } from '#lib/abilities.js';
 	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
+	import FormSelect from '#lib/components/form-select.svelte';
 	import RoleFormFields from '#lib/components/role-form-fields.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -32,10 +32,16 @@
 				>
 					<Field.Field>
 						<Field.FieldLabel for="create-scope">{m.grant_scope()}</Field.FieldLabel>
-						<NativeSelect.Root id="create-scope" name="scope" class="w-full">
-							<NativeSelect.Option value="organization">{m.scope_organization()}</NativeSelect.Option>
-							<NativeSelect.Option value="group">{m.scope_group()}</NativeSelect.Option>
-						</NativeSelect.Root>
+						<FormSelect
+							id="create-scope"
+							name="scope"
+							value="organization"
+							class="w-full"
+							items={[
+								{ value: 'organization', label: m.scope_organization() },
+								{ value: 'group', label: m.scope_group() }
+							]}
+						/>
 					</Field.Field>
 					<RoleFormFields id="create" />
 				</FormDialog>

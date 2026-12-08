@@ -1,6 +1,6 @@
 <script lang="ts">
+	import FormSelect from '#lib/components/form-select.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** The `role_id` field: one of `roles`. */
@@ -9,9 +9,12 @@
 
 <Field.Field>
 	<Field.FieldLabel for={id}>{m.grant_role()}</Field.FieldLabel>
-	<NativeSelect.Root {id} name="role_id" required class="w-full">
-		{#each roles as role (role.id)}
-			<NativeSelect.Option value={role.id}>{role.name}</NativeSelect.Option>
-		{/each}
-	</NativeSelect.Root>
+	<FormSelect
+		{id}
+		name="role_id"
+		required
+		class="w-full"
+		value={roles[0]?.id}
+		items={roles.map((role) => ({ value: role.id, label: role.name }))}
+	/>
 </Field.Field>

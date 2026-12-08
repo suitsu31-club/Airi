@@ -8,6 +8,7 @@
 	import DateTimePicker from '#lib/components/date-time-picker.svelte';
 	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
+	import FormSelect from '#lib/components/form-select.svelte';
 	import MemberStateBadge from '#lib/components/member-state-badge.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
@@ -15,7 +16,6 @@
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toastResults } from '#lib/toast.svelte.js';
@@ -252,11 +252,16 @@
 															<Field.FieldLabel for="overlap-{secret.id}">
 																{m.service_account_secret_overlap()}
 															</Field.FieldLabel>
-															<NativeSelect.Root id="overlap-{secret.id}" name="overlap" value="86400">
-																<NativeSelect.Option value="0">{m.service_account_overlap_none()}</NativeSelect.Option>
-																<NativeSelect.Option value="3600">{m.service_account_overlap_hour()}</NativeSelect.Option>
-																<NativeSelect.Option value="86400">{m.service_account_overlap_day()}</NativeSelect.Option>
-															</NativeSelect.Root>
+															<FormSelect
+																id="overlap-{secret.id}"
+																name="overlap"
+																value="86400"
+																items={[
+																	{ value: '0', label: m.service_account_overlap_none() },
+																	{ value: '3600', label: m.service_account_overlap_hour() },
+																	{ value: '86400', label: m.service_account_overlap_day() }
+																]}
+															/>
 														</Field.Field>
 														{@render expiry(`rotate-expires-${secret.id}`)}
 													</FormDialog>

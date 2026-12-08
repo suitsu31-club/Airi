@@ -5,13 +5,13 @@
 	import { formatDate } from '#lib/admin.js';
 	import Deferred from '#lib/components/deferred.svelte';
 	import FormDialog from '#lib/components/form-dialog.svelte';
+	import FormSelect from '#lib/components/form-select.svelte';
 	import MemberStateBadge from '#lib/components/member-state-badge.svelte';
 	import Pager from '#lib/components/pager.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toastResults } from '#lib/toast.svelte.js';
@@ -66,12 +66,18 @@
 		</Field.Field>
 		<Field.Field class="w-48">
 			<Field.FieldLabel for="state">{m.members_state()}</Field.FieldLabel>
-			<NativeSelect.Root id="state" name="state" value={data.state ?? ''}>
-				<NativeSelect.Option value="">{m.members_state_any()}</NativeSelect.Option>
-				<NativeSelect.Option value="active">{m.member_state_active()}</NativeSelect.Option>
-				<NativeSelect.Option value="suspended">{m.member_state_suspended()}</NativeSelect.Option>
-				<NativeSelect.Option value="deleted">{m.member_state_deleted()}</NativeSelect.Option>
-			</NativeSelect.Root>
+			<FormSelect
+				id="state"
+				name="state"
+				value={data.state ?? ''}
+				class="w-full"
+				items={[
+					{ value: '', label: m.members_state_any() },
+					{ value: 'active', label: m.member_state_active() },
+					{ value: 'suspended', label: m.member_state_suspended() },
+					{ value: 'deleted', label: m.member_state_deleted() }
+				]}
+			/>
 		</Field.Field>
 		<Button type="submit" variant="outline">
 			<IconSearch data-icon="inline-start" />
