@@ -51,8 +51,12 @@ is written here.
 `handleSession` sends a signed-out visitor of `(account)` or `(admin)` to
 `/sign-in?return_to=<path>`.
 
-Every members-only page has a sidebar: the member's own pages, then the admin
-pages their permissions open (`RoleService/GetEffectivePermissions`, read in
+Every members-only page has a sidebar in four groups: Personal (the member's
+own pages), Connection (their applications, then the application, service
+account, upstream, webhook and signing-key pages), Organization (members,
+groups, roles, invitations, join requests) and Administration (site, mail,
+sign-in, audit log). Admin pages show only when the member's permissions open
+them (`RoleService/GetEffectivePermissions`, read in
 `src/lib/server/shell.ts`). Pages hide what the member may not do the same
 way; the `api` call is still the check. Dates in the admin console are shown
 and entered in UTC. The menu at the sidebar's foot opens the member's page,

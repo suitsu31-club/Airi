@@ -47,20 +47,23 @@ export function canInSomeGroup(abilities: Abilities, permission: string): boolea
 
 /** The pages of the admin console, in the sidebar's order. */
 export const ADMIN_SECTIONS = [
+	// Connection
+	'applications',
+	'access',
+	'service-accounts',
+	'upstream',
+	'webhooks',
+	'signing-keys',
+	// Organization
 	'members',
 	'groups',
 	'roles',
 	'invitations',
 	'join-requests',
-	'access',
-	'applications',
-	'upstream',
-	'sign-in',
+	// Administration
 	'site',
 	'mail',
-	'webhooks',
-	'signing-keys',
-	'service-accounts',
+	'sign-in',
 	'audit'
 ] as const;
 
