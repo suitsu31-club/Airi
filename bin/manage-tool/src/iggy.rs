@@ -6,7 +6,7 @@ use crate::settings;
 use anyhow::Context;
 use clap::Subcommand;
 use wakuwaku::deps::iggy::prelude::{
-    Identifier, IggyClient, StreamClient, TopicClient, TopicCreateOptions,
+    Identifier, IggyClient, StreamClient, StreamCreateOptions, TopicClient, TopicCreateOptions,
 };
 
 #[derive(Debug, clap::Args)]
@@ -39,7 +39,7 @@ async fn provision(client: &IggyClient, stream: &str) -> anyhow::Result<()> {
         .with_context(|| format!("reading Iggy stream {stream}"))?;
     if existing.is_none() {
         client
-            .create_stream(stream)
+            .create_stream(stream, &StreamCreateOptions::default())
             .await
             .with_context(|| format!("creating Iggy stream {stream}"))?;
         println!("stream {stream}: created");

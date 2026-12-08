@@ -38,7 +38,7 @@ services:
   iggy:
     # As in compose.test.yaml. Clients are sent to the advertised address, so
     # it is one the other containers reach.
-    image: apache/iggy:0.9.0
+    image: apache/iggy:0.10.0
     environment:
       IGGY_ROOT_USERNAME: iggy
       IGGY_ROOT_PASSWORD: iggy

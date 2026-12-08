@@ -48,8 +48,9 @@ services:
       retries: 30
 
   iggy:
-    # Newer images reject the `iggy` 0.11 client with a protocol version error.
-    image: apache/iggy:0.9.0
+    # The server speaks the protocol of the `iggy` 0.12 client wakuwaku uses;
+    # other server versions refuse it at login.
+    image: apache/iggy:0.10.0
     environment:
       IGGY_ROOT_USERNAME: iggy
       IGGY_ROOT_PASSWORD: iggy

@@ -143,15 +143,16 @@ impl<E: Into<Error>> From<ValidateError<E>> for Error {
     }
 }
 
-/// A transaction that didn't end as its flow planned. `Aborted` and
-/// `EndMismatch` are flow bugs; the others are database failures.
+/// A transaction that didn't end as its flow planned. `Begin` and the commit
+/// failures are database failures; the rest (`Aborted`, `EndMismatch`, and
+/// whatever the non-exhaustive `TxError` adds) are flow bugs.
 impl From<TxError> for Error {
     fn from(value: TxError) -> Self {
         match value {
             TxError::Begin(error)
             | TxError::CommitRejected(error)
             | TxError::CommitUnknown(error) => Error::Database(error),
-            TxError::Aborted | TxError::EndMismatch => Error::Io(anyhow!("{value}")),
+            _ => Error::Io(anyhow!("{value}")),
         }
     }
 }

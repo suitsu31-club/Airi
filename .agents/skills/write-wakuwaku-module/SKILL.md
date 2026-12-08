@@ -69,8 +69,7 @@ src/
 
 - A service is a `Clone` struct owning its dependencies (`Db<PgSource, _>`
   handles for PostgreSQL, `base::entities::redis::RedisDb<_>` for Redis, the
-  Iggy `Publisher`, loaded config, other services). Never name
-  `Db<RedisSource, _>`: its default `MultiplexedConnection` never reconnects.
+  Iggy `Publisher`, loaded config, other services).
 - Take the narrowest capability: `ReadOnly` when the service only reads.
 - One `Processor` impl per operation, failing with `base::Error`; return
   domain types, not protobuf types.

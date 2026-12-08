@@ -51,17 +51,16 @@
 
 pub mod config;
 
-use redis::aio::ConnectionManager;
 use std::net::IpAddr;
 use wakuwaku::entity::Db;
 use wakuwaku::entity::redis::RedisSource;
 
 /// The Redis handle every module takes, with capability `Cap`.
 ///
-/// Its [`ConnectionManager`] reconnects once Redis restarts or drops the
-/// connection; wakuwaku's default `MultiplexedConnection` never does, so a
-/// single Redis restart would break every query until the process restarts.
-pub type RedisDb<Cap> = Db<RedisSource<ConnectionManager>, Cap>;
+/// It runs on wakuwaku's default connection, a
+/// [`ConnectionManager`](redis::aio::ConnectionManager), which reconnects
+/// once Redis restarts or drops the connection.
+pub type RedisDb<Cap> = Db<RedisSource, Cap>;
 
 /// The name a client address is rate limited under: itself for IPv4, its
 /// /64 for IPv6, where one client holds a whole prefix.
